@@ -35,3 +35,7 @@ Enforced by the **Manager** agent across every **Product → Builder → Tester 
 8. **Filter Automated Issue Pickup by Owner (`author_association == OWNER`)**
    - *Origin*: Defense-in-depth against untrusted external issues in public repositories triggering `/automation`, GitHub Actions, or factory pickup (prompt injection or unwanted code changes).
    - *Rule*: Always filter `ready-for-builder` and automated issue pickup by `author_association == OWNER` and `adityakhemchandani` (e.g., `gh issue list --label ready-for-builder --author adityakhemchandani`, `authorAssociation == "OWNER"` in `gh` queries, or `github.event.issue.author_association == 'OWNER' && github.event.issue.user.login == 'adityakhemchandani'` in GitHub Actions).
+
+9. **Land & Push `share` Workspace Branches Before `swarm` `kill`**
+   - *Origin*: `swarm` `action: "kill"` permanently deletes `share` and `branch` workspaces, which would destroy unpushed commits from `Builder`, `Tester`, or `Manager`.
+   - *Rule*: Give write/test roles (`Builder`, `Tester`, `Manager`) `workspace: "share"` and read-only roles (`Product`, `Reviewer`) `workspace: "inherit"`. Every `share`-workspace agent MUST commit and push its branch to `origin` (`Tester` syncs via `git fetch origin && git checkout <branch> && git pull`) and `Manager` must land/merge the PR BEFORE `swarm` `action: "kill"` is called.

@@ -18,4 +18,5 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Shipped Log
 
+- **Swarm-Based 5-Role Factory Orchestration (Issue #9 / PR #10)**: Adopted `swarm` as the sole orchestration mechanism for the 5-role factory loop with per-role model pinning, `share` vs. `inherit` workspace isolation, lean 5-worker + `swarm_pane` lifecycle, and mandatory pre-`kill` branch-landing invariants across `GEMINI.md`, `.agents/skills/flick/SKILL.md`, and `docs/factory/LESSONS.md`.
 - **v1.0 Initial Build**: 50 open-licensed cards (5 topics × 10), Zod schema + `parseCards`, `localStorage` progress via `useSyncExternalStore`, `FlickLogo`, 3-column floating legends, 3-card physical stack, `motion/react` swipe triage, Light/Dark theme, Vitest + RTL suite.

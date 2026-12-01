@@ -6,7 +6,34 @@ description: Autonomous 5-role software factory loop (Product -> Builder -> Test
 # flick Software Factory
 
 Autonomous feature-delivery loop: **Product → Builder → Tester → Reviewer → Manager**.
-Each role executes in its own isolated subagent (`Product -> Builder -> Tester -> Reviewer [read-only] -> Manager`).
+Each role executes in its own isolated `swarm` worker (`Product -> Builder -> Tester -> Reviewer [read-only] -> Manager`).
+
+## Swarm Orchestration
+
+`swarm` is the sole orchestration mechanism for the 5-role factory loop.
+
+1. **Discover Models & Setup Overview**:
+   - Call `swarm` with `action: "models", all: true` before spawning workers so exact model names / display names are resolved.
+   - Optionally call `swarm` with `action: "title"` to name the swarm, and load `swarm_pane` to maintain the Overview.
+   - Keep the swarm lean: **5 workers + `swarm_pane` overview** (no extra `swarm_monitor` worker).
+2. **Pin Models & Workspaces per Role** (`swarm` `action: "add"`):
+   - **Coordinator**: **Flash**
+   - **Product Manager** (`workspace: "inherit"`, strictly read-only on code): **Hydrogen**
+   - **Builder** (`workspace: "share"`): **Neon**
+   - **Tester** (`workspace: "share"`): **Flash**
+   - **Reviewer** (`workspace: "inherit"`, strictly read-only on code): **Hydrogen**
+   - **Manager** (`workspace: "share"`): **Flash**
+   - If a `waiting` worker hits quota or capacity limits, switch its model in-place using `swarm` `action: "model"` rather than `kill` + `add`.
+3. **Board Handoffs (`@mention`) & Branch Sync**:
+   - **Product** audits/specs an owner-authored issue (`ready-for-builder`) and `@mention`s **Builder** with the issue number.
+   - **Builder** (in its `share` workspace) creates `feat/<slug>` from clean `main`, implements the slice, commits and pushes `feat/<slug>` to `origin`, opens the PR via `--body-file` (`.github/pull_request_template.md`), and `@mention`s **Tester** with the branch name and PR number.
+   - **Tester** (in its `share` workspace) fetches and checks out Builder's pushed branch (`git fetch origin && git checkout feat/<slug> && git pull origin feat/<slug>`), writes/updates tests, runs `npm run check:full` (+ UI smoke check if UI changed), commits and pushes any test changes to `feat/<slug>`, and `@mention`s **Reviewer** (or **Builder** if checks fail).
+   - **Reviewer** (in `inherit`, strictly read-only) inspects the PR (`gh pr diff <pr>` or `git fetch origin && git diff main...origin/feat/<slug>`), posts `gh pr review <pr>` (`--approve` / `--request-changes`, or `--comment` fallback on self-authored PRs), and `@mention`s **Manager** on `APPROVE` or **Builder** on `CHANGES REQUESTED` (up to 3 autonomous rounds).
+   - **Manager** (in its `share` workspace) verifies all gates, updates `docs/factory/ROADMAP.md` / `docs/factory/LESSONS.md` (committing & pushing to the PR branch or `main`), and merges (`gh pr merge --squash --delete-branch`, or `--admin --squash --delete-branch` if `REVIEW_REQUIRED` blocks `--comment` fallback).
+4. **Swarm Lifecycle & Mandatory Pre-`kill` Landing Invariant**:
+   - Keep workers `waiting` across the 3-round autonomous fix-loop; only call `swarm` `action: "kill"` **after** **Manager** merges the PR.
+   - `swarm` `action: "kill"` **permanently deletes** `share` and `branch` workspaces.
+   - **Builder**, **Tester**, and **Manager** **MUST** commit and push their branch/changes to `origin` (and land/merge the PR) **BEFORE** the coordinator calls `swarm` `action: "kill"`.
 
 ## Pre-Flight (Every Role)
 
@@ -21,7 +48,7 @@ Before acting, read:
 ## Autonomous Fix-Loop Protocol (No Human Pause)
 
 When running the full factory loop (`/teamwork`, `/goal`, `/automation`, or standard feature/change delivery):
-1. **Reviewer** runs in a strictly read-only subagent and never edits code directly; it posts `APPROVE` or `CHANGES REQUESTED` on the PR (or review thread).
+1. **Reviewer** runs in a strictly read-only `inherit` worker and never edits code directly; it posts `APPROVE` or `CHANGES REQUESTED` on the PR (or review thread).
 2. On `CHANGES REQUESTED`, **Builder** immediately fixes every blocking finding, **Tester** re-runs `npm run check:full` (plus the UI smoke check if UI changed), Builder pushes to the feature branch, and **Reviewer** re-reviews.
 3. Repeat up to **3 rounds** automatically without asking the user. If still blocked after 3 rounds, escalate to the user with the remaining blockers.
 4. Once **Reviewer** posts `APPROVE` and CI is green, **Manager** auto-merges (`gh pr merge --squash --delete-branch`) and runs its compounding memory steps automatically.

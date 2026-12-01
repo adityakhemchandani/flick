@@ -7,7 +7,7 @@ Learning app for software engineering concepts. Cards are generated from open-li
 - **Default workflow**: Every code, config, or content change in `flick` MUST go through the 5-role loop in @[.agents/skills/flick/SKILL.md](.agents/skills/flick/SKILL.md) (**Product → Builder → Tester → Reviewer → Manager**).
 - **Exceptions**: Skip only for read-only Q&A or when the user explicitly says `skip factory`.
 - **Backlog & Roadmap**: Active backlog lives in GitHub Issues (`ready-for-builder` label); @[docs/factory/ROADMAP.md](docs/factory/ROADMAP.md) is the high-level horizon & shipped summary.
-- **Isolation**: Each role executes in its own subagent (`Reviewer` strictly read-only).
+- **Orchestration & Isolation**: `swarm` is the sole orchestration mechanism (5 workers + `swarm_pane` overview, no `swarm_monitor`). Discover models via `swarm` (`action: "models", all: true`) and pin per-role models (`Coordinator: Flash`, `Product: Hydrogen`, `Builder: Neon`, `Tester: Flash`, `Reviewer: Hydrogen`, `Manager: Flash`), using `swarm` `action: "model"` to switch a `waiting` worker on quota/capacity limits. Use `workspace: "share"` for write/test roles (`Builder`, `Tester`, `Manager`) and `workspace: "inherit"` for read-only roles (`Product`, `Reviewer`). Keep workers `waiting` across the 3-round fix-loop, and **MUST** commit, push to `origin`, and land/merge the PR before `swarm` `action: "kill"` deletes `share` workspaces.
 - **Branch discipline**: Never commit directly to `main` (enforced by `.githooks/pre-commit`).
 
 ## Commands
