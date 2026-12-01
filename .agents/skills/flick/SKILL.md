@@ -51,15 +51,17 @@ When running the full factory loop (`/teamwork`, `/goal`, `/automation`, or stan
    ```
 3. **UI Smoke Check** (required whenever UI, styling, or client interactions change): start or target the local server (`next dev` or `next start`), open the app in a browser, verify zero console/hydration errors, and exercise the changed interactive flow (e.g., theme toggle, swipe/keyboard triage, filters, or modals). Report any failures back to Builder.
 
-## Role 4: Reviewer (Read-Only)
+## Role 4: Reviewer (Read-Only on Code, Posts PR Review)
 
-1. Inspect `git diff main...HEAD` adversarially (never edit files):
+1. Inspect `git diff main...HEAD` adversarially (never edit repo files):
    - Server/Client boundary discipline (`'use client'` only where needed).
    - Strict TypeScript (no unjustified `any` or casts) and Zod boundary validation.
    - Accessibility (keyboard navigation, ARIA attributes, semantic HTML).
    - Attribution invariant (source URL + license preserved on all cards).
    - Compliance with all rules in `docs/factory/LESSONS.md`.
-2. Either **APPROVE** or return specific blocking items (`CHANGES REQUESTED`) to Builder.
+2. **Set the GitHub PR status** directly via `gh pr review <pr>`:
+   - Use `--approve` for **APPROVE**, `--request-changes` for **CHANGES REQUESTED**, or `--comment` for non-blocking comments, with a concise `-b` summary.
+   - Note: If GitHub rejects `--approve` or `--request-changes` because the authenticated `gh` user is also the PR author, immediately fall back to `gh pr review <pr> --comment -b "**Verdict: APPROVE** ..."` (or `**Verdict: CHANGES REQUESTED** ...`) so the verdict is always recorded on the PR.
 
 ## Role 5: Manager
 
