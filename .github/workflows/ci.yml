@@ -21,3 +21,24 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check:full
+
+  pr-template:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate PR template sections
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          missing=0
+          normalized_body=$(printf '%s\n' "$PR_BODY" | tr -d '\r')
+          for heading in "## Summary" "## Verification" "## Reviewer Checklist" "## Manager Memory"; do
+            if ! printf '%s\n' "$normalized_body" | grep -Eq "^${heading}[[:space:]]*$"; then
+              echo "::error::PR body is missing required heading: $heading"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "PR body must follow .github/pull_request_template.md."
+            exit 1
+          fi
