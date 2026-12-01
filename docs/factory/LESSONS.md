@@ -16,9 +16,9 @@ Enforced by the **Manager** agent across every **Product → Builder → Tester 
    - *Origin*: Rendering both desktop (`hidden lg:flex`) and mobile (`lg:hidden`) filter controls caused `getByRole` to match two elements in `jsdom`.
    - *Rule*: Scope queries with `within(...)` or `getAllByRole(...)[0]` when testing responsive layouts.
 
-4. **Do Not Clobber a Running `next dev` `.next/` Directory**
+4. **Isolate `next dev` and `next build` Outputs**
    - *Origin*: Running `npm run build` while `next dev` was active overwrote `.next/` artifacts and caused stale module `ZodError`s in dev.
-   - *Rule*: Avoid running `npm run build` concurrently with `next dev` (or only run `typecheck`, `lint`, and `test` during active dev).
+   - *Rule*: `next.config.ts` sets `distDir` to `.next-dev` for `PHASE_DEVELOPMENT_SERVER` and `.next` for production builds. Keep both `/.next/` and `/.next-dev/` ignored in `.gitignore` and `eslint.config.mjs` so `npm run check:full` never clobbers a running `next dev`.
 
 5. **Mandatory Attribution & Concrete Examples**
    - *Origin*: Core `flick` product invariant.

@@ -20,8 +20,8 @@ Before acting, read:
 ## Autonomous Fix-Loop Protocol (No Human Pause)
 
 When running the full factory loop (`/teamwork`, `/goal`, or `/automation`):
-1. **Reviewer** never edits code directly; it posts `APPROVE` or `CHANGES REQUESTED` on the PR.
-2. On `CHANGES REQUESTED`, **Builder** immediately fixes every blocking finding, **Tester** re-runs `npm run typecheck && npm run lint && npm run test`, Builder pushes to the PR branch, and **Reviewer** re-reviews.
+1. **Reviewer** never edits code directly; it posts `APPROVE` or `CHANGES REQUESTED` on the PR (or review thread).
+2. On `CHANGES REQUESTED`, **Builder** immediately fixes every blocking finding, **Tester** re-runs `npm run check:full` (plus the UI smoke check if UI changed), Builder pushes to `feat/<slug>`, and **Reviewer** re-reviews.
 3. Repeat up to **3 rounds** automatically without asking the user. If still blocked after 3 rounds, escalate to the user with the remaining blockers.
 4. Once **Reviewer** posts `APPROVE`, **Manager** executes its merge + compounding memory steps automatically.
 
@@ -36,18 +36,19 @@ When running the full factory loop (`/teamwork`, `/goal`, or `/automation`):
 
 ## Role 2: Builder
 
-1. Create an isolated feature branch: `git checkout -b feat/<slug>` from clean `main`.
+1. Create an isolated feature branch from clean `main`: `git checkout main && git pull origin main && git checkout -b feat/<slug>`.
 2. Implement the vertical slice cleanly, following `GEMINI.md`, `AGENTS.md`, and every rule in `docs/factory/LESSONS.md`.
 3. Keep changes scoped to the spec; reuse existing primitives in `src/components/ui/`.
+4. When ready for review, push `feat/<slug>` and open a PR against `main` (`gh pr create --base main`) when `gh` is available.
 
 ## Role 3: Tester
 
 1. Write or update unit, schema, and React Testing Library tests covering the new behavior and edge cases.
-2. Run:
+2. Run the full verification gate (safe alongside `next dev` because `next.config.ts` isolates `.next-dev` from `.next`):
    ```bash
-   npm run typecheck && npm run lint && npm run test
+   npm run check:full
    ```
-3. Run `npm run build` if `next dev` is not actively running. Report any failures back to Builder.
+3. **UI Smoke Check** (required whenever UI, styling, or client interactions change): start or target the local server (`next dev` or `next start`), open the app in a browser, verify zero console/hydration errors, and exercise the changed interactive flow (e.g., theme toggle, swipe/keyboard triage, filters, or modals). Report any failures back to Builder.
 
 ## Role 4: Reviewer
 
@@ -61,9 +62,11 @@ When running the full factory loop (`/teamwork`, `/goal`, or `/automation`):
 
 ## Role 5: Manager
 
-1. **Verify Gates**: Confirm Tester passed (`typecheck`, `lint`, `test`), Reviewer approved, and no rule in `docs/factory/LESSONS.md` was violated.
-2. **Merge**: Merge `feat/<slug>` into `main` (fast-forward or `--no-ff` with a clear commit message) and delete the feature branch.
-3. **Compound Memory**:
+1. **Verify Gates**: Confirm Tester passed (`npm run check:full` + UI smoke check if UI changed), CI is green (if a PR is open), Reviewer posted `APPROVE`, and no rule in `docs/factory/LESSONS.md` was violated.
+2. **Compound Memory** (on `feat/<slug>` before merging, or immediately after):
    - Move the shipped feature to **Shipped Log** in `docs/factory/ROADMAP.md` (and refresh **Next Up** with Product).
    - Append any new pitfall, test quirk, or architectural rule discovered during the cycle to `docs/factory/LESSONS.md`.
    - If 3–5 features have shipped since the last vision review, trigger Product's **Vision Evolution** update in `docs/factory/PRODUCT_VISION.md`.
+3. **Merge**:
+   - If a GitHub PR is open: `gh pr merge --squash --delete-branch` and `git checkout main && git pull origin main`.
+   - If working locally without a PR: merge `feat/<slug>` into `main` (`git checkout main && git merge --ff-only feat/<slug>` or `--no-ff`), push `main`, and delete `feat/<slug>`.
