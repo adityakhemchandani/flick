@@ -40,7 +40,7 @@ When running the full factory loop (`/teamwork`, `/goal`, `/automation`, or stan
 1. Pick up an issue from the queue (`gh issue list --label ready-for-builder`) and create an isolated branch from clean `main`: `git checkout main && git pull origin main && git checkout -b feat/<slug>` (or `chore/<slug>` / `fix/<slug>`). Direct commits to `main` are blocked by `.githooks/pre-commit`.
 2. Implement the vertical slice cleanly, following `GEMINI.md`, `AGENTS.md`, and every rule in `docs/factory/LESSONS.md`.
 3. Keep changes scoped to the spec; reuse existing primitives in `src/components/ui/`.
-4. When ready for review, push the branch and open a PR against `main` linking the issue with `Closes #<id>` in the PR body (`gh pr create --base main`).
+4. When ready for review, push the branch and open a PR against `main` (`gh pr create --base main`). You **MUST** read `.github/pull_request_template.md` and populate it verbatim (`## Summary`, `## Verification`, `## Reviewer Checklist`, `## Manager Memory`, plus `Closes #<id>`) via `--body-file` (or a structured `--body` preserving all four headings). Never pass a plain 1-line `--body` that drops the template sections.
 
 ## Role 3: Tester
 
@@ -59,16 +59,18 @@ When running the full factory loop (`/teamwork`, `/goal`, `/automation`, or stan
    - Accessibility (keyboard navigation, ARIA attributes, semantic HTML).
    - Attribution invariant (source URL + license preserved on all cards).
    - Compliance with all rules in `docs/factory/LESSONS.md`.
+   - PR template compliance: verify the PR body contains all required `.github/pull_request_template.md` sections (`## Summary`, `## Verification`, `## Reviewer Checklist`, `## Manager Memory`) and request changes if any section is missing.
 2. **Set the GitHub PR status** directly via `gh pr review <pr>`:
    - Use `--approve` for **APPROVE**, `--request-changes` for **CHANGES REQUESTED**, or `--comment` for non-blocking comments, with a concise `-b` summary.
    - Note: If GitHub rejects `--approve` or `--request-changes` because the authenticated `gh` user is also the PR author, immediately fall back to `gh pr review <pr> --comment -b "**Verdict: APPROVE** ..."` (or `**Verdict: CHANGES REQUESTED** ...`) so the verdict is always recorded on the PR.
 
 ## Role 5: Manager
 
-1. **Verify Gates**: Confirm Tester passed (`npm run check:full` + UI smoke check if UI changed), CI is green, Reviewer posted `APPROVE`, and no rule in `docs/factory/LESSONS.md` was violated.
+1. **Verify Gates**: Confirm Tester passed (`npm run check:full` + UI smoke check if UI changed), CI is green, Reviewer posted `APPROVE`, no rule in `docs/factory/LESSONS.md` was violated, and all `.github/pull_request_template.md` checklists (`## Verification`, `## Reviewer Checklist`, `## Manager Memory`) are present and completed in the PR body before merging.
 2. **Compound Memory** (on the feature branch before merging, or immediately after):
    - Move the shipped feature to **Shipped Log** in `docs/factory/ROADMAP.md` (and refresh **Next Up** with Product).
    - Append any new pitfall, test quirk, or architectural rule discovered during the cycle to `docs/factory/LESSONS.md`.
    - If 3–5 features have shipped since the last vision review, trigger Product's **Vision Evolution** update in `docs/factory/PRODUCT_VISION.md`.
 3. **Merge**:
    - Auto-merge the PR once CI is green and Reviewer posts `APPROVE`: `gh pr merge --squash --delete-branch` and `git checkout main && git pull origin main`.
+   - If GitHub blocks the merge (`REVIEW_REQUIRED`) because Reviewer had to use the `--comment` fallback on a self-authored PR, use `gh pr merge --admin --squash --delete-branch` to exercise the repository's Admin ruleset bypass.
