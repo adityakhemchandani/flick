@@ -1,0 +1,39 @@
+# flick
+
+Learning app for software engineering concepts. Cards are generated from open-licensed sources by a multi-agent content pipeline (`extractor -> writer -> fact-checker -> editor`); every card must link back to its source and license.
+
+## Commands
+
+- **Package manager**: `npm` (`package-lock.json`)
+- **Dev**: `npm run dev` (`next dev`)
+- **Build**: `npm run build` (`next build`)
+- **Start**: `npm run start` (`next start`)
+- **Typecheck**: `npm run typecheck` (`tsc --noEmit`)
+- **Lint**: `npm run lint` (`eslint`)
+- **Tests**: `npm run test` (`vitest run`), `npm run test:watch` (`vitest`)
+
+## Key Files
+
+- Manifest & scripts: @[package.json](package.json)
+- TypeScript config: @[tsconfig.json](tsconfig.json)
+- Next.js & Turbopack config: @[next.config.ts](next.config.ts)
+- Vitest config & setup: @[vitest.config.ts](vitest.config.ts), @[vitest.setup.ts](vitest.setup.ts)
+- ESLint flat config: @[eslint.config.mjs](eslint.config.mjs)
+- Next.js agent rules: @[AGENTS.md](AGENTS.md)
+- Card schema & validator: @[src/lib/cards/schema.ts](src/lib/cards/schema.ts)
+- Seed cards & topic modules: @[src/data/cards.ts](src/data/cards.ts), `src/data/topics/*.ts`
+- Local progress storage: @[src/lib/progress/storage.ts](src/lib/progress/storage.ts)
+- Design system primitives: `src/components/ui/` (`Button`, `Badge`, `Kbd`, `ProgressBar`, `ExampleBlock`, `ThemeToggle`), @[src/lib/utils.ts](src/lib/utils.ts)
+- Stacked swipeable deck UI: @[src/components/ConceptDeck.tsx](src/components/ConceptDeck.tsx)
+- Root layout & home page: @[src/app/layout.tsx](src/app/layout.tsx), @[src/app/page.tsx](src/app/page.tsx)
+- Tailwind v4 theme & tokens: @[src/app/globals.css](src/app/globals.css)
+- Content pipeline skill: @[.agents/skills/flick-content-pipeline/SKILL.md](.agents/skills/flick-content-pipeline/SKILL.md)
+- flick software factory: @[.agents/skills/flick/SKILL.md](.agents/skills/flick/SKILL.md), @[docs/factory/PRODUCT_VISION.md](docs/factory/PRODUCT_VISION.md), @[docs/factory/ROADMAP.md](docs/factory/ROADMAP.md), @[docs/factory/LESSONS.md](docs/factory/LESSONS.md)
+- Database / ORM schema & API routes: *Not used in v1 (checked-in seed data + localStorage progress)*
+
+## Repo Conventions & Boundaries
+
+- **Next.js 16 (`16.4.6`)**: `cacheComponents: true` and `partialPrefetching: true` are enabled in @[next.config.ts](next.config.ts). Consult `node_modules/next/dist/docs/` before writing Next.js APIs, and keep the `<!-- BEGIN:nextjs-agent-rules -->` block in @[AGENTS.md](AGENTS.md) intact (`next dev` regenerates it).
+- **Styling & Icons**: Tailwind CSS v4 (`4.3.3`) via `@tailwindcss/turbopack` with semantic Light/Dark tokens and `@custom-variant dark` in @[src/app/globals.css](src/app/globals.css); icons via `lucide-react`; animations via `motion/react`.
+- **TypeScript & Imports**: `strict: true` with `@/*` mapped to `./src/*` in @[tsconfig.json](tsconfig.json).
+- **Attribution & Example invariant**: Every card in @[src/data/cards.ts](src/data/cards.ts) must pass `parseCards()` in @[src/lib/cards/schema.ts](src/lib/cards/schema.ts), include a concrete `example`, and preserve `sourceUrl`, `sourceTitle`, and `license` in UI rendering.

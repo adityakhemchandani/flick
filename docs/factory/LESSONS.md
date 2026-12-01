@@ -1,0 +1,25 @@
+# flick Engineering & Product Lessons
+
+Enforced by the **Manager** agent across every **Product → Builder → Tester → Reviewer → Manager** cycle. Read this file before starting work and update it whenever a bug, review finding, or build/test pitfall is discovered.
+
+## Active Rules & Lessons
+
+1. **No `setState` synchronously inside `useEffect` (React 19 ESLint)**
+   - *Origin*: `react-hooks/set-state-in-effect` flagged reading `localStorage` in `useEffect`.
+   - *Rule*: Use `useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)` for `localStorage` or external browser stores so SSR hydration stays deterministic and ESLint stays clean.
+
+2. **Node 25 `localStorage` in Vitest (`jsdom`)**
+   - *Origin*: Node 25 exposes a global `localStorage` stub that throws/returns `undefined` without `--localstorage-file`.
+   - *Rule*: Keep the `window.localStorage` and `window.matchMedia` guards in `vitest.setup.ts`, and use optional chaining (`window.localStorage?.getItem`) in `src/lib/progress/storage.ts`.
+
+3. **Responsive Duplicate Controls in RTL Tests**
+   - *Origin*: Rendering both desktop (`hidden lg:flex`) and mobile (`lg:hidden`) filter controls caused `getByRole` to match two elements in `jsdom`.
+   - *Rule*: Scope queries with `within(...)` or `getAllByRole(...)[0]` when testing responsive layouts.
+
+4. **Do Not Clobber a Running `next dev` `.next/` Directory**
+   - *Origin*: Running `npm run build` while `next dev` was active overwrote `.next/` artifacts and caused stale module `ZodError`s in dev.
+   - *Rule*: Avoid running `npm run build` concurrently with `next dev` (or only run `typecheck`, `lint`, and `test` during active dev).
+
+5. **Mandatory Attribution & Concrete Examples**
+   - *Origin*: Core `flick` product invariant.
+   - *Rule*: Every card must pass `parseCards()` in `src/lib/cards/schema.ts`, include a non-empty `example`, and render `sourceUrl`, `sourceTitle`, and `license`.
