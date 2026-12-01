@@ -11,9 +11,13 @@ function getThemeSnapshot(): "light" | "dark" {
   if (typeof window === "undefined") {
     return "light";
   }
-  const stored = window.localStorage?.getItem(THEME_STORAGE_KEY);
-  if (stored === "dark" || stored === "light") {
-    return stored;
+  try {
+    const stored = window.localStorage?.getItem(THEME_STORAGE_KEY);
+    if (stored === "dark" || stored === "light") {
+      return stored;
+    }
+  } catch {
+    // Ignore storage read errors in restricted contexts.
   }
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches
     ? "dark"
@@ -44,7 +48,11 @@ export function ThemeToggle() {
   const handleToggle = () => {
     const next = theme === "dark" ? "light" : "dark";
     if (typeof window !== "undefined") {
-      window.localStorage?.setItem(THEME_STORAGE_KEY, next);
+      try {
+        window.localStorage?.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage write errors in restricted contexts.
+      }
       document.documentElement.classList.toggle("dark", next === "dark");
     }
     for (const listener of listeners) {

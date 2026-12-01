@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Terminal } from "lucide-react";
 import type { CardExample } from "@/lib/cards/schema";
 
@@ -13,12 +13,24 @@ interface ExampleBlockProps {
  */
 export function ExampleBlock({ example }: ExampleBlockProps) {
   const [copied, setCopied] = useState(false);
+  const timeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current !== null) {
+        window.clearTimeout(timeoutRef.current);
+      }
+    };
+  }, []);
 
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(example.body);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
+      if (timeoutRef.current !== null) {
+        window.clearTimeout(timeoutRef.current);
+      }
+      timeoutRef.current = window.setTimeout(() => setCopied(false), 1500);
     } catch {
       // Clipboard may be unavailable in non-HTTPS or test environments.
     }

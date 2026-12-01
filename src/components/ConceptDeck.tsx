@@ -378,9 +378,31 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
         revealed,
       });
       saveProgress(markCardStatus(progress, activeCard.id, status));
+
+      const removedFromReviewQueue =
+        statusFilter === "review" && status === "mastered";
+      if (removedFromReviewQueue) {
+        const remainingLength = filteredCards.length - 1;
+        setCurrentIndex(
+          remainingLength <= 0 ? 0 : Math.min(safeIndex, remainingLength - 1),
+        );
+        setRevealed(false);
+        dragX.set(0);
+        return;
+      }
+
       handleStep(1);
     },
-    [activeCard, handleStep, progress, revealed, safeIndex],
+    [
+      activeCard,
+      dragX,
+      filteredCards.length,
+      handleStep,
+      progress,
+      revealed,
+      safeIndex,
+      statusFilter,
+    ],
   );
 
   const handleBookmark = useCallback(() => {
@@ -403,6 +425,9 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -413,7 +438,16 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
         return;
       }
 
-      if (event.code === "Space" && !revealed && activeCard) {
+      const isInteractiveTarget = Boolean(
+        target?.closest("button, a, select, [role='button'], [tabindex]"),
+      );
+
+      if (
+        event.code === "Space" &&
+        !revealed &&
+        activeCard &&
+        !isInteractiveTarget
+      ) {
         event.preventDefault();
         setRevealed(true);
       } else if (event.key === "ArrowRight") {
@@ -613,6 +647,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
 
         {/* Center: Mobile Filters + Prominent 3-Card Physical Stack */}
         <main className="flex w-full flex-col gap-6">
+          <h1 className="sr-only">flick Concept Cards</h1>
           {/* Compact Inline Filters for Mobile/Tablet (< lg) */}
           <section
             aria-label="Deck filters"

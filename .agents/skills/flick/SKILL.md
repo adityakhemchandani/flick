@@ -17,6 +17,16 @@ Before acting, read:
 
 ---
 
+## Autonomous Fix-Loop Protocol (No Human Pause)
+
+When running the full factory loop (`/teamwork`, `/goal`, or `/automation`):
+1. **Reviewer** never edits code directly; it posts `APPROVE` or `CHANGES REQUESTED` on the PR.
+2. On `CHANGES REQUESTED`, **Builder** immediately fixes every blocking finding, **Tester** re-runs `npm run typecheck && npm run lint && npm run test`, Builder pushes to the PR branch, and **Reviewer** re-reviews.
+3. Repeat up to **3 rounds** automatically without asking the user. If still blocked after 3 rounds, escalate to the user with the remaining blockers.
+4. Once **Reviewer** posts `APPROVE`, **Manager** executes its merge + compounding memory steps automatically.
+
+---
+
 ## Role 1: Product Manager
 
 1. **Audit**: Inspect `src/`, `ROADMAP.md`, and `LESSONS.md` to spot high-leverage gaps aligned with `PRODUCT_VISION.md`.

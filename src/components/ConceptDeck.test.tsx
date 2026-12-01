@@ -88,4 +88,61 @@ describe("ConceptDeck", () => {
       screen.getByText("No cards match the current filter."),
     ).toBeInTheDocument();
   });
+
+  it("does not skip the next card when mastering a card in the Needs review queue", () => {
+    const threeCards: Card[] = [
+      ...TEST_CARDS,
+      {
+        id: "card-cap",
+        title: "CAP Theorem",
+        topic: "distributed-systems",
+        difficulty: "advanced",
+        prompt: "What does CAP force during a partition?",
+        explanation: "Choose between consistency and availability.",
+        example: {
+          kind: "scenario",
+          label: "Partition",
+          body: "CP refuses writes on the isolated side; AP accepts both.",
+        },
+        sourceUrl: "https://en.wikipedia.org/wiki/CAP_theorem",
+        sourceTitle: "Wikipedia — CAP theorem",
+        license: "CC-BY-SA-4.0",
+      },
+    ];
+
+    window.localStorage.setItem(
+      "flick.progress.v1",
+      JSON.stringify({
+        masteredIds: [],
+        reviewIds: ["card-web", "card-db"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    render(<ConceptDeck cards={threeCards} />);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Needs review/i })[0]);
+    expect(screen.getByText("Idempotent HTTP Methods")).toBeInTheDocument();
+
+    // Master card 1 -> must show card 2 ("PostgreSQL MVCC"), not skip it
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
+    expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
+  });
+
+  it("does not hijack Space on interactive elements or modifier-key navigation", () => {
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    const bookmarkBtn = screen.getByRole("button", { name: "Bookmark card" });
+    bookmarkBtn.focus();
+    fireEvent.keyDown(bookmarkBtn, { code: "Space", key: " " });
+
+    expect(
+      screen.queryByText("Repeating PUT yields the same server state."),
+    ).not.toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "ArrowRight", altKey: true });
+    expect(screen.getByText("Idempotent HTTP Methods")).toBeInTheDocument();
+  });
 });
