@@ -1,0 +1,163 @@
+import { z } from "zod";
+
+export const PROGRESS_STORAGE_KEY = "flick.progress.v1";
+
+export const ProgressStateSchema = z.object({
+  masteredIds: z.array(z.string()),
+  reviewIds: z.array(z.string()),
+  bookmarkedIds: z.array(z.string()),
+});
+
+export type ProgressState = z.infer<typeof ProgressStateSchema>;
+
+export const EMPTY_PROGRESS: ProgressState = {
+  masteredIds: [],
+  reviewIds: [],
+  bookmarkedIds: [],
+};
+
+/**
+ * Loads study progress from localStorage, falling back to EMPTY_PROGRESS on SSR or invalid data.
+ */
+export function loadProgress(): ProgressState {
+  if (typeof window === "undefined") {
+    return EMPTY_PROGRESS;
+  }
+
+  try {
+    const raw = window.localStorage?.getItem(PROGRESS_STORAGE_KEY);
+    if (!raw) {
+      return EMPTY_PROGRESS;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    const result = ProgressStateSchema.safeParse(parsed);
+    if (!result.success) {
+      console.warn("Invalid flick progress payload in localStorage; resetting.", {
+        issues: result.error.issues.length,
+      });
+      return EMPTY_PROGRESS;
+    }
+    return result.data;
+  } catch (error) {
+    console.warn("Failed to read flick progress from localStorage.", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return EMPTY_PROGRESS;
+  }
+}
+
+const listeners = new Set<() => void>();
+let cachedRaw: string | null | undefined;
+let cachedSnapshot: ProgressState = EMPTY_PROGRESS;
+
+/**
+ * Returns the server-safe initial progress snapshot for SSR/hydration.
+ */
+export function getServerProgressSnapshot(): ProgressState {
+  return EMPTY_PROGRESS;
+}
+
+/**
+ * Returns a referentially stable progress snapshot for useSyncExternalStore.
+ */
+export function getProgressSnapshot(): ProgressState {
+  if (typeof window === "undefined" || !window.localStorage) {
+    return EMPTY_PROGRESS;
+  }
+  const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+  if (raw === cachedRaw) {
+    return cachedSnapshot;
+  }
+  cachedRaw = raw;
+  cachedSnapshot = loadProgress();
+  return cachedSnapshot;
+}
+
+/**
+ * Subscribes to progress updates (both in-tab mutations and cross-tab storage events).
+ */
+export function subscribeProgress(listener: () => void): () => void {
+  listeners.add(listener);
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === PROGRESS_STORAGE_KEY || event.key === null) {
+      cachedRaw = undefined;
+      listener();
+    }
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", handleStorage);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("storage", handleStorage);
+    }
+  };
+}
+
+/**
+ * Persists study progress to localStorage in browser environments.
+ */
+export function saveProgress(state: ProgressState): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    const serialized = JSON.stringify(state);
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, serialized);
+    cachedRaw = serialized;
+    cachedSnapshot = state;
+    for (const listener of listeners) {
+      listener();
+    }
+  } catch (error) {
+    console.warn("Failed to save flick progress to localStorage.", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/**
+ * Records a card as either mastered or needing review, keeping the two sets mutually exclusive.
+ */
+export function markCardStatus(
+  state: ProgressState,
+  cardId: string,
+  status: "mastered" | "review",
+): ProgressState {
+  const mastered = new Set(state.masteredIds);
+  const review = new Set(state.reviewIds);
+
+  if (status === "mastered") {
+    mastered.add(cardId);
+    review.delete(cardId);
+  } else {
+    review.add(cardId);
+    mastered.delete(cardId);
+  }
+
+  return {
+    ...state,
+    masteredIds: Array.from(mastered),
+    reviewIds: Array.from(review),
+  };
+}
+
+/**
+ * Toggles whether a card is bookmarked.
+ */
+export function toggleBookmark(
+  state: ProgressState,
+  cardId: string,
+): ProgressState {
+  const bookmarked = new Set(state.bookmarkedIds);
+  if (bookmarked.has(cardId)) {
+    bookmarked.delete(cardId);
+  } else {
+    bookmarked.add(cardId);
+  }
+  return {
+    ...state,
+    bookmarkedIds: Array.from(bookmarked),
+  };
+}
