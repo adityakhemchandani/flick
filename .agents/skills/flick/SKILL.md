@@ -37,7 +37,8 @@ When running the full factory loop (`/teamwork`, `/goal`, `/automation`, or stan
 
 ## Role 2: Builder
 
-1. Pick up an issue from the queue (`gh issue list --label ready-for-builder`) and create an isolated branch from clean `main`: `git checkout main && git pull origin main && git checkout -b feat/<slug>` (or `chore/<slug>` / `fix/<slug>`). Direct commits to `main` are blocked by `.githooks/pre-commit`.
+1. Pick up an issue from the queue (`gh issue list --label ready-for-builder --author adityakhemchandani`) and create an isolated branch from clean `main`: `git checkout main && git pull origin main && git checkout -b feat/<slug>` (or `chore/<slug>` / `fix/<slug>`). Direct commits to `main` are blocked by `.githooks/pre-commit`.
+   - **Defense-in-depth (owner-only pickup)**: Any automated issue pickup (`/automation` or GitHub Actions) must filter by `author_association == OWNER` and `adityakhemchandani` (e.g., `github.event.issue.author_association == 'OWNER' && github.event.issue.user.login == 'adityakhemchandani'` in GitHub Actions, or `--author adityakhemchandani` / `authorAssociation == "OWNER"` in `gh` CLI queries) so only issues authored by the repository owner are ever processed.
 2. Implement the vertical slice cleanly, following `GEMINI.md`, `AGENTS.md`, and every rule in `docs/factory/LESSONS.md`.
 3. Keep changes scoped to the spec; reuse existing primitives in `src/components/ui/`.
 4. When ready for review, push the branch and open a PR against `main` (`gh pr create --base main`). You **MUST** read `.github/pull_request_template.md` and populate it verbatim (`## Summary`, `## Verification`, `## Reviewer Checklist`, `## Manager Memory`, plus `Closes #<id>`) via `--body-file` (or a structured `--body` preserving all four headings). Never pass a plain 1-line `--body` that drops the template sections.
