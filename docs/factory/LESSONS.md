@@ -27,3 +27,7 @@ Enforced by the **Manager** agent across every **Product → Builder → Tester 
 6. **Generate Next.js Route Types Before `tsc --noEmit`**
    - *Origin*: CI failed on a fresh checkout (`Cannot find name 'LayoutProps'`) because `.next/types` did not exist yet.
    - *Rule*: Keep `"typecheck": "next typegen && tsc --noEmit"` in `package.json` so typechecking works on clean clones without a prior build.
+
+7. **Populate `.github/pull_request_template.md` Explicitly via `--body-file`**
+   - *Origin*: `gh pr create --body "..."` bypasses `.github/pull_request_template.md`, causing factory PRs to omit verification and review checklists.
+   - *Rule*: Always populate `.github/pull_request_template.md` verbatim (`## Summary`, `## Verification`, `## Reviewer Checklist`, `## Manager Memory`) via `--body-file` (or a structured `--body` preserving all four headings). CI (`pr-template` job) enforces all four headings on every `pull_request`.
