@@ -2,6 +2,14 @@
 
 Learning app for software engineering concepts. Cards are generated from open-licensed sources by a multi-agent content pipeline (`extractor -> writer -> fact-checker -> editor`); every card must link back to its source and license.
 
+## Mandatory Factory Dev Loop
+
+- **Default workflow**: Every code, config, or content change in `flick` MUST go through the 5-role loop in @[.agents/skills/flick/SKILL.md](.agents/skills/flick/SKILL.md) (**Product → Builder → Tester → Reviewer → Manager**).
+- **Exceptions**: Skip only for read-only Q&A or when the user explicitly says `skip factory`.
+- **Backlog & Roadmap**: Active backlog lives in GitHub Issues (`ready-for-builder` label); @[docs/factory/ROADMAP.md](docs/factory/ROADMAP.md) is the high-level horizon & shipped summary.
+- **Isolation**: Each role executes in its own subagent (`Reviewer` strictly read-only).
+- **Branch discipline**: Never commit directly to `main` (enforced by `.githooks/pre-commit`).
+
 ## Commands
 
 - **Package manager**: `npm` (`package-lock.json`)
