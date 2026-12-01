@@ -23,3 +23,7 @@ Enforced by the **Manager** agent across every **Product → Builder → Tester 
 5. **Mandatory Attribution & Concrete Examples**
    - *Origin*: Core `flick` product invariant.
    - *Rule*: Every card must pass `parseCards()` in `src/lib/cards/schema.ts`, include a non-empty `example`, and render `sourceUrl`, `sourceTitle`, and `license`.
+
+6. **Generate Next.js Route Types Before `tsc --noEmit`**
+   - *Origin*: CI failed on a fresh checkout (`Cannot find name 'LayoutProps'`) because `.next/types` did not exist yet.
+   - *Rule*: Keep `"typecheck": "next typegen && tsc --noEmit"` in `package.json` so typechecking works on clean clones without a prior build.
