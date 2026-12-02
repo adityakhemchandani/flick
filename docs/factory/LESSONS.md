@@ -47,3 +47,7 @@ Enforced by the **Manager** agent across every **Product → Builder → Tester 
 11. **Guard `window` Keyboard Event Targets with `instanceof HTMLElement`**
     - *Origin*: Dispatching a `KeyboardEvent` on `window` in RTL tests (or global keyboard handlers) sets `event.target` to `Window`, causing `target?.closest(...)` to throw `TypeError: target?.closest is not a function` when `event.target` is cast with `as HTMLElement | null`.
     - *Rule*: Always narrow global keyboard event targets with `event.target instanceof HTMLElement` before accessing `.closest()` or element properties.
+
+12. **Run `next/og` `ImageResponse` Tests in `@vitest-environment node`**
+    - *Origin*: `next/og` `ImageResponse.arrayBuffer()` invokes `sharp` under the hood, which rejects `jsdom`'s cross-realm `Uint8Array` when Vitest defaults to `environment: "jsdom"`.
+    - *Rule*: Annotate Vitest test files that render `next/og` `ImageResponse` routes (e.g., `apple-icon.tsx`, `opengraph-image.tsx`) with `// @vitest-environment node` at the top of the file.
