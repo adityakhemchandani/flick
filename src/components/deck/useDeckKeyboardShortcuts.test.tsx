@@ -4,6 +4,7 @@ import {
   useDeckKeyboardShortcuts,
   type DeckKeyboardShortcutOptions,
 } from "@/components/deck/useDeckKeyboardShortcuts";
+import { SOUND_STORAGE_KEY, resetSoundPreferenceCache } from "@/lib/sound";
 
 function createOptions(
   overrides: Partial<DeckKeyboardShortcutOptions> = {},
@@ -62,6 +63,14 @@ describe("useDeckKeyboardShortcuts", () => {
 
     fireEvent.keyDown(window, { key: "Z" });
     expect(options.onUndo).toHaveBeenCalledTimes(1);
+
+    // M toggles persisted sound preference even inside the standalone hook
+    window.localStorage.clear();
+    resetSoundPreferenceCache();
+    fireEvent.keyDown(window, { key: "m" });
+    expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBe("muted");
+    fireEvent.keyDown(window, { key: "M" });
+    expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBe("enabled");
   });
 
   it("ignores form inputs, modifier keys, empty-deck Space/B, and cleans up on unmount", () => {

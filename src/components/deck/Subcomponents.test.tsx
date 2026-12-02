@@ -21,11 +21,15 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(
       screen.getByRole("progressbar", { name: "Deck mastery" }),
     ).toHaveAttribute("aria-valuenow", "12");
+    expect(
+      screen.getByRole("button", { name: /sound effects/i }),
+    ).toBeInTheDocument();
 
     const shortcuts = screen.getByRole("complementary", {
       name: "Shortcuts and gestures",
     });
     expect(within(shortcuts).getByText("Space")).toBeInTheDocument();
+    expect(within(shortcuts).getByText("M")).toBeInTheDocument();
     expect(within(shortcuts).getByText("Swipe Gesture")).toBeInTheDocument();
   });
 
