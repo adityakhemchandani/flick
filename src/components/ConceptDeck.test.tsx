@@ -444,4 +444,58 @@ describe("ConceptDeck", () => {
       bookmarkedIds: ["card-web", "card-web-cors"],
     });
   });
+
+  it("restores default 'all' filters and prior index when undoing a Review mark after switching filters", () => {
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    const filters = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+
+    // Step to card 2 / 2 ("PostgreSQL MVCC"), reveal, and mark for review via '1'
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const mvccCard = getCardArticle("PostgreSQL MVCC");
+    expect(within(mvccCard).getByText("2 / 2")).toBeInTheDocument();
+    fireEvent.click(
+      within(mvccCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.keyDown(window, { key: "1" });
+
+    expect(
+      JSON.parse(window.localStorage.getItem("flick.progress.v1") ?? "{}"),
+    ).toEqual({
+      masteredIds: [],
+      reviewIds: ["card-db"],
+      bookmarkedIds: [],
+    });
+
+    // Switch topic & difficulty filters away from default "all"
+    fireEvent.click(
+      within(filters).getByRole("button", { name: /Backend & APIs/i }),
+    );
+    fireEvent.click(within(filters).getByRole("button", { name: "Beginner" }));
+    expect(getCardArticle("Idempotent HTTP Methods")).toBeInTheDocument();
+
+    // Undo must restore "All topics", "All" difficulty, card 2 / 2 revealed, and clear reviewIds
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+    const restoredMvcc = getCardArticle("PostgreSQL MVCC");
+    expect(within(restoredMvcc).getByText("2 / 2")).toBeInTheDocument();
+    expect(
+      within(restoredMvcc).getByText("Transactions read consistent snapshots."),
+    ).toBeInTheDocument();
+    expect(
+      within(filters).getByRole("button", { name: /All topics/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(filters).getByRole("button", { name: "All" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      JSON.parse(window.localStorage.getItem("flick.progress.v1") ?? "{}"),
+    ).toEqual({
+      masteredIds: [],
+      reviewIds: [],
+      bookmarkedIds: [],
+    });
+  });
 });
