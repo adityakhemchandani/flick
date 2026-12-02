@@ -31,8 +31,9 @@ Learning app for software engineering concepts. Cards are generated from open-li
 - Card schema & validator: @[src/lib/cards/schema.ts](src/lib/cards/schema.ts)
 - Seed cards & topic modules: @[src/data/cards.ts](src/data/cards.ts), `src/data/topics/*.ts`
 - Local progress storage: @[src/lib/progress/storage.ts](src/lib/progress/storage.ts)
-- Design system primitives: `src/components/ui/` (`Button`, `Badge`, `Kbd`, `ProgressBar`, `ExampleBlock`, `ThemeToggle`), @[src/lib/utils.ts](src/lib/utils.ts)
-- Stacked swipeable deck UI: @[src/components/ConceptDeck.tsx](src/components/ConceptDeck.tsx)
+- Tactile Web Audio SFX & preference storage: `src/lib/sound/*` (`sfx.ts`, `storage.ts`, `index.ts`)
+- Design system primitives: `src/components/ui/` (`Button`, `Badge`, `Kbd`, `ProgressBar`, `ExampleBlock`, `SoundToggle`, `ThemeToggle`), @[src/lib/utils.ts](src/lib/utils.ts)
+- Stacked swipeable deck UI: @[src/components/ConceptDeck.tsx](src/components/ConceptDeck.tsx), `src/components/deck/*` (`useConceptDeck`, `ActiveStudyCard`, `DeckHeader`, `DeckFiltersSidebar`, `DeckMobileFilters`, `DeckShortcutsSidebar`, `constants`)
 - Root layout & home page: @[src/app/layout.tsx](src/app/layout.tsx), @[src/app/page.tsx](src/app/page.tsx)
 - Tailwind v4 theme & tokens: @[src/app/globals.css](src/app/globals.css)
 - Content pipeline skill: @[.agents/skills/flick-content-pipeline/SKILL.md](.agents/skills/flick-content-pipeline/SKILL.md)
@@ -45,3 +46,4 @@ Learning app for software engineering concepts. Cards are generated from open-li
 - **Styling & Icons**: Tailwind CSS v4 (`4.3.3`) via `@tailwindcss/turbopack` with semantic Light/Dark tokens and `@custom-variant dark` in @[src/app/globals.css](src/app/globals.css); icons via `lucide-react`; animations via `motion/react`.
 - **TypeScript & Imports**: `strict: true` with `@/*` mapped to `./src/*` in @[tsconfig.json](tsconfig.json).
 - **Attribution & Example invariant**: Every card in @[src/data/cards.ts](src/data/cards.ts) must pass `parseCards()` in @[src/lib/cards/schema.ts](src/lib/cards/schema.ts), include a concrete `example`, and preserve `sourceUrl`, `sourceTitle`, and `license` in UI rendering.
+- **Maintainability & Commenting**: Add concise JSDoc comments on exported components, custom hooks, functions, and public types/interfaces in `src/`, plus concise `"why"` inline comments for non-obvious invariants, state transitions, and browser/SSR workarounds (never narrate obvious syntax). Keep components and modules within a ~250–300 line soft cap by extracting cohesive sub-components, constants, and custom hooks.

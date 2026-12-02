@@ -15,6 +15,7 @@ import {
  * Toggles tactile Web Audio sound effects and persists the mute preference.
  */
 export function SoundToggle() {
+  // useSyncExternalStore keeps SSR hydration deterministic and avoids React 19 set-state-in-effect.
   const preference = useSyncExternalStore(
     subscribeSoundPreference,
     getSoundPreferenceSnapshot,
@@ -25,6 +26,7 @@ export function SoundToggle() {
 
   const handleToggle = () => {
     const next = toggleSoundPreference();
+    // Play a confirmation tick only when unmuting so muting stays silent.
     if (next === "enabled") {
       playSound("tick");
     }

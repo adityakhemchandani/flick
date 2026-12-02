@@ -4,6 +4,9 @@ import { cn } from "@/lib/utils";
 type ButtonVariant = "primary" | "secondary" | "ghost" | "success" | "warning";
 type ButtonSize = "sm" | "md" | "lg";
 
+/**
+ * Props for the shared Button primitive with variant and size styling.
+ */
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;

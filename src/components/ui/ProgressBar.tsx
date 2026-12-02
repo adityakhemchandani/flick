@@ -16,6 +16,7 @@ export function ProgressBar({
   label = "Progress",
   className,
 }: ProgressBarProps) {
+  // Guard against division by zero when a filtered or empty deck has max === 0.
   const safeMax = max <= 0 ? 1 : max;
   const pct = Math.min(100, Math.max(0, Math.round((value / safeMax) * 100)));
 

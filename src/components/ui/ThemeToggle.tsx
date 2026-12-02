@@ -39,6 +39,7 @@ function subscribeTheme(listener: () => void): () => void {
  * Toggles light/dark mode on documentElement and persists the preference.
  */
 export function ThemeToggle() {
+  // useSyncExternalStore keeps SSR hydration deterministic and satisfies React 19 set-state-in-effect.
   const theme = useSyncExternalStore(
     subscribeTheme,
     getThemeSnapshot,

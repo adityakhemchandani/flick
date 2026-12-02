@@ -3,6 +3,9 @@ import { cn } from "@/lib/utils";
 
 type BadgeVariant = "neutral" | "success" | "warning" | "info" | "outline";
 
+/**
+ * Props for the compact status/metadata Badge pill.
+ */
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant;
 }

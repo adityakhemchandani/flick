@@ -1,5 +1,8 @@
 import { isSoundMuted } from "@/lib/sound/storage";
 
+/**
+ * Supported synthesized tactile sound effects for study-deck interactions.
+ */
 export type SoundEffect = "flip" | "master" | "review" | "tick";
 
 type AudioContextConstructor = typeof AudioContext;
@@ -8,6 +11,7 @@ interface WebkitWindow extends Window {
   webkitAudioContext?: AudioContextConstructor;
 }
 
+// Reuse a single AudioContext across interactions to avoid hitting browser hardware context limits.
 let sharedContext: AudioContext | null = null;
 
 function getAudioContextConstructor(): AudioContextConstructor | null {
@@ -17,6 +21,7 @@ function getAudioContextConstructor(): AudioContextConstructor | null {
   if (typeof window.AudioContext === "function") {
     return window.AudioContext;
   }
+  // Support older Safari builds that only expose prefixed webkitAudioContext.
   const webkitWindow: WebkitWindow = window;
   if (typeof webkitWindow.webkitAudioContext === "function") {
     return webkitWindow.webkitAudioContext;
@@ -155,6 +160,7 @@ export function playSound(effect: SoundEffect): void {
   }
 
   try {
+    // Browsers start AudioContext suspended until triggered by a user gesture.
     if (ctx.state === "suspended" && typeof ctx.resume === "function") {
       void ctx.resume().catch((error: unknown) => {
         console.warn("Failed to resume Web AudioContext.", {

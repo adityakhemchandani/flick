@@ -13,6 +13,8 @@
 - [ ] **TypeScript & Zod**: Strict types (no unjustified `any` or casts); external/storage inputs validated with Zod
 - [ ] **Accessibility**: Keyboard navigation, ARIA attributes, and semantic HTML preserved
 - [ ] **Card attribution**: Every card includes valid `sourceUrl`, `sourceTitle`, `license`, and a concrete `example`
+- [ ] **Commenting standard**: Exported symbols have JSDoc; non-obvious invariants/workarounds have concise `"why"` inline comments
+- [ ] **Modularity**: Modified/new components and modules stay within the ~250–300 line soft cap
 - [ ] **Factory lessons**: Complies with all rules in `docs/factory/LESSONS.md`
 
 ## Manager Memory

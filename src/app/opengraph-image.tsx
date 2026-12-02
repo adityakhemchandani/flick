@@ -1,12 +1,21 @@
 import { ImageResponse } from "next/og";
 
+/**
+ * Accessible alt text for the OpenGraph social preview image.
+ */
 export const alt = "flick — Engineering Flashcards";
 
+/**
+ * Dimensions (px) for the generated OpenGraph image.
+ */
 export const size = {
   width: 1200,
   height: 630,
 };
 
+/**
+ * MIME type for the generated OpenGraph image response.
+ */
 export const contentType = "image/png";
 
 const TOPICS = [
@@ -17,6 +26,9 @@ const TOPICS = [
   "Concurrency",
 ] as const;
 
+/**
+ * Generates the 1200x630 PNG OpenGraph social preview card via `next/og`.
+ */
 export default function OpenGraphImage() {
   return new ImageResponse(
     (
@@ -44,13 +56,7 @@ export default function OpenGraphImage() {
           }}
         >
           {/* Brand lockup */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "18px",
-            }}
-          >
+          <div style={{ display: "flex", alignItems: "center", gap: "18px" }}>
             <svg
               width="58"
               height="58"
@@ -58,36 +64,9 @@ export default function OpenGraphImage() {
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
             >
-              <rect
-                x="8"
-                y="2.5"
-                width="22"
-                height="22"
-                rx="6"
-                fill="#27272a"
-                stroke="#52525b"
-                strokeWidth="1.25"
-              />
-              <rect
-                x="6"
-                y="5.5"
-                width="26"
-                height="24"
-                rx="6.5"
-                fill="#3f3f46"
-                stroke="#71717a"
-                strokeWidth="1.25"
-              />
-              <rect
-                x="4"
-                y="9"
-                width="30"
-                height="26"
-                rx="7.5"
-                fill="#18181b"
-                stroke="#52525b"
-                strokeWidth="1.5"
-              />
+              <rect x="8" y="2.5" width="22" height="22" rx="6" fill="#27272a" stroke="#52525b" strokeWidth="1.25" />
+              <rect x="6" y="5.5" width="26" height="24" rx="6.5" fill="#3f3f46" stroke="#71717a" strokeWidth="1.25" />
+              <rect x="4" y="9" width="30" height="26" rx="7.5" fill="#18181b" stroke="#52525b" strokeWidth="1.5" />
               <path
                 d="M21.5 14.5C18.5 14.2 16.5 15.6 16.5 18.5V29.5"
                 stroke="#fafafa"
@@ -116,13 +95,7 @@ export default function OpenGraphImage() {
           </div>
 
           {/* Main headline & subtitle */}
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "20px",
-            }}
-          >
+          <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
             <div
               style={{
                 fontSize: "58px",
@@ -134,26 +107,14 @@ export default function OpenGraphImage() {
             >
               Engineering Flashcards
             </div>
-            <div
-              style={{
-                fontSize: "24px",
-                lineHeight: 1.45,
-                color: "#a1a1aa",
-              }}
-            >
+            <div style={{ fontSize: "24px", lineHeight: 1.45, color: "#a1a1aa" }}>
               Tactile, open-licensed concept cards for fast daily refreshers and
               architecture prep.
             </div>
           </div>
 
           {/* Topic pills */}
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "10px",
-            }}
-          >
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
             {TOPICS.map((topic) => (
               <div
                 key={topic}
@@ -185,7 +146,6 @@ export default function OpenGraphImage() {
             position: "relative",
           }}
         >
-          {/* Back card (layer 3) */}
           <div
             style={{
               position: "absolute",
@@ -198,7 +158,6 @@ export default function OpenGraphImage() {
               opacity: 0.55,
             }}
           />
-          {/* Middle card (layer 2) */}
           <div
             style={{
               position: "absolute",
@@ -211,7 +170,6 @@ export default function OpenGraphImage() {
               opacity: 0.8,
             }}
           />
-          {/* Front active card */}
           <div
             style={{
               position: "absolute",
@@ -227,13 +185,7 @@ export default function OpenGraphImage() {
               justifyContent: "space-between",
             }}
           >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <div
                 style={{
                   display: "flex",
@@ -250,40 +202,14 @@ export default function OpenGraphImage() {
               >
                 Distributed Systems
               </div>
-              <span
-                style={{
-                  fontSize: "14px",
-                  color: "#71717a",
-                }}
-              >
-                1 / 50
-              </span>
+              <span style={{ fontSize: "14px", color: "#71717a" }}>1 / 50</span>
             </div>
 
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "14px",
-              }}
-            >
-              <div
-                style={{
-                  fontSize: "30px",
-                  fontWeight: 700,
-                  lineHeight: 1.2,
-                  color: "#fafafa",
-                }}
-              >
+            <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div style={{ fontSize: "30px", fontWeight: 700, lineHeight: 1.2, color: "#fafafa" }}>
                 Idempotency Keys
               </div>
-              <div
-                style={{
-                  fontSize: "18px",
-                  lineHeight: 1.5,
-                  color: "#a1a1aa",
-                }}
-              >
+              <div style={{ fontSize: "18px", lineHeight: 1.5, color: "#a1a1aa" }}>
                 How do APIs guarantee safe retries without duplicating side
                 effects?
               </div>

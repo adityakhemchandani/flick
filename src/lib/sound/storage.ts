@@ -1,14 +1,27 @@
 import { z } from "zod";
 
+/**
+ * Versioned `localStorage` key storing the persisted sound mute preference.
+ */
 export const SOUND_STORAGE_KEY = "flick.sound.v1";
 
+/**
+ * Zod boundary schema validating persisted sound preference values.
+ */
 export const SoundPreferenceSchema = z.enum(["enabled", "muted"]);
 
+/**
+ * Persisted sound preference (`"enabled"` or `"muted"`).
+ */
 export type SoundPreference = z.infer<typeof SoundPreferenceSchema>;
 
+/**
+ * Default sound preference used during SSR and when persisted data is absent or invalid.
+ */
 export const DEFAULT_SOUND_PREFERENCE: SoundPreference = "enabled";
 
 const listeners = new Set<() => void>();
+// Cache the raw string and parsed value so useSyncExternalStore gets a stable snapshot.
 let cachedRaw: string | null | undefined;
 let cachedSnapshot: SoundPreference = DEFAULT_SOUND_PREFERENCE;
 

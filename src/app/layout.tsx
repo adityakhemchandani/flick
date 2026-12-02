@@ -30,6 +30,7 @@ const SiteUrlSchema = z
     { message: "Site URL must use http:// or https://" }
   );
 
+// Validate deployment URL env vars at the boundary before constructing metadataBase.
 function resolveMetadataBase(): URL {
   const candidate =
     process.env.NEXT_PUBLIC_SITE_URL ??
@@ -54,6 +55,9 @@ const APP_TITLE = "flick — Engineering Flashcards";
 const APP_DESCRIPTION =
   "Master core software engineering concepts in minutes with tactile, open-licensed flashcards across backend, data, distributed systems, frontend, and concurrency.";
 
+/**
+ * Next.js root metadata configuration (title template, OpenGraph, and Twitter card).
+ */
 export const metadata: Metadata = {
   metadataBase: resolveMetadataBase(),
   title: {
@@ -76,6 +80,9 @@ export const metadata: Metadata = {
   },
 };
 
+/**
+ * Adaptive browser chrome theme colors matching light and dark modes.
+ */
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#fafafa" },
@@ -83,6 +90,7 @@ export const viewport: Viewport = {
   ],
 };
 
+// Runs synchronously in <head> before first paint to prevent a light/dark flash on load.
 const THEME_INIT_SCRIPT = `
 (function() {
   try {
@@ -95,10 +103,14 @@ const THEME_INIT_SCRIPT = `
 })();
 `;
 
+/**
+ * Root App Router layout configuring fonts, early theme initialization, and base surface tokens.
+ */
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      // Expected class mismatch when THEME_INIT_SCRIPT adds `.dark` before React hydrates.
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${capriola.variable} h-full antialiased`}
     >
