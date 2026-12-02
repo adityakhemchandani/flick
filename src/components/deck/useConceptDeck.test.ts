@@ -1,0 +1,134 @@
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import { CAP_CARD, TEST_CARDS } from "@/components/deck/testFixtures";
+import { useConceptDeck } from "@/components/deck/useConceptDeck";
+
+describe("useConceptDeck", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("derives topics, peekCount, and per-topic mastery stats from cards and progress", () => {
+    const fourCards = [
+      ...TEST_CARDS,
+      CAP_CARD,
+      { ...CAP_CARD, id: "card-cap-2", title: "Pacelc Theorem" },
+    ];
+    window.localStorage.setItem(
+      "flick.progress.v1",
+      JSON.stringify({
+        masteredIds: ["card-cap"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+
+    const { result } = renderHook(() => useConceptDeck(fourCards));
+
+    expect(result.current.topics).toEqual([
+      "backend-apis",
+      "data-storage",
+      "distributed-systems",
+    ]);
+    // 4 cards -> 3 peek cards behind the active top card
+    expect(result.current.peekCount).toBe(3);
+    expect(result.current.getTopicStats("distributed-systems")).toEqual({
+      mastered: 1,
+      total: 2,
+    });
+    expect(result.current.getTopicStats("backend-apis")).toEqual({
+      mastered: 0,
+      total: 1,
+    });
+  });
+
+  it("resets dragX motion value, revealed state, and index on filter changes, step, and undo", () => {
+    const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+
+    // Simulate non-zero drag offset and revealed state before changing topic
+    act(() => {
+      result.current.handleReveal();
+      result.current.dragX.set(85);
+    });
+    expect(result.current.revealed).toBe(true);
+    expect(result.current.dragX.get()).toBe(85);
+
+    act(() => {
+      result.current.handleTopicChange("data-storage");
+    });
+    expect(result.current.selectedTopic).toBe("data-storage");
+    expect(result.current.revealed).toBe(false);
+    expect(result.current.dragX.get()).toBe(0);
+    expect(result.current.activeCard?.id).toBe("card-db");
+
+    // Reset topic to "all", then step backward (-1 wraps to index 1) and verify dragX resets
+    act(() => {
+      result.current.handleTopicChange("all");
+    });
+    act(() => {
+      result.current.dragX.set(-60);
+      result.current.handleStep(-1);
+    });
+    expect(result.current.safeIndex).toBe(1);
+    expect(result.current.dragX.get()).toBe(0);
+
+    // Toggle statusFilter on then off (clicking same status resets to "all")
+    act(() => {
+      result.current.dragX.set(42);
+      result.current.handleStatusFilter("review");
+    });
+    expect(result.current.statusFilter).toBe("review");
+    expect(result.current.dragX.get()).toBe(0);
+
+    act(() => {
+      result.current.handleStatusFilter("review");
+    });
+    expect(result.current.statusFilter).toBe("all");
+
+    // Mark card mastered, dirty dragX, then undo -> restores snapshot and resets dragX to 0
+    act(() => {
+      result.current.handleReveal();
+    });
+    act(() => {
+      result.current.handleMark("mastered");
+    });
+    expect(result.current.undoSnapshot).not.toBeNull();
+
+    act(() => {
+      result.current.dragX.set(120);
+      result.current.handleUndo();
+    });
+    expect(result.current.dragX.get()).toBe(0);
+    expect(result.current.undoSnapshot).toBeNull();
+    expect(result.current.progress.masteredIds).toEqual([]);
+  });
+
+  it("safely no-ops step, mark, bookmark, and undo when filtered deck is empty", () => {
+    const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+
+    // Filter to "advanced" -> 0 matching cards in TEST_CARDS
+    act(() => {
+      result.current.handleDifficultyChange("advanced");
+    });
+    expect(result.current.filteredCards).toHaveLength(0);
+    expect(result.current.activeCard).toBeUndefined();
+    expect(result.current.peekCount).toBe(0);
+    expect(result.current.isBookmarked).toBe(false);
+    expect(result.current.isMastered).toBe(false);
+    expect(result.current.isReview).toBe(false);
+
+    act(() => {
+      result.current.handleStep(1);
+      result.current.handleMark("mastered");
+      result.current.handleBookmark();
+      result.current.handleUndo();
+    });
+
+    expect(result.current.safeIndex).toBe(0);
+    expect(result.current.progress).toEqual({
+      masteredIds: [],
+      reviewIds: [],
+      bookmarkedIds: [],
+    });
+  });
+});
