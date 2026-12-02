@@ -29,6 +29,7 @@ import { ExampleBlock } from "@/components/ui/ExampleBlock";
 import { FlickLogo } from "@/components/ui/FlickLogo";
 import { Kbd } from "@/components/ui/Kbd";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { SoundToggle } from "@/components/ui/SoundToggle";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
 import {
@@ -40,6 +41,7 @@ import {
   toggleBookmark,
   type ProgressState,
 } from "@/lib/progress/storage";
+import { playSound, toggleSoundPreference } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
 interface ConceptDeckProps {
@@ -370,11 +372,17 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     [dragX, filteredCards.length],
   );
 
+  const handleReveal = useCallback(() => {
+    setRevealed(true);
+    playSound("flip");
+  }, []);
+
   const handleMark = useCallback(
     (status: "mastered" | "review") => {
       if (!activeCard) {
         return;
       }
+      playSound(status === "mastered" ? "master" : "review");
       setUndoSnapshot({
         progress,
         index: safeIndex,
@@ -417,6 +425,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     if (!activeCard) {
       return;
     }
+    playSound("tick");
     const removedFromBookmarkedQueue =
       statusFilter === "bookmarked" &&
       progress.bookmarkedIds.includes(activeCard.id);
@@ -444,6 +453,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     if (!undoSnapshot) {
       return;
     }
+    playSound("tick");
     saveProgress(undoSnapshot.progress);
     setSelectedTopic(undoSnapshot.selectedTopic);
     setSelectedDifficulty(undoSnapshot.selectedDifficulty);
@@ -481,7 +491,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
         !isInteractiveTarget
       ) {
         event.preventDefault();
-        setRevealed(true);
+        handleReveal();
       } else if (event.key === "ArrowRight") {
         event.preventDefault();
         handleStep(1);
@@ -500,6 +510,12 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
       } else if (event.key.toLowerCase() === "z" && undoSnapshot) {
         event.preventDefault();
         handleUndo();
+      } else if (event.key.toLowerCase() === "m") {
+        event.preventDefault();
+        const next = toggleSoundPreference();
+        if (next === "enabled") {
+          playSound("tick");
+        }
       }
     };
 
@@ -509,6 +525,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     activeCard,
     handleBookmark,
     handleMark,
+    handleReveal,
     handleStep,
     handleUndo,
     revealed,
@@ -556,7 +573,10 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                 label="Deck mastery"
               />
             </div>
-            <ThemeToggle />
+            <div className="flex items-center gap-1">
+              <SoundToggle />
+              <ThemeToggle />
+            </div>
           </div>
         </div>
       </header>
@@ -797,7 +817,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                     isMastered={isMastered}
                     isReview={isReview}
                     dragX={dragX}
-                    onReveal={() => setRevealed(true)}
+                    onReveal={handleReveal}
                     onMark={(status) => handleMark(status)}
                     onBookmark={handleBookmark}
                   />
@@ -870,6 +890,10 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               <li className="flex items-center justify-between">
                 <span>Undo last</span>
                 <Kbd>Z</Kbd>
+              </li>
+              <li className="flex items-center justify-between">
+                <span>Mute sound</span>
+                <Kbd>M</Kbd>
               </li>
               <li className="flex items-center justify-between">
                 <span>Prev / Next</span>
