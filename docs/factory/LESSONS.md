@@ -39,3 +39,11 @@ Enforced by the **Manager** agent across every **Product → Builder → Tester 
 9. **Land & Push `share` Workspace Branches Before `swarm` `kill`**
    - *Origin*: `swarm` `action: "kill"` permanently deletes `share` and `branch` workspaces, which would destroy unpushed commits from `Builder`, `Tester`, or `Manager`.
    - *Rule*: Give write/test roles (`Builder`, `Tester`, `Manager`) `workspace: "share"` and read-only roles (`Product`, `Reviewer`) `workspace: "inherit"`. Every `share`-workspace agent MUST commit and push its branch to `origin` (`Tester` syncs via `git fetch origin && git checkout <branch> && git pull`) and `Manager` must land/merge the PR BEFORE `swarm` `action: "kill"` is called.
+
+10. **Sync `share` Worktrees via Detached `HEAD` to Avoid Branch Lock Collisions**
+    - *Origin*: When `Builder` keeps `feat/<slug>` checked out in its `share` worktree, `Tester` or `Manager` running `git checkout feat/<slug>` in another `share` worktree hits Git's worktree branch lock (`already used by worktree`), and fresh `share` worktrees lack untracked `node_modules`.
+    - *Rule*: Sync downstream `share` worktrees with `git fetch origin && git checkout --detach origin/<branch>` (installing dependencies if `node_modules` is absent) and push updates via `git push origin HEAD:<branch>`.
+
+11. **Guard `window` Keyboard Event Targets with `instanceof HTMLElement`**
+    - *Origin*: Dispatching a `KeyboardEvent` on `window` in RTL tests (or global keyboard handlers) sets `event.target` to `Window`, causing `target?.closest(...)` to throw `TypeError: target?.closest is not a function` when `event.target` is cast with `as HTMLElement | null`.
+    - *Rule*: Always narrow global keyboard event targets with `event.target instanceof HTMLElement` before accessing `.closest()` or element properties.
