@@ -51,3 +51,7 @@ Enforced by the **Manager** agent across every **Product → Builder → Tester 
 12. **Run `next/og` `ImageResponse` Tests in `@vitest-environment node`**
     - *Origin*: `next/og` `ImageResponse.arrayBuffer()` invokes `sharp` under the hood, which rejects `jsdom`'s cross-realm `Uint8Array` when Vitest defaults to `environment: "jsdom"`.
     - *Rule*: Annotate Vitest test files that render `next/og` `ImageResponse` routes (e.g., `apple-icon.tsx`, `opengraph-image.tsx`) with `// @vitest-environment node` at the top of the file.
+
+13. **Mock `window.localStorage` via `Object.defineProperty` Rather Than `vi.spyOn` Across Node Versions**
+    - *Origin*: `vi.spyOn(window.localStorage, "getItem")` / `"setItem"` passed locally on Node 25 (where `vitest.setup.ts` installs a plain-object `memoryStorage`) but failed on GitHub Actions CI (`Node 20/22` `jsdom`), where spying directly on the `Storage` instance does not intercept `Storage.prototype` methods.
+    - *Rule*: When simulating `localStorage` read/write errors in Vitest, temporarily replace `window.localStorage` with `Object.defineProperty(window, "localStorage", { value: stub, configurable: true, writable: true })` and restore the original descriptor in `finally`.
