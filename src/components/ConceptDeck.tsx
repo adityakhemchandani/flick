@@ -409,8 +409,28 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     if (!activeCard) {
       return;
     }
+    const removedFromBookmarkedQueue =
+      statusFilter === "bookmarked" &&
+      progress.bookmarkedIds.includes(activeCard.id);
+
     saveProgress(toggleBookmark(progress, activeCard.id));
-  }, [activeCard, progress]);
+
+    if (removedFromBookmarkedQueue) {
+      const remainingLength = filteredCards.length - 1;
+      setCurrentIndex(
+        remainingLength <= 0 ? 0 : Math.min(safeIndex, remainingLength - 1),
+      );
+      setRevealed(false);
+      dragX.set(0);
+    }
+  }, [
+    activeCard,
+    dragX,
+    filteredCards.length,
+    progress,
+    safeIndex,
+    statusFilter,
+  ]);
 
   const handleUndo = useCallback(() => {
     if (!undoSnapshot) {
@@ -428,7 +448,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
       if (event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
-      const target = event.target as HTMLElement | null;
+      const target =
+        event.target instanceof HTMLElement ? event.target : null;
       if (
         target &&
         (target.tagName === "INPUT" ||

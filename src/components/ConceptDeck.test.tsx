@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ConceptDeck } from "@/components/ConceptDeck";
 import type { Card } from "@/lib/cards/schema";
@@ -38,6 +38,15 @@ const TEST_CARDS: Card[] = [
     license: "PostgreSQL",
   },
 ];
+
+function getCardArticle(title: string): HTMLElement {
+  const heading = screen.getByRole("heading", { name: title });
+  const article = heading.closest("article");
+  if (!article) {
+    throw new Error(`Expected card article for "${title}"`);
+  }
+  return article;
+}
 
 describe("ConceptDeck", () => {
   beforeEach(() => {
@@ -144,5 +153,133 @@ describe("ConceptDeck", () => {
 
     fireEvent.keyDown(window, { key: "ArrowRight", altKey: true });
     expect(screen.getByText("Idempotent HTTP Methods")).toBeInTheDocument();
+  });
+
+  it("resets revealed state and clamps index when unbookmarking in the Bookmarked filter", () => {
+    const threeCards: Card[] = [
+      ...TEST_CARDS,
+      {
+        id: "card-cap",
+        title: "CAP Theorem",
+        topic: "distributed-systems",
+        difficulty: "advanced",
+        prompt: "What does CAP force during a partition?",
+        explanation: "Choose between consistency and availability.",
+        example: {
+          kind: "scenario",
+          label: "Partition",
+          body: "CP refuses writes on the isolated side; AP accepts both.",
+        },
+        sourceUrl: "https://en.wikipedia.org/wiki/CAP_theorem",
+        sourceTitle: "Wikipedia — CAP theorem",
+        license: "CC-BY-SA-4.0",
+      },
+    ];
+
+    window.localStorage.setItem(
+      "flick.progress.v1",
+      JSON.stringify({
+        masteredIds: [],
+        reviewIds: [],
+        bookmarkedIds: ["card-web", "card-db", "card-cap"],
+      }),
+    );
+
+    render(<ConceptDeck cards={threeCards} />);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Bookmarked/i })[0]);
+    expect(screen.getByText("Idempotent HTTP Methods")).toBeInTheDocument();
+    expect(screen.getByText("1 / 3")).toBeInTheDocument();
+
+    // Navigate to the last bookmarked card (3 / 3), reveal it, then unbookmark via button.
+    // Must clamp to card 2 ("PostgreSQL MVCC", 2 / 2) instead of wrapping to card 1, and start unrevealed.
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    const capCard = getCardArticle("CAP Theorem");
+    expect(within(capCard).getByText("3 / 3")).toBeInTheDocument();
+
+    fireEvent.click(
+      within(capCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    expect(
+      within(capCard).getByText(
+        "Choose between consistency and availability.",
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(capCard).getByRole("button", { name: "Remove bookmark" }),
+    );
+    const mvccCard = getCardArticle("PostgreSQL MVCC");
+    expect(within(mvccCard).getByText("2 / 2")).toBeInTheDocument();
+    expect(
+      within(mvccCard).queryByText("Transactions read consistent snapshots."),
+    ).not.toBeInTheDocument();
+    expect(
+      within(mvccCard).getByRole("button", { name: "Reveal explanation" }),
+    ).toBeInTheDocument();
+
+    // Go to card 1 ("Idempotent HTTP Methods"), reveal it, then unbookmark via 'B' shortcut.
+    // Must advance cleanly to card 2 ("PostgreSQL MVCC", 1 / 1) unrevealed.
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    const webCard = getCardArticle("Idempotent HTTP Methods");
+    expect(within(webCard).getByText("1 / 2")).toBeInTheDocument();
+
+    fireEvent.click(
+      within(webCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    expect(
+      within(webCard).getByText("Repeating PUT yields the same server state."),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "b" });
+    const remainingCard = getCardArticle("PostgreSQL MVCC");
+    expect(within(remainingCard).getByText("1 / 1")).toBeInTheDocument();
+    expect(
+      within(remainingCard).queryByText(
+        "Transactions read consistent snapshots.",
+      ),
+    ).not.toBeInTheDocument();
+    expect(
+      within(remainingCard).getByRole("button", { name: "Reveal explanation" }),
+    ).toBeInTheDocument();
+
+    // Unbookmark the final card -> renders empty state cleanly.
+    fireEvent.click(
+      within(remainingCard).getByRole("button", { name: "Remove bookmark" }),
+    );
+    expect(
+      screen.getByText("No cards match the current filter."),
+    ).toBeInTheDocument();
+  });
+
+  it("preserves currentIndex and revealed state when toggling bookmark outside Bookmarked filter", () => {
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const mvccCard = getCardArticle("PostgreSQL MVCC");
+    expect(within(mvccCard).getByText("2 / 2")).toBeInTheDocument();
+
+    fireEvent.click(
+      within(mvccCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    expect(
+      within(mvccCard).getByText("Transactions read consistent snapshots."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(mvccCard).getByRole("button", { name: "Bookmark card" }),
+    );
+    expect(within(mvccCard).getByText("2 / 2")).toBeInTheDocument();
+    expect(
+      within(mvccCard).getByText("Transactions read consistent snapshots."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(mvccCard).getByRole("button", { name: "Remove bookmark" }),
+    );
+    expect(within(mvccCard).getByText("2 / 2")).toBeInTheDocument();
+    expect(
+      within(mvccCard).getByText("Transactions read consistent snapshots."),
+    ).toBeInTheDocument();
   });
 });
