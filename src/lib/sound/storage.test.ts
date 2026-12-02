@@ -107,25 +107,44 @@ describe("sound preference storage", () => {
 
   it("handles localStorage read and write errors gracefully without throwing", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const getItemSpy = vi
-      .spyOn(window.localStorage, "getItem")
-      .mockImplementation(() => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "localStorage",
+    );
+    const throwingStorage: Storage = {
+      get length() {
+        return 0;
+      },
+      clear() {},
+      getItem() {
         throw new Error("Quota or security error");
-      });
-    const setItemSpy = vi
-      .spyOn(window.localStorage, "setItem")
-      .mockImplementation(() => {
+      },
+      key() {
+        return null;
+      },
+      removeItem() {},
+      setItem() {
         throw new Error("Quota exceeded");
-      });
+      },
+    };
 
-    expect(() => loadSoundPreference()).not.toThrow();
-    expect(loadSoundPreference()).toBe("enabled");
-    expect(() => getSoundPreferenceSnapshot()).not.toThrow();
-    expect(() => saveSoundPreference("muted")).not.toThrow();
-    expect(warnSpy).toHaveBeenCalled();
+    Object.defineProperty(window, "localStorage", {
+      value: throwingStorage,
+      configurable: true,
+      writable: true,
+    });
 
-    getItemSpy.mockRestore();
-    setItemSpy.mockRestore();
-    warnSpy.mockRestore();
+    try {
+      expect(() => loadSoundPreference()).not.toThrow();
+      expect(loadSoundPreference()).toBe("enabled");
+      expect(() => getSoundPreferenceSnapshot()).not.toThrow();
+      expect(() => saveSoundPreference("muted")).not.toThrow();
+      expect(warnSpy).toHaveBeenCalledTimes(4);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(window, "localStorage", originalDescriptor);
+      }
+      warnSpy.mockRestore();
+    }
   });
 });
