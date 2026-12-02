@@ -282,4 +282,166 @@ describe("ConceptDeck", () => {
       within(mvccCard).getByText("Transactions read consistent snapshots."),
     ).toBeInTheDocument();
   });
+
+  it("restores prior filter context, card view, and progress when undoing after switching filters", () => {
+    const cards: Card[] = [
+      ...TEST_CARDS,
+      {
+        id: "card-db-indexes",
+        title: "B-Tree Indexes",
+        topic: "data-storage",
+        difficulty: "intermediate",
+        prompt: "Why do B-Tree indexes support range scans?",
+        explanation: "Keys stay sorted in leaf pages linked sequentially.",
+        example: {
+          kind: "code",
+          label: "Range query",
+          language: "sql",
+          body: "SELECT * FROM orders WHERE created_at >= '2026-01-01';",
+        },
+        sourceUrl: "https://www.postgresql.org/docs/current/btree.html",
+        sourceTitle: "PostgreSQL Documentation — B-Tree Indexes",
+        license: "PostgreSQL",
+      },
+      {
+        id: "card-web-cors",
+        title: "CORS Preflight",
+        topic: "backend-apis",
+        difficulty: "beginner",
+        prompt: "When does a browser send an OPTIONS preflight?",
+        explanation: "Before non-simple cross-origin requests.",
+        example: {
+          kind: "code",
+          label: "Preflight header",
+          language: "http",
+          body: "OPTIONS /api/items HTTP/1.1",
+        },
+        sourceUrl: "https://developer.mozilla.org/en-US/docs/Glossary/Preflight_request",
+        sourceTitle: "MDN Web Docs — Preflight request",
+        license: "CC-BY-SA-2.5",
+      },
+    ];
+
+    window.localStorage.setItem(
+      "flick.progress.v1",
+      JSON.stringify({
+        masteredIds: [],
+        reviewIds: ["card-db", "card-db-indexes"],
+        bookmarkedIds: ["card-web", "card-web-cors"],
+      }),
+    );
+
+    render(<ConceptDeck cards={cards} />);
+
+    const filters = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+
+    // Apply Topic + Difficulty + Queue filters -> 2 matching cards
+    fireEvent.click(
+      within(filters).getByRole("button", { name: /Data & Storage/i }),
+    );
+    fireEvent.click(
+      within(filters).getByRole("button", { name: "Intermediate" }),
+    );
+    fireEvent.click(
+      within(filters).getByRole("button", { name: /Needs review/i }),
+    );
+
+    // Step to card 2 / 2 ("B-Tree Indexes"), reveal, and mark mastered
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const btreeCard = getCardArticle("B-Tree Indexes");
+    expect(within(btreeCard).getByText("2 / 2")).toBeInTheDocument();
+    fireEvent.click(
+      within(btreeCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(within(btreeCard).getByRole("button", { name: "Got it" }));
+
+    // Verify card was mastered and removed from review queue
+    expect(
+      JSON.parse(window.localStorage.getItem("flick.progress.v1") ?? "{}"),
+    ).toEqual({
+      masteredIds: ["card-db-indexes"],
+      reviewIds: ["card-db"],
+      bookmarkedIds: ["card-web", "card-web-cors"],
+    });
+
+    // Switch Topic, Difficulty, and Queue to an unrelated populated filter
+    fireEvent.click(
+      within(filters).getByRole("button", { name: /Backend & APIs/i }),
+    );
+    fireEvent.click(within(filters).getByRole("button", { name: "Beginner" }));
+    fireEvent.click(
+      within(filters).getByRole("button", { name: /Bookmarked/i }),
+    );
+
+    expect(getCardArticle("Idempotent HTTP Methods")).toBeInTheDocument();
+
+    // Trigger Undo via button -> must restore original filter context, card 2 / 2, revealed state, and progress
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+    const restoredCard = getCardArticle("B-Tree Indexes");
+    expect(within(restoredCard).getByText("2 / 2")).toBeInTheDocument();
+    expect(
+      within(restoredCard).getByText(
+        "Keys stay sorted in leaf pages linked sequentially.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(restoredCard).getByText("Needs review")).toBeInTheDocument();
+    expect(
+      within(filters).getByRole("button", { name: /Data & Storage/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(filters).getByRole("button", { name: "Intermediate" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(filters).getByRole("button", { name: /Needs review/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(filters).getByRole("button", { name: /Backend & APIs/i }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(
+      within(filters).getByRole("button", { name: /Bookmarked/i }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(
+      JSON.parse(window.localStorage.getItem("flick.progress.v1") ?? "{}"),
+    ).toEqual({
+      masteredIds: [],
+      reviewIds: ["card-db", "card-db-indexes"],
+      bookmarkedIds: ["card-web", "card-web-cors"],
+    });
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+
+    // Also verify Undo via 'Z' shortcut works when switched into an empty filtered deck
+    fireEvent.click(
+      within(restoredCard).getByRole("button", { name: "Got it" }),
+    );
+    fireEvent.click(within(filters).getByRole("button", { name: "Advanced" }));
+    expect(
+      screen.getByText("No cards match the current filter."),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "z" });
+
+    const restoredAfterKey = getCardArticle("B-Tree Indexes");
+    expect(within(restoredAfterKey).getByText("2 / 2")).toBeInTheDocument();
+    expect(
+      within(restoredAfterKey).getByText(
+        "Keys stay sorted in leaf pages linked sequentially.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(filters).getByRole("button", { name: "Intermediate" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(filters).getByRole("button", { name: "Advanced" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(
+      JSON.parse(window.localStorage.getItem("flick.progress.v1") ?? "{}"),
+    ).toEqual({
+      masteredIds: [],
+      reviewIds: ["card-db", "card-db-indexes"],
+      bookmarkedIds: ["card-web", "card-web-cors"],
+    });
+  });
 });

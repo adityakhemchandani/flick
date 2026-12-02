@@ -63,10 +63,15 @@ const DIFFICULTY_LABELS: Record<Difficulty, string> = {
 const SWIPE_OFFSET_THRESHOLD = 100;
 const SWIPE_VELOCITY_THRESHOLD = 450;
 
+type StatusFilter = "all" | "review" | "bookmarked";
+
 interface UndoSnapshot {
   progress: ProgressState;
   index: number;
   revealed: boolean;
+  selectedTopic: Topic | "all";
+  selectedDifficulty: Difficulty | "all";
+  statusFilter: StatusFilter;
 }
 
 interface ActiveCardProps {
@@ -287,9 +292,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
   const [selectedDifficulty, setSelectedDifficulty] = useState<
     Difficulty | "all"
   >("all");
-  const [statusFilter, setStatusFilter] = useState<
-    "all" | "review" | "bookmarked"
-  >("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [currentIndex, setCurrentIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(null);
@@ -346,7 +349,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     dragX.set(0);
   };
 
-  const handleStatusFilter = (next: "all" | "review" | "bookmarked") => {
+  const handleStatusFilter = (next: StatusFilter) => {
     setStatusFilter((prev) => (prev === next ? "all" : next));
     setCurrentIndex(0);
     setRevealed(false);
@@ -376,6 +379,9 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
         progress,
         index: safeIndex,
         revealed,
+        selectedTopic,
+        selectedDifficulty,
+        statusFilter,
       });
       saveProgress(markCardStatus(progress, activeCard.id, status));
 
@@ -401,6 +407,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
       progress,
       revealed,
       safeIndex,
+      selectedDifficulty,
+      selectedTopic,
       statusFilter,
     ],
   );
@@ -437,6 +445,9 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
       return;
     }
     saveProgress(undoSnapshot.progress);
+    setSelectedTopic(undoSnapshot.selectedTopic);
+    setSelectedDifficulty(undoSnapshot.selectedDifficulty);
+    setStatusFilter(undoSnapshot.statusFilter);
     setCurrentIndex(undoSnapshot.index);
     setRevealed(undoSnapshot.revealed);
     setUndoSnapshot(null);
