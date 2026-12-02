@@ -1,5 +1,6 @@
 import { FlickLogo } from "@/components/ui/FlickLogo";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { SoundToggle } from "@/components/ui/SoundToggle";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 /**
@@ -11,7 +12,7 @@ export interface DeckHeaderProps {
 }
 
 /**
- * Sticky top header displaying the flick brand lockup, overall deck mastery, and theme toggle.
+ * Sticky top header displaying the flick brand lockup, overall deck mastery, sound toggle, and theme toggle.
  */
 export function DeckHeader({ masteredCount, totalCount }: DeckHeaderProps) {
   return (
@@ -33,7 +34,10 @@ export function DeckHeader({ masteredCount, totalCount }: DeckHeaderProps) {
               label="Deck mastery"
             />
           </div>
-          <ThemeToggle />
+          <div className="flex items-center gap-1">
+            <SoundToggle />
+            <ThemeToggle />
+          </div>
         </div>
       </div>
     </header>

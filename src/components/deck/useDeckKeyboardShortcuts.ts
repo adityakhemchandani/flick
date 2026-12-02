@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { playSound, toggleSoundPreference } from "@/lib/sound";
 
 /**
  * Options for binding global study deck keyboard shortcuts.
@@ -17,8 +18,8 @@ export interface DeckKeyboardShortcutOptions {
 }
 
 /**
- * Registers global keyboard shortcuts (`Space`, `←`/`→`, `1`, `2`, `B`, `Z`)
- * for deck navigation and triage while ignoring inputs, modifier keys, and focused controls.
+ * Registers global keyboard shortcuts (`Space`, `←`/`→`, `1`, `2`, `B`, `Z`, `M`)
+ * for deck navigation, triage, and sound mute while ignoring inputs, modifier keys, and focused controls.
  */
 export function useDeckKeyboardShortcuts({
   hasActiveCard,
@@ -78,6 +79,13 @@ export function useDeckKeyboardShortcuts({
       } else if (event.key.toLowerCase() === "z" && canUndo) {
         event.preventDefault();
         onUndo();
+      } else if (event.key.toLowerCase() === "m") {
+        event.preventDefault();
+        const next = toggleSoundPreference();
+        // Play a subtle confirmation tick only when unmuting, never when muting.
+        if (next === "enabled") {
+          playSound("tick");
+        }
       }
     };
 

@@ -11,6 +11,7 @@ import {
   subscribeProgress,
   toggleBookmark,
 } from "@/lib/progress/storage";
+import { playSound } from "@/lib/sound";
 import type { StatusFilter, TopicStats, UndoSnapshot } from "./constants";
 import { useDeckKeyboardShortcuts } from "./useDeckKeyboardShortcuts";
 
@@ -108,6 +109,7 @@ export function useConceptDeck(cards: readonly Card[]) {
       if (!activeCard) {
         return;
       }
+      playSound(status === "mastered" ? "master" : "review");
       // Snapshot filter context alongside progress/index so Undo works even after switching filters.
       setUndoSnapshot({
         progress,
@@ -153,6 +155,7 @@ export function useConceptDeck(cards: readonly Card[]) {
     if (!activeCard) {
       return;
     }
+    playSound("tick");
     const removedFromBookmarkedQueue =
       statusFilter === "bookmarked" &&
       progress.bookmarkedIds.includes(activeCard.id);
@@ -182,6 +185,7 @@ export function useConceptDeck(cards: readonly Card[]) {
     if (!undoSnapshot) {
       return;
     }
+    playSound("tick");
     saveProgress(undoSnapshot.progress);
     setSelectedTopic(undoSnapshot.selectedTopic);
     setSelectedDifficulty(undoSnapshot.selectedDifficulty);
@@ -194,6 +198,7 @@ export function useConceptDeck(cards: readonly Card[]) {
 
   const handleReveal = useCallback(() => {
     setRevealed(true);
+    playSound("flip");
   }, []);
 
   useDeckKeyboardShortcuts({
