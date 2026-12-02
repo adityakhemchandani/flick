@@ -5,6 +5,9 @@ import { DISTRIBUTED_SYSTEMS_CARDS } from "@/data/topics/distributed-systems";
 import { FRONTEND_WEB_CARDS } from "@/data/topics/frontend-web";
 import { parseCards, type Card } from "@/lib/cards/schema";
 
+/**
+ * Complete validated seed deck combining all topic modules and enforcing schema & unique-ID invariants.
+ */
 export const SEED_CARDS: readonly Card[] = parseCards([
   ...BACKEND_API_CARDS,
   ...DATA_STORAGE_CARDS,

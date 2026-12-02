@@ -52,6 +52,7 @@ export function ExampleBlock({ example }: ExampleBlockProps) {
   return (
     <div
       className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-100"
+      // Stop pointer capture so learners can select or copy code without starting a card drag.
       onPointerDownCapture={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between border-b border-zinc-800/80 px-3.5 py-2 text-xs text-zinc-400">

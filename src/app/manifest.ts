@@ -1,5 +1,8 @@
 import type { MetadataRoute } from "next";
 
+/**
+ * Generates the Web App Manifest (`/manifest.webmanifest`) for installable PWA metadata.
+ */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "flick — Engineering Flashcards",

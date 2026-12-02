@@ -1,15 +1,27 @@
 import { z } from "zod";
 
+/**
+ * Versioned `localStorage` key storing persisted learner progress.
+ */
 export const PROGRESS_STORAGE_KEY = "flick.progress.v1";
 
+/**
+ * Zod boundary schema validating persisted study progress payloads from `localStorage`.
+ */
 export const ProgressStateSchema = z.object({
   masteredIds: z.array(z.string()),
   reviewIds: z.array(z.string()),
   bookmarkedIds: z.array(z.string()),
 });
 
+/**
+ * Persisted learner progress across mastered, review, and bookmarked card sets.
+ */
 export type ProgressState = z.infer<typeof ProgressStateSchema>;
 
+/**
+ * Default empty progress state used during SSR and when persisted data is absent or invalid.
+ */
 export const EMPTY_PROGRESS: ProgressState = {
   masteredIds: [],
   reviewIds: [],
@@ -25,6 +37,7 @@ export function loadProgress(): ProgressState {
   }
 
   try {
+    // Optional chaining guards against Node 25 jsdom stubs where window.localStorage may be incomplete.
     const raw = window.localStorage?.getItem(PROGRESS_STORAGE_KEY);
     if (!raw) {
       return EMPTY_PROGRESS;
@@ -47,6 +60,8 @@ export function loadProgress(): ProgressState {
 }
 
 const listeners = new Set<() => void>();
+// Cache the last raw string and parsed object so useSyncExternalStore receives a
+// referentially stable snapshot and never enters an infinite re-render loop.
 let cachedRaw: string | null | undefined;
 let cachedSnapshot: ProgressState = EMPTY_PROGRESS;
 
@@ -79,6 +94,7 @@ export function getProgressSnapshot(): ProgressState {
 export function subscribeProgress(listener: () => void): () => void {
   listeners.add(listener);
   const handleStorage = (event: StorageEvent) => {
+    // `event.key === null` fires when another tab calls `localStorage.clear()`.
     if (event.key === PROGRESS_STORAGE_KEY || event.key === null) {
       cachedRaw = undefined;
       listener();

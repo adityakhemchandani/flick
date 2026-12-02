@@ -1,12 +1,21 @@
 import { ImageResponse } from "next/og";
 
+/**
+ * Dimensions (px) for the generated Apple touch icon.
+ */
 export const size = {
   width: 180,
   height: 180,
 };
 
+/**
+ * MIME type for the generated Apple touch icon response.
+ */
 export const contentType = "image/png";
 
+/**
+ * Generates the 180x180 PNG Apple touch icon via `next/og`.
+ */
 export default function AppleIcon() {
   return new ImageResponse(
     (

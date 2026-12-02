@@ -51,3 +51,11 @@ Enforced by the **Manager** agent across every **Product → Builder → Tester 
 12. **Run `next/og` `ImageResponse` Tests in `@vitest-environment node`**
     - *Origin*: `next/og` `ImageResponse.arrayBuffer()` invokes `sharp` under the hood, which rejects `jsdom`'s cross-realm `Uint8Array` when Vitest defaults to `environment: "jsdom"`.
     - *Rule*: Annotate Vitest test files that render `next/og` `ImageResponse` routes (e.g., `apple-icon.tsx`, `opengraph-image.tsx`) with `// @vitest-environment node` at the top of the file.
+
+13. **JSDoc & `"Why"` Inline Commenting Standard**
+    - *Origin*: Consistent documentation across `src/` lets contributors and autonomous agents modify code safely without guessing non-obvious invariants or browser workarounds.
+    - *Rule*: Add concise JSDoc comments (`/** ... */`) on all exported components, custom hooks, functions, and public types/interfaces in `src/`. Add concise `"why"` inline comments for non-obvious invariants, state transitions, and environment/browser workarounds (e.g., `useSyncExternalStore` hydration, `dragX.set(0)` resets, `instanceof HTMLElement` keyboard guards, SSR/storage guards) without narrating obvious syntax.
+
+14. **Keep Components & Modules Under ~250–300 Lines (Soft Cap)**
+    - *Origin*: `src/components/ConceptDeck.tsx` grew past 900 lines by combining constants, deck state/keyboard logic, header, filters, swipeable card, and shortcut legends in one file.
+    - *Rule*: Target a soft cap of ~250–300 lines per component or module (enforced by Builder and Reviewer, not hard ESLint `max-lines` failures). Extract cohesive sub-components, constants/types, and custom hooks when a file grows beyond ~250–300 lines.

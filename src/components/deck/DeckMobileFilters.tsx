@@ -1,0 +1,114 @@
+import { Button } from "@/components/ui/Button";
+import type { Difficulty, Topic } from "@/lib/cards/schema";
+import {
+  DIFFICULTIES,
+  DIFFICULTY_LABELS,
+  TOPIC_LABELS,
+  type StatusFilter,
+} from "./constants";
+
+/**
+ * Props for the compact mobile/tablet inline filter bar.
+ */
+export interface DeckMobileFiltersProps {
+  topics: readonly Topic[];
+  totalCards: number;
+  reviewCount: number;
+  bookmarkedCount: number;
+  selectedTopic: Topic | "all";
+  selectedDifficulty: Difficulty | "all";
+  statusFilter: StatusFilter;
+  onTopicChange: (topic: Topic | "all") => void;
+  onDifficultyChange: (difficulty: Difficulty | "all") => void;
+  onStatusFilter: (next: StatusFilter) => void;
+}
+
+/**
+ * Compact inline topic, difficulty, and queue filters shown on viewports below `lg`.
+ */
+export function DeckMobileFilters({
+  topics,
+  totalCards,
+  reviewCount,
+  bookmarkedCount,
+  selectedTopic,
+  selectedDifficulty,
+  statusFilter,
+  onTopicChange,
+  onDifficultyChange,
+  onStatusFilter,
+}: DeckMobileFiltersProps) {
+  return (
+    <section
+      aria-label="Deck filters"
+      className="flex flex-col gap-2.5 lg:hidden"
+    >
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button
+          variant={selectedTopic === "all" ? "primary" : "secondary"}
+          size="sm"
+          onClick={() => onTopicChange("all")}
+          aria-pressed={selectedTopic === "all"}
+          className="rounded-full"
+        >
+          All ({totalCards})
+        </Button>
+        {topics.map((topic) => (
+          <Button
+            key={topic}
+            variant={selectedTopic === topic ? "primary" : "secondary"}
+            size="sm"
+            onClick={() => onTopicChange(topic)}
+            aria-pressed={selectedTopic === topic}
+            className="rounded-full"
+          >
+            {TOPIC_LABELS[topic]}
+          </Button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1">
+          <Button
+            variant={selectedDifficulty === "all" ? "primary" : "ghost"}
+            size="sm"
+            onClick={() => onDifficultyChange("all")}
+            aria-pressed={selectedDifficulty === "all"}
+          >
+            All levels
+          </Button>
+          {DIFFICULTIES.map((level) => (
+            <Button
+              key={level}
+              variant={selectedDifficulty === level ? "primary" : "ghost"}
+              size="sm"
+              onClick={() => onDifficultyChange(level)}
+              aria-pressed={selectedDifficulty === level}
+            >
+              {DIFFICULTY_LABELS[level]}
+            </Button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant={statusFilter === "review" ? "warning" : "secondary"}
+            size="sm"
+            onClick={() => onStatusFilter("review")}
+            aria-pressed={statusFilter === "review"}
+          >
+            Needs review ({reviewCount})
+          </Button>
+          <Button
+            variant={statusFilter === "bookmarked" ? "warning" : "secondary"}
+            size="sm"
+            onClick={() => onStatusFilter("bookmarked")}
+            aria-pressed={statusFilter === "bookmarked"}
+          >
+            Bookmarked ({bookmarkedCount})
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}

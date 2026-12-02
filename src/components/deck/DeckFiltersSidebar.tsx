@@ -1,0 +1,157 @@
+import { Button } from "@/components/ui/Button";
+import type { Difficulty, Topic } from "@/lib/cards/schema";
+import { cn } from "@/lib/utils";
+import {
+  DIFFICULTIES,
+  DIFFICULTY_LABELS,
+  TOPIC_LABELS,
+  type StatusFilter,
+  type TopicStats,
+} from "./constants";
+
+/**
+ * Props for the desktop left-hand topic, difficulty, and queue filter sidebar.
+ */
+export interface DeckFiltersSidebarProps {
+  topics: readonly Topic[];
+  totalCards: number;
+  masteredCount: number;
+  reviewCount: number;
+  bookmarkedCount: number;
+  selectedTopic: Topic | "all";
+  selectedDifficulty: Difficulty | "all";
+  statusFilter: StatusFilter;
+  getTopicStats: (topic: Topic) => TopicStats;
+  onTopicChange: (topic: Topic | "all") => void;
+  onDifficultyChange: (difficulty: Difficulty | "all") => void;
+  onStatusFilter: (next: StatusFilter) => void;
+}
+
+/**
+ * Desktop floating left legend for filtering cards by topic, difficulty level, and study queue.
+ */
+export function DeckFiltersSidebar({
+  topics,
+  totalCards,
+  masteredCount,
+  reviewCount,
+  bookmarkedCount,
+  selectedTopic,
+  selectedDifficulty,
+  statusFilter,
+  getTopicStats,
+  onTopicChange,
+  onDifficultyChange,
+  onStatusFilter,
+}: DeckFiltersSidebarProps) {
+  return (
+    <aside
+      aria-label="Topics and filters"
+      className="hidden lg:sticky lg:top-20 lg:flex lg:flex-col lg:gap-4"
+    >
+      <div className="rounded-2xl border border-border bg-surface/90 p-4 shadow-xs backdrop-blur-sm">
+        <h2 className="mb-2.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+          Topics
+        </h2>
+        <nav className="flex flex-col gap-1">
+          <button
+            type="button"
+            onClick={() => onTopicChange("all")}
+            aria-pressed={selectedTopic === "all"}
+            className={cn(
+              "flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer",
+              selectedTopic === "all"
+                ? "bg-accent text-accent-foreground"
+                : "text-foreground/80 hover:bg-surface-muted",
+            )}
+          >
+            <span>All topics</span>
+            <span className="font-mono text-[11px] opacity-75">
+              {masteredCount}/{totalCards}
+            </span>
+          </button>
+          {topics.map((topic) => {
+            const stats = getTopicStats(topic);
+            const active = selectedTopic === topic;
+            return (
+              <button
+                key={topic}
+                type="button"
+                onClick={() => onTopicChange(topic)}
+                aria-pressed={active}
+                className={cn(
+                  "flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer",
+                  active
+                    ? "bg-accent text-accent-foreground"
+                    : "text-foreground/80 hover:bg-surface-muted",
+                )}
+              >
+                <span className="truncate">{TOPIC_LABELS[topic]}</span>
+                <span className="ml-2 shrink-0 font-mono text-[11px] opacity-75">
+                  {stats.mastered}/{stats.total}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="my-3 border-t border-border" />
+
+        <h2 className="mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+          Level
+        </h2>
+        <div className="flex flex-wrap gap-1">
+          <Button
+            variant={selectedDifficulty === "all" ? "primary" : "ghost"}
+            size="sm"
+            onClick={() => onDifficultyChange("all")}
+            aria-pressed={selectedDifficulty === "all"}
+            className="h-7 px-2 text-[11px]"
+          >
+            All
+          </Button>
+          {DIFFICULTIES.map((level) => (
+            <Button
+              key={level}
+              variant={selectedDifficulty === level ? "primary" : "ghost"}
+              size="sm"
+              onClick={() => onDifficultyChange(level)}
+              aria-pressed={selectedDifficulty === level}
+              className="h-7 px-2 text-[11px]"
+            >
+              {DIFFICULTY_LABELS[level]}
+            </Button>
+          ))}
+        </div>
+
+        <div className="my-3 border-t border-border" />
+
+        <h2 className="mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+          Queue
+        </h2>
+        <div className="flex flex-col gap-1.5">
+          <Button
+            variant={statusFilter === "review" ? "warning" : "secondary"}
+            size="sm"
+            onClick={() => onStatusFilter("review")}
+            aria-pressed={statusFilter === "review"}
+            className="justify-between"
+          >
+            <span>Needs review</span>
+            <span className="font-mono text-[11px]">{reviewCount}</span>
+          </Button>
+          <Button
+            variant={statusFilter === "bookmarked" ? "warning" : "secondary"}
+            size="sm"
+            onClick={() => onStatusFilter("bookmarked")}
+            aria-pressed={statusFilter === "bookmarked"}
+            className="justify-between"
+          >
+            <span>Bookmarked</span>
+            <span className="font-mono text-[11px]">{bookmarkedCount}</span>
+          </Button>
+        </div>
+      </div>
+    </aside>
+  );
+}
