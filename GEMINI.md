@@ -9,6 +9,7 @@ Learning app for software engineering concepts. Cards are generated from open-li
 - **Backlog & Roadmap**: Active backlog lives in GitHub Issues (`ready-for-builder` label); @[docs/factory/ROADMAP.md](docs/factory/ROADMAP.md) is the high-level horizon & shipped summary.
 - **Orchestration & Isolation**: `swarm` is the sole orchestration mechanism (5 workers + `swarm_pane` overview, no `swarm_monitor`). Discover models via `swarm` (`action: "models", all: true`) and pin per-role models (`Coordinator: Flash`, `Product: Hydrogen`, `Builder: Neon`, `Tester: Flash`, `Reviewer: Hydrogen`, `Manager: Flash`), using `swarm` `action: "model"` to switch a `waiting` worker on quota/capacity limits. Use `workspace: "share"` for write/test roles (`Builder`, `Tester`, `Manager`) and `workspace: "inherit"` for read-only roles (`Product`, `Reviewer`). Keep workers `waiting` across the 3-round fix-loop, and **MUST** commit, push to `origin`, and land/merge the PR before `swarm` `action: "kill"` deletes `share` workspaces.
 - **Branch discipline**: Never commit directly to `main` (enforced by `.githooks/pre-commit`).
+- **No Vercel CLI/MCP deploys from worktrees**: `.vercel/project.json` is gitignored and absent in `share` worktrees, so running `vercel` / `vercel link` / `vercel deploy` or Vercel MCP `create_project` / `create_deployment` there creates a brand-new Vercel project. Never run them; merging to `main` via `gh pr merge` triggers Vercel auto-deploy via GitHub.
 
 ## Commands
 

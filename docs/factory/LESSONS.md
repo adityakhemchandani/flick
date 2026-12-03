@@ -63,3 +63,7 @@ Enforced by the **Manager** agent across every **Product → Builder → Tester 
 15. **Keep Components & Modules Under ~250–300 Lines (Soft Cap)**
     - *Origin*: `src/components/ConceptDeck.tsx` grew past 900 lines by combining constants, deck state/keyboard logic, header, filters, swipeable card, and shortcut legends in one file.
     - *Rule*: Target a soft cap of ~250–300 lines per component or module (enforced by Builder and Reviewer, not hard ESLint `max-lines` failures). Extract cohesive sub-components, constants/types, and custom hooks when a file grows beyond ~250–300 lines.
+
+16. **Never Run Vercel CLI/MCP Deploys from `share` Worktrees**
+    - *Origin*: `.vercel` is gitignored, so `share` worktrees lack `.vercel/project.json` (`prj_PUconI5bZoWF1adpzaNRiE4ZmcZi`). Running `vercel` / `vercel link` / `vercel deploy` from a Manager `share` worktree created a brand-new Vercel project on every run.
+    - *Rule*: Never run `vercel`, `vercel deploy`, `vercel link`, or Vercel MCP `create_project` / `create_deployment` from a `share` worktree. Merging the PR to `main` via `gh pr merge` triggers Vercel auto-deploy via GitHub.

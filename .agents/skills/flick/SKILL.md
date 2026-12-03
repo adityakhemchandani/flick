@@ -103,3 +103,4 @@ When running the full factory loop (`/teamwork`, `/goal`, `/automation`, or stan
 3. **Merge**:
    - Auto-merge the PR once CI is green and Reviewer posts `APPROVE`: `gh pr merge --squash --delete-branch` and `git checkout main && git pull origin main`.
    - If GitHub blocks the merge (`REVIEW_REQUIRED`) because Reviewer had to use the `--comment` fallback on a self-authored PR, use `gh pr merge --admin --squash --delete-branch` to exercise the repository's Admin ruleset bypass.
+4. **No Manual Vercel Deploys**: Never run `vercel`, `vercel deploy`, `vercel link`, or Vercel MCP `create_project` / `create_deployment` from a `share` worktree—`.vercel/project.json` is gitignored, so unlinked worktrees create a brand-new Vercel project. Merging the PR to `main` triggers Vercel auto-deploy via GitHub.
