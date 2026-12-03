@@ -1,11 +1,13 @@
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CAP_CARD, TEST_CARDS } from "@/components/deck/testFixtures";
 import { useConceptDeck } from "@/components/deck/useConceptDeck";
+import { resetProgressCache } from "@/lib/progress/storage";
 
 describe("useConceptDeck", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    resetProgressCache();
   });
 
   it("derives topics, peekCount, and per-topic mastery stats from cards and progress", () => {
@@ -130,5 +132,65 @@ describe("useConceptDeck", () => {
       reviewIds: [],
       bookmarkedIds: [],
     });
+  });
+
+  it("retains in-session mark, bookmark, and undo updates when localStorage throws", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "localStorage",
+    );
+    const brokenStorage: Storage = {
+      get length() {
+        return 0;
+      },
+      clear() {},
+      getItem() {
+        throw new Error("SecurityError");
+      },
+      key() {
+        return null;
+      },
+      removeItem() {},
+      setItem() {
+        throw new Error("QuotaExceededError");
+      },
+    };
+
+    Object.defineProperty(window, "localStorage", {
+      value: brokenStorage,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+      expect(result.current.progress).toEqual({
+        masteredIds: [],
+        reviewIds: [],
+        bookmarkedIds: [],
+      });
+
+      act(() => {
+        result.current.handleBookmark();
+      });
+      expect(result.current.progress.bookmarkedIds).toEqual(["card-web"]);
+
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      expect(result.current.progress.masteredIds).toEqual(["card-web"]);
+
+      act(() => {
+        result.current.handleUndo();
+      });
+      expect(result.current.progress.masteredIds).toEqual([]);
+      expect(result.current.progress.bookmarkedIds).toEqual(["card-web"]);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(window, "localStorage", originalDescriptor);
+      }
+      warnSpy.mockRestore();
+    }
   });
 });

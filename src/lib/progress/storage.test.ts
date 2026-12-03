@@ -236,4 +236,88 @@ describe("progress storage", () => {
       warnSpy.mockRestore();
     }
   });
+
+  it("handles undefined window.localStorage and schema-invalid payloads safely", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({ masteredIds: [123], reviewIds: [], bookmarkedIds: [] }),
+    );
+
+    expect(getProgressSnapshot()).toEqual(EMPTY_PROGRESS);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "localStorage",
+    );
+    Object.defineProperty(window, "localStorage", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      resetProgressCache();
+      expect(getProgressSnapshot()).toEqual(EMPTY_PROGRESS);
+      const nextState = toggleBookmark(EMPTY_PROGRESS, "card-6");
+      expect(() => saveProgress(nextState)).not.toThrow();
+      expect(getProgressSnapshot()).toBe(nextState);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(window, "localStorage", originalDescriptor);
+      }
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("retains newer in-session snapshot over prior persisted data when setItem throws", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const initial = markCardStatus(EMPTY_PROGRESS, "card-1", "mastered");
+    const serializedInitial = JSON.stringify(initial);
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, serializedInitial);
+
+    // Prime cachedRaw to the previously persisted value.
+    expect(getProgressSnapshot()).toEqual(initial);
+
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "localStorage",
+    );
+    const quotaFullStorage: Storage = {
+      get length() {
+        return 1;
+      },
+      clear() {},
+      getItem(key: string) {
+        return key === PROGRESS_STORAGE_KEY ? serializedInitial : null;
+      },
+      key() {
+        return PROGRESS_STORAGE_KEY;
+      },
+      removeItem() {},
+      setItem() {
+        throw new Error("QuotaExceededError");
+      },
+    };
+
+    Object.defineProperty(window, "localStorage", {
+      value: quotaFullStorage,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const nextState = markCardStatus(initial, "card-2", "review");
+      saveProgress(nextState);
+      // cachedRaw stayed aligned with serializedInitial, so getProgressSnapshot returns in-session nextState.
+      expect(getProgressSnapshot()).toBe(nextState);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(window, "localStorage", originalDescriptor);
+      }
+      warnSpy.mockRestore();
+    }
+  });
 });
