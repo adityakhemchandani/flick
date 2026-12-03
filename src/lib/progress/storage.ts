@@ -76,16 +76,26 @@ export function getServerProgressSnapshot(): ProgressState {
  * Returns a referentially stable progress snapshot for useSyncExternalStore.
  */
 export function getProgressSnapshot(): ProgressState {
-  if (typeof window === "undefined" || !window.localStorage) {
+  if (typeof window === "undefined") {
     return EMPTY_PROGRESS;
   }
-  const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
-  if (raw === cachedRaw) {
+
+  try {
+    // Guard both window.localStorage access and getItem so restricted browser
+    // contexts (e.g., SecurityError in sandboxed iframes) fall back without crashing.
+    const raw = window.localStorage?.getItem(PROGRESS_STORAGE_KEY) ?? null;
+    if (raw === cachedRaw) {
+      return cachedSnapshot;
+    }
+    cachedRaw = raw;
+    cachedSnapshot = loadProgress();
+    return cachedSnapshot;
+  } catch (error) {
+    console.warn("Failed to read flick progress snapshot.", {
+      error: error instanceof Error ? error.message : String(error),
+    });
     return cachedSnapshot;
   }
-  cachedRaw = raw;
-  cachedSnapshot = loadProgress();
-  return cachedSnapshot;
 }
 
 /**
@@ -112,25 +122,44 @@ export function subscribeProgress(listener: () => void): () => void {
 }
 
 /**
- * Persists study progress to localStorage in browser environments.
+ * Persists study progress to localStorage and notifies subscribers, keeping
+ * the in-memory snapshot updated even when storage writes fail.
  */
 export function saveProgress(state: ProgressState): void {
   if (typeof window === "undefined") {
     return;
   }
+
+  // Update the in-memory snapshot before attempting persistence so quota or
+  // security errors never drop in-session progress updates.
+  cachedSnapshot = state;
+
   try {
     const serialized = JSON.stringify(state);
-    window.localStorage.setItem(PROGRESS_STORAGE_KEY, serialized);
-    cachedRaw = serialized;
-    cachedSnapshot = state;
-    for (const listener of listeners) {
-      listener();
+    const storage = window.localStorage;
+    if (storage) {
+      storage.setItem(PROGRESS_STORAGE_KEY, serialized);
+      // Only align cachedRaw after persistence succeeds so storage errors
+      // keep cachedRaw synced with what localStorage actually holds.
+      cachedRaw = serialized;
     }
   } catch (error) {
     console.warn("Failed to save flick progress to localStorage.", {
       error: error instanceof Error ? error.message : String(error),
     });
   }
+
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+/**
+ * Resets the internal snapshot cache (useful for isolated tests).
+ */
+export function resetProgressCache(): void {
+  cachedRaw = undefined;
+  cachedSnapshot = EMPTY_PROGRESS;
 }
 
 /**
