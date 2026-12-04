@@ -168,6 +168,25 @@ describe("useConceptDeck", () => {
     expect(result.current.dragX.get()).toBe(0);
     expect(result.current.progress.reviewIds).toEqual(["card-web"]);
 
+    // Marking "mastered" on the sole card collapses revealed, and Undo restores revealed: true
+    act(() => {
+      result.current.handleReveal();
+      result.current.dragX.set(-40);
+    });
+    act(() => {
+      result.current.handleMark("mastered");
+    });
+    expect(result.current.revealed).toBe(false);
+    expect(result.current.dragX.get()).toBe(0);
+    expect(result.current.progress.masteredIds).toEqual(["card-web"]);
+
+    act(() => {
+      result.current.handleUndo();
+    });
+    expect(result.current.revealed).toBe(true);
+    expect(result.current.progress.masteredIds).toEqual([]);
+    expect(result.current.progress.reviewIds).toEqual(["card-web"]);
+
     // Inside the 1-card review queue, marking "review" again must also reset revealed and dragX
     act(() => {
       result.current.handleTopicChange("all");
