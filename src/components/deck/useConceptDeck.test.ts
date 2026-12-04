@@ -134,6 +134,78 @@ describe("useConceptDeck", () => {
     });
   });
 
+  it("treats handleStep as a no-op on a 1-card deck while still resetting state on handleMark", () => {
+    const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+
+    // Narrow to a single-card topic filter ("backend-apis" -> 1 card)
+    act(() => {
+      result.current.handleTopicChange("backend-apis");
+    });
+    expect(result.current.filteredCards).toHaveLength(1);
+    expect(result.current.activeCard?.id).toBe("card-web");
+
+    act(() => {
+      result.current.handleReveal();
+      result.current.dragX.set(55);
+    });
+    expect(result.current.revealed).toBe(true);
+
+    // Stepping forward or backward on a 1-card deck must preserve revealed state and dragX
+    act(() => {
+      result.current.handleStep(1);
+      result.current.handleStep(-1);
+    });
+    expect(result.current.safeIndex).toBe(0);
+    expect(result.current.activeCard?.id).toBe("card-web");
+    expect(result.current.revealed).toBe(true);
+    expect(result.current.dragX.get()).toBe(55);
+
+    // Marking "review" on the sole card must still collapse revealed and reset dragX
+    act(() => {
+      result.current.handleMark("review");
+    });
+    expect(result.current.revealed).toBe(false);
+    expect(result.current.dragX.get()).toBe(0);
+    expect(result.current.progress.reviewIds).toEqual(["card-web"]);
+
+    // Marking "mastered" on the sole card collapses revealed, and Undo restores revealed: true
+    act(() => {
+      result.current.handleReveal();
+      result.current.dragX.set(-40);
+    });
+    act(() => {
+      result.current.handleMark("mastered");
+    });
+    expect(result.current.revealed).toBe(false);
+    expect(result.current.dragX.get()).toBe(0);
+    expect(result.current.progress.masteredIds).toEqual(["card-web"]);
+
+    act(() => {
+      result.current.handleUndo();
+    });
+    expect(result.current.revealed).toBe(true);
+    expect(result.current.progress.masteredIds).toEqual([]);
+    expect(result.current.progress.reviewIds).toEqual(["card-web"]);
+
+    // Inside the 1-card review queue, marking "review" again must also reset revealed and dragX
+    act(() => {
+      result.current.handleTopicChange("all");
+      result.current.handleStatusFilter("review");
+    });
+    expect(result.current.filteredCards).toHaveLength(1);
+
+    act(() => {
+      result.current.handleReveal();
+      result.current.dragX.set(-90);
+    });
+    act(() => {
+      result.current.handleMark("review");
+    });
+    expect(result.current.revealed).toBe(false);
+    expect(result.current.dragX.get()).toBe(0);
+    expect(result.current.progress.reviewIds).toEqual(["card-web"]);
+  });
+
   it("retains in-session mark, bookmark, and undo updates when localStorage throws", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const originalDescriptor = Object.getOwnPropertyDescriptor(

@@ -92,7 +92,9 @@ export function useConceptDeck(cards: readonly Card[]) {
 
   const handleStep = useCallback(
     (delta: number) => {
-      if (filteredCards.length === 0) {
+      // Treat stepping on an empty or single-card deck as a no-op so ArrowLeft/ArrowRight
+      // never collapses an already-revealed card (matching disabled Previous/Next buttons).
+      if (filteredCards.length <= 1) {
         return;
       }
       setCurrentIndex(
@@ -130,6 +132,13 @@ export function useConceptDeck(cards: readonly Card[]) {
         setCurrentIndex(
           remainingLength <= 0 ? 0 : Math.min(safeIndex, remainingLength - 1),
         );
+        setRevealed(false);
+        dragX.set(0);
+        return;
+      }
+
+      if (filteredCards.length <= 1) {
+        // Still collapse and re-center the sole card after triage, since handleStep(1) is a no-op.
         setRevealed(false);
         dragX.set(0);
         return;
