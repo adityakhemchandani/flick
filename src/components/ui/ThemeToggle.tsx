@@ -1,42 +1,18 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-
-const THEME_STORAGE_KEY = "flick.theme.v1";
-const listeners = new Set<() => void>();
-
-function getThemeSnapshot(): "light" | "dark" {
-  if (typeof window === "undefined") {
-    return "light";
-  }
-  try {
-    const stored = window.localStorage?.getItem(THEME_STORAGE_KEY);
-    if (stored === "dark" || stored === "light") {
-      return stored;
-    }
-  } catch {
-    // Ignore storage read errors in restricted contexts.
-  }
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
-}
-
-function getServerThemeSnapshot(): "light" | "dark" {
-  return "light";
-}
-
-function subscribeTheme(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+import {
+  applyThemeToDocument,
+  getServerThemeSnapshot,
+  getThemeSnapshot,
+  saveTheme,
+  subscribeTheme,
+} from "@/lib/theme/storage";
 
 /**
- * Toggles light/dark mode on documentElement and persists the preference.
+ * Toggles light/dark mode on `document.documentElement` and persists the preference.
  */
 export function ThemeToggle() {
   // useSyncExternalStore keeps SSR hydration deterministic and satisfies React 19 set-state-in-effect.
@@ -46,19 +22,13 @@ export function ThemeToggle() {
     getServerThemeSnapshot,
   );
 
+  // Keep <html> aligned with the resolved client theme (e.g., if invalid storage falls back to system preference).
+  useEffect(() => {
+    applyThemeToDocument(theme);
+  }, [theme]);
+
   const handleToggle = () => {
-    const next = theme === "dark" ? "light" : "dark";
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage?.setItem(THEME_STORAGE_KEY, next);
-      } catch {
-        // Ignore storage write errors in restricted contexts.
-      }
-      document.documentElement.classList.toggle("dark", next === "dark");
-    }
-    for (const listener of listeners) {
-      listener();
-    }
+    saveTheme(theme === "dark" ? "light" : "dark");
   };
 
   return (
