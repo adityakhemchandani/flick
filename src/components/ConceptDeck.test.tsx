@@ -91,4 +91,35 @@ describe("ConceptDeck", () => {
     fireEvent.keyDown(window, { key: "ArrowRight", altKey: true });
     expect(screen.getByText("Idempotent HTTP Methods")).toBeInTheDocument();
   });
+
+  it("keeps revealed explanation open on ArrowLeft/ArrowRight in a 1-card deck and resets on triage", () => {
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    // Filter to a single-card topic ("Backend & APIs")
+    fireEvent.click(screen.getAllByRole("button", { name: /Backend & APIs/i })[0]);
+    expect(screen.getByText("Idempotent HTTP Methods")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    expect(
+      screen.getByText("Repeating PUT yields the same server state."),
+    ).toBeInTheDocument();
+
+    // ArrowRight / ArrowLeft must not collapse the revealed explanation
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(
+      screen.getByText("Repeating PUT yields the same server state."),
+    ).toBeInTheDocument();
+
+    // Triaging the sole card ("Review again" via keyboard "1") must still collapse it
+    fireEvent.keyDown(window, { key: "1" });
+    expect(
+      screen.queryByText("Repeating PUT yields the same server state."),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reveal explanation" }),
+    ).toBeInTheDocument();
+  });
 });
