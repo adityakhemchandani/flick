@@ -270,17 +270,35 @@ describe("theme storage", () => {
     }
   });
 
-  it("handles undefined window.localStorage and direct applyThemeToDocument calls safely", () => {
-    withLocalStorage(
-      { value: undefined, configurable: true, writable: true },
-      () => {
-        saveTheme("dark");
-        expect(getThemeSnapshot()).toBe("dark");
-        expect(document.documentElement.classList.contains("dark")).toBe(true);
-
-        applyThemeToDocument("light");
-        expect(document.documentElement.classList.contains("dark")).toBe(false);
+  it("handles undefined window.localStorage and throwing matchMedia safely", () => {
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => {
+        throw new Error("matchMedia unsupported");
       },
-    );
+    });
+
+    try {
+      withLocalStorage(
+        { value: undefined, configurable: true, writable: true },
+        () => {
+          expect(getThemeSnapshot()).toBe("light");
+          saveTheme("dark");
+          expect(getThemeSnapshot()).toBe("dark");
+          expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+          applyThemeToDocument("light");
+          expect(document.documentElement.classList.contains("dark")).toBe(false);
+        },
+      );
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        writable: true,
+        value: originalMatchMedia,
+      });
+    }
   });
 });

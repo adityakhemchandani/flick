@@ -215,4 +215,51 @@ describe("ThemeToggle", () => {
     ).toBeInTheDocument();
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
+
+  it("hydrates from stored dark theme and keeps toggling when setItem throws over existing storage", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const storedDarkThrowingWrite: Storage = {
+      get length() {
+        return 1;
+      },
+      clear() {},
+      getItem(key: string) {
+        return key === THEME_STORAGE_KEY ? "dark" : null;
+      },
+      key(index: number) {
+        return index === 0 ? THEME_STORAGE_KEY : null;
+      },
+      removeItem() {},
+      setItem() {
+        throw new Error("QuotaExceededError");
+      },
+    };
+
+    try {
+      withLocalStorage(
+        { value: storedDarkThrowingWrite, configurable: true, writable: true },
+        () => {
+          render(<ThemeToggle />);
+          expect(
+            screen.getByRole("button", { name: "Switch to light mode" }),
+          ).toBeInTheDocument();
+          expect(document.documentElement.classList.contains("dark")).toBe(
+            true,
+          );
+
+          fireEvent.click(
+            screen.getByRole("button", { name: "Switch to light mode" }),
+          );
+          expect(
+            screen.getByRole("button", { name: "Switch to dark mode" }),
+          ).toBeInTheDocument();
+          expect(document.documentElement.classList.contains("dark")).toBe(
+            false,
+          );
+        },
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
 });
