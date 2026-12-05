@@ -17,7 +17,10 @@ describe("Extracted ConceptDeck sub-components", () => {
       </>,
     );
 
-    expect(screen.getByText("12/50")).toBeInTheDocument();
+    expect(screen.getAllByText("12/50")).toHaveLength(2);
+    const mobileMastery = screen.getByLabelText("Mastery: 12 of 50 cards");
+    expect(mobileMastery).toHaveTextContent("12/50");
+    expect(mobileMastery).toHaveClass("sm:hidden");
     expect(
       screen.getByRole("progressbar", { name: "Deck mastery" }),
     ).toHaveAttribute("aria-valuenow", "12");

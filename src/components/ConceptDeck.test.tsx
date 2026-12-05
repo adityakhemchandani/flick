@@ -53,6 +53,46 @@ describe("ConceptDeck", () => {
     ).toBeInTheDocument();
   });
 
+  it("resets all active filters from the empty state and updates mobile mastery count", () => {
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    // Initial mobile mastery count reflects 0/2
+    const mobileMastery = screen.getByLabelText("Mastery: 0 of 2 cards");
+    expect(mobileMastery).toHaveTextContent("0/2");
+    expect(mobileMastery).toHaveClass("sm:hidden");
+
+    // Master the first card -> mobile mastery count updates to 1/2
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    expect(screen.getByLabelText("Mastery: 1 of 2 cards")).toHaveTextContent(
+      "1/2",
+    );
+
+    // Combine topic, difficulty, and status filters to reach the empty state
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Backend & APIs/i })[0],
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Advanced" })[0]);
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Needs review/i })[0],
+    );
+
+    expect(
+      screen.getByText("No cards match the current filter."),
+    ).toBeInTheDocument();
+
+    // Clicking "Reset filters" restores the full unrevealed deck starting at card 1
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+
+    expect(
+      screen.queryByText("No cards match the current filter."),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Idempotent HTTP Methods")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reveal explanation" }),
+    ).toBeInTheDocument();
+  });
+
   it("does not skip the next card when mastering a card in the Needs review queue", () => {
     const threeCards = [...TEST_CARDS, CAP_CARD];
 

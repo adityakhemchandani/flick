@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, RotateCcw, Undo2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { ActiveStudyCard } from "@/components/deck/ActiveStudyCard";
 import { DeckFiltersSidebar } from "@/components/deck/DeckFiltersSidebar";
@@ -44,6 +44,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     handleTopicChange,
     handleDifficultyChange,
     handleStatusFilter,
+    handleResetFilters,
     handleStep,
     handleMark,
     handleBookmark,
@@ -95,8 +96,18 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
           {/* Prominent 3-Card Physical Stack */}
           <section aria-label="Concept deck" className="flex flex-col gap-6">
             {!activeCard ? (
-              <div className="rounded-2xl border border-dashed border-border bg-surface p-10 text-center text-sm text-muted-foreground">
-                No cards match the current filter.
+              <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-border bg-surface p-10 text-center">
+                <p className="text-sm text-muted-foreground">
+                  No cards match the current filter.
+                </p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleResetFilters}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Reset filters
+                </Button>
               </div>
             ) : (
               <div className="relative pb-10">
