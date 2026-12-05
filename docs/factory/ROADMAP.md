@@ -4,23 +4,21 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Next Up (Prioritized by Product)
 
-1. **UX/UI: Reset Filters CTA in Empty State & Mobile Mastery Count (Issue #13)**
-   - *Why*: Learners hitting an empty filtered deck need a one-click reset, and mobile learners need visible mastery progress.
-   - *Scope*: 1 PR in `ConceptDeck` + RTL tests.
-
-2. **Quick Search / Command Palette (`Cmd+K` / `/`) (Issue #14)**
+1. **Quick Search / Command Palette (`Cmd+K` / `/`) (Issue #14)**
    - *Why*: With 50+ cards across 5 topics, learners need a fast way to jump to a specific concept (e.g., "MVCC", "CORS", "Deadlocks") without stepping card-by-card.
    - *Scope*: 1 PR, local-first, keyboard-accessible modal/popover.
 
-3. **Session Complete & Review Summary Card (Issue #15)**
+2. **Session Complete & Review Summary Card (Issue #15)**
    - *Why*: When a learner finishes a filtered deck or review queue, show a crisp summary (mastered vs. review count, one-click "Study review queue" or "Reset filter").
    - *Scope*: 1 PR inside `ConceptDeck`.
 
-4. **Lightweight Spaced Repetition (Review Priority) (Issue #16)**
+3. **Lightweight Spaced Repetition (Review Priority) (Issue #16)**
    - *Why*: Prioritize `Needs review` and unseen cards ahead of already-mastered cards in the default deck order.
    - *Scope*: 1 PR in `src/lib/progress/` + deck ordering.
 
 ## Shipped Log
+
+- **Reset Filters CTA in Empty State & Mobile Mastery Count (Issue #13 / PR #33)**: Added `handleResetFilters` in `src/components/deck/useConceptDeck.ts` to reset topic, difficulty, and status filters to `"all"` alongside `currentIndex`, `revealed`, and `dragX.set(0)`, wired an accessible `"Reset filters"` `Button` into the empty filtered deck state in `src/components/ConceptDeck.tsx`, added a compact mobile (`<640px`, `sm:hidden`) mastery badge (`X/Y`) next to `SoundToggle`/`ThemeToggle` in `src/components/deck/DeckHeader.tsx`, and expanded unit + RTL coverage in `src/components/deck/useConceptDeck.test.ts`, `src/components/deck/Subcomponents.test.tsx`, and `src/components/ConceptDeck.test.tsx`.
 
 - **Sync `ThemeToggle` Across `localStorage` Failures & Tabs (Issue #31 / PR #32)**: Extracted a Zod-validated (`ThemeSchema`) theme store in `src/lib/theme/storage.ts` with `cachedSnapshot`/`cachedRaw` fallback when `localStorage` throws (`SecurityError`/`QuotaExceededError`), single shared cross-tab `storage` listener (`flick.theme.v1` and `key === null`) syncing `document.documentElement.classList`, deterministic SSR snapshot (`"light"`), refactored `src/components/ui/ThemeToggle.tsx`, and added unit + RTL regression coverage in `src/lib/theme/storage.test.ts` and `src/components/ui/ThemeToggle.test.tsx`.
 - **Guard `handleStep` on Single-Card Decks (Issue #27 / PR #30)**: Guarded `handleStep` in `src/components/deck/useConceptDeck.ts` with `filteredCards.length <= 1` so `ArrowLeft`/`ArrowRight` (and programmatic stepping) on a single-card deck is a clean no-op preserving `revealed` and `dragX` (matching disabled `Previous`/`Next` buttons), while explicitly resetting `revealed` (`false`) and `dragX` (`0`) in `handleMark` when triaging a 1-card deck, with unit and RTL regression coverage in `src/components/deck/useConceptDeck.test.ts` and `src/components/ConceptDeck.test.tsx`.
