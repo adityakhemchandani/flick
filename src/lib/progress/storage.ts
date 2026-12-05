@@ -98,32 +98,43 @@ export function getProgressSnapshot(): ProgressState {
   }
 }
 
+function handleStorageEvent(event: StorageEvent): void {
+  // `event.key === null` fires when another tab calls `localStorage.clear()`.
+  if (event.key !== PROGRESS_STORAGE_KEY && event.key !== null) {
+    return;
+  }
+
+  cachedRaw = undefined;
+
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
 /**
  * Subscribes to progress updates (both in-tab mutations and cross-tab storage events).
  */
 export function subscribeProgress(listener: () => void): () => void {
+  // Attach a single shared window storage listener while any subscriber is active
+  // so cross-tab updates invalidate the cache and notify subscribers once per event.
+  const shouldAttach = listeners.size === 0;
   listeners.add(listener);
-  const handleStorage = (event: StorageEvent) => {
-    // `event.key === null` fires when another tab calls `localStorage.clear()`.
-    if (event.key === PROGRESS_STORAGE_KEY || event.key === null) {
-      cachedRaw = undefined;
-      listener();
-    }
-  };
-  if (typeof window !== "undefined") {
-    window.addEventListener("storage", handleStorage);
+
+  if (shouldAttach && typeof window !== "undefined") {
+    window.addEventListener("storage", handleStorageEvent);
   }
+
   return () => {
-    listeners.delete(listener);
-    if (typeof window !== "undefined") {
-      window.removeEventListener("storage", handleStorage);
+    const wasDeleted = listeners.delete(listener);
+    if (wasDeleted && listeners.size === 0 && typeof window !== "undefined") {
+      window.removeEventListener("storage", handleStorageEvent);
     }
   };
 }
 
 /**
  * Persists study progress to localStorage and notifies subscribers, keeping
- * the in-memory snapshot updated even when storage writes fail.
+ * the in-memory snapshot updated even when storage is unavailable or writes fail.
  */
 export function saveProgress(state: ProgressState): void {
   if (typeof window === "undefined") {
@@ -142,11 +153,24 @@ export function saveProgress(state: ProgressState): void {
       // Only align cachedRaw after persistence succeeds so storage errors
       // keep cachedRaw synced with what localStorage actually holds.
       cachedRaw = serialized;
+    } else if (cachedRaw === undefined) {
+      // Match the null raw value getProgressSnapshot() reads when localStorage is unavailable.
+      cachedRaw = null;
     }
   } catch (error) {
     console.warn("Failed to save flick progress to localStorage.", {
       error: error instanceof Error ? error.message : String(error),
     });
+    // If saveProgress runs before the first getProgressSnapshot() (or after a storage event)
+    // and setItem fails while getItem succeeds, align cachedRaw with storage so the next
+    // snapshot keeps cachedSnapshot.
+    if (cachedRaw === undefined) {
+      try {
+        cachedRaw = window.localStorage?.getItem(PROGRESS_STORAGE_KEY) ?? null;
+      } catch {
+        // Leave cachedRaw undefined; getProgressSnapshot catches getItem and returns cachedSnapshot.
+      }
+    }
   }
 
   for (const listener of listeners) {

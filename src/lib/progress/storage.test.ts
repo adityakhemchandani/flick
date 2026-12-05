@@ -320,4 +320,136 @@ describe("progress storage", () => {
       warnSpy.mockRestore();
     }
   });
+
+  it("preserves in-session progress when window.localStorage is undefined before any prior snapshot read", () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "localStorage",
+    );
+    Object.defineProperty(window, "localStorage", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      // Save immediately with cachedRaw === undefined (no prior getProgressSnapshot call).
+      const nextState = markCardStatus(EMPTY_PROGRESS, "card-7", "mastered");
+      expect(() => saveProgress(nextState)).not.toThrow();
+      expect(getProgressSnapshot()).toBe(nextState);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(window, "localStorage", originalDescriptor);
+      }
+    }
+  });
+
+  it("preserves in-session progress when setItem throws before any prior snapshot read or after storage event", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const initial = markCardStatus(EMPTY_PROGRESS, "card-1", "mastered");
+    const serializedInitial = JSON.stringify(initial);
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "localStorage",
+    );
+    const quotaFullStorage: Storage = {
+      get length() {
+        return 1;
+      },
+      clear() {},
+      getItem(key: string) {
+        return key === PROGRESS_STORAGE_KEY ? serializedInitial : null;
+      },
+      key() {
+        return PROGRESS_STORAGE_KEY;
+      },
+      removeItem() {},
+      setItem() {
+        throw new Error("QuotaExceededError");
+      },
+    };
+
+    Object.defineProperty(window, "localStorage", {
+      value: quotaFullStorage,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      // Before any prior getProgressSnapshot() call (cachedRaw === undefined):
+      const nextState = markCardStatus(initial, "card-8", "review");
+      saveProgress(nextState);
+      expect(getProgressSnapshot()).toBe(nextState);
+
+      // After a cross-tab storage event resets cachedRaw to undefined:
+      const listener = vi.fn();
+      const unsubscribe = subscribeProgress(listener);
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: PROGRESS_STORAGE_KEY,
+          newValue: serializedInitial,
+        }),
+      );
+      const thirdState = toggleBookmark(nextState, "card-8");
+      saveProgress(thirdState);
+      expect(getProgressSnapshot()).toBe(thirdState);
+      unsubscribe();
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(window, "localStorage", originalDescriptor);
+      }
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("uses a single shared window storage listener across multiple subscribers", () => {
+    const addSpy = vi.spyOn(window, "addEventListener");
+    const removeSpy = vi.spyOn(window, "removeEventListener");
+    const listenerA = vi.fn();
+    const listenerB = vi.fn();
+
+    try {
+      const unsubA = subscribeProgress(listenerA);
+      const unsubB = subscribeProgress(listenerB);
+
+      expect(
+        addSpy.mock.calls.filter(([type]) => type === "storage"),
+      ).toHaveLength(1);
+
+      const updated = markCardStatus(EMPTY_PROGRESS, "card-9", "mastered");
+      const serialized = JSON.stringify(updated);
+      window.localStorage.setItem(PROGRESS_STORAGE_KEY, serialized);
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: PROGRESS_STORAGE_KEY,
+          newValue: serialized,
+        }),
+      );
+      expect(listenerA).toHaveBeenCalledTimes(1);
+      expect(listenerB).toHaveBeenCalledTimes(1);
+      expect(getProgressSnapshot()).toEqual(updated);
+
+      // Unsubscribing one listener keeps the shared window listener attached.
+      unsubA();
+      expect(
+        removeSpy.mock.calls.filter(([type]) => type === "storage"),
+      ).toHaveLength(0);
+
+      window.localStorage.clear();
+      window.dispatchEvent(new StorageEvent("storage", { key: null }));
+      expect(listenerA).toHaveBeenCalledTimes(1);
+      expect(listenerB).toHaveBeenCalledTimes(2);
+      expect(getProgressSnapshot()).toEqual(EMPTY_PROGRESS);
+
+      // Unsubscribing the final listener detaches the shared window listener once.
+      unsubB();
+      unsubB();
+      expect(
+        removeSpy.mock.calls.filter(([type]) => type === "storage"),
+      ).toHaveLength(1);
+    } finally {
+      addSpy.mockRestore();
+      removeSpy.mockRestore();
+    }
+  });
 });
