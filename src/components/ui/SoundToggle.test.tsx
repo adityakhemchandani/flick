@@ -21,6 +21,22 @@ function withLocalStorage(
   }
 }
 
+function createMockStorage(overrides: Partial<Storage>): Storage {
+  return {
+    length: 0,
+    clear() {},
+    getItem() {
+      return null;
+    },
+    key() {
+      return null;
+    },
+    removeItem() {},
+    setItem() {},
+    ...overrides,
+  };
+}
+
 describe("SoundToggle", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -54,22 +70,11 @@ describe("SoundToggle", () => {
 
   it("stays in sync and keeps toggling when localStorage setItem throws QuotaExceededError", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const readOnlyStorage: Storage = {
-      get length() {
-        return 0;
-      },
-      clear() {},
-      getItem() {
-        return null;
-      },
-      key() {
-        return null;
-      },
-      removeItem() {},
+    const readOnlyStorage = createMockStorage({
       setItem() {
         throw new Error("QuotaExceededError");
       },
-    };
+    });
 
     try {
       withLocalStorage(
@@ -90,6 +95,62 @@ describe("SoundToggle", () => {
             name: "Mute sound effects",
           });
           expect(muteBtn).toHaveAttribute("aria-pressed", "false");
+        },
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("stays in sync when both getItem and setItem throw or stored preference is muted", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const throwingStorage = createMockStorage({
+      getItem() {
+        throw new Error("SecurityError: getItem blocked");
+      },
+      setItem() {
+        throw new Error("SecurityError: setItem blocked");
+      },
+    });
+    const storedMutedThrowingWrite = createMockStorage({
+      length: 1,
+      getItem(key: string) {
+        return key === SOUND_STORAGE_KEY ? "muted" : null;
+      },
+      setItem() {
+        throw new Error("QuotaExceededError");
+      },
+    });
+
+    try {
+      withLocalStorage(
+        { value: throwingStorage, configurable: true, writable: true },
+        () => {
+          const view = render(<SoundToggle />);
+          fireEvent.click(
+            screen.getByRole("button", { name: "Mute sound effects" }),
+          );
+          expect(
+            screen.getByRole("button", { name: "Unmute sound effects" }),
+          ).toHaveAttribute("aria-pressed", "true");
+          view.unmount();
+        },
+      );
+
+      resetSoundPreferenceCache();
+      withLocalStorage(
+        { value: storedMutedThrowingWrite, configurable: true, writable: true },
+        () => {
+          render(<SoundToggle />);
+          const unmuteBtn = screen.getByRole("button", {
+            name: "Unmute sound effects",
+          });
+          expect(unmuteBtn).toHaveAttribute("aria-pressed", "true");
+
+          fireEvent.click(unmuteBtn);
+          expect(
+            screen.getByRole("button", { name: "Mute sound effects" }),
+          ).toHaveAttribute("aria-pressed", "false");
         },
       );
     } finally {

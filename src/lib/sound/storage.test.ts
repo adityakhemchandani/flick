@@ -27,6 +27,22 @@ function withLocalStorage(
   }
 }
 
+function createMockStorage(overrides: Partial<Storage>): Storage {
+  return {
+    length: 0,
+    clear() {},
+    getItem() {
+      return null;
+    },
+    key() {
+      return null;
+    },
+    removeItem() {},
+    setItem() {},
+    ...overrides,
+  };
+}
+
 describe("sound preference storage", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -120,45 +136,44 @@ describe("sound preference storage", () => {
     warnSpy.mockRestore();
   });
 
-  it("handles localStorage read and write errors gracefully without throwing", () => {
+  it("handles localStorage read/write and getter errors while preserving in-session state", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const originalDescriptor = Object.getOwnPropertyDescriptor(
-      window,
-      "localStorage",
-    );
-    const throwingStorage: Storage = {
-      get length() {
-        return 0;
-      },
-      clear() {},
+    const throwingStorage = createMockStorage({
       getItem() {
         throw new Error("Quota or security error");
       },
-      key() {
-        return null;
-      },
-      removeItem() {},
       setItem() {
         throw new Error("Quota exceeded");
       },
-    };
-
-    Object.defineProperty(window, "localStorage", {
-      value: throwingStorage,
-      configurable: true,
-      writable: true,
     });
 
     try {
-      expect(() => loadSoundPreference()).not.toThrow();
-      expect(loadSoundPreference()).toBe("enabled");
-      expect(() => getSoundPreferenceSnapshot()).not.toThrow();
-      expect(() => saveSoundPreference("muted")).not.toThrow();
-      expect(warnSpy).toHaveBeenCalledTimes(4);
+      withLocalStorage(
+        { value: throwingStorage, configurable: true, writable: true },
+        () => {
+          expect(loadSoundPreference()).toBe("enabled");
+          expect(getSoundPreferenceSnapshot()).toBe("enabled");
+          saveSoundPreference("muted");
+          expect(getSoundPreferenceSnapshot()).toBe("muted");
+          expect(isSoundMuted()).toBe(true);
+        },
+      );
+
+      resetSoundPreferenceCache();
+      withLocalStorage(
+        {
+          get() {
+            throw new Error("SecurityError: localStorage denied");
+          },
+          configurable: true,
+        },
+        () => {
+          saveSoundPreference("muted");
+          expect(getSoundPreferenceSnapshot()).toBe("muted");
+        },
+      );
+      expect(warnSpy).toHaveBeenCalled();
     } finally {
-      if (originalDescriptor) {
-        Object.defineProperty(window, "localStorage", originalDescriptor);
-      }
       warnSpy.mockRestore();
     }
   });
@@ -185,22 +200,18 @@ describe("sound preference storage", () => {
 
   it("preserves in-session preference when setItem throws before any prior snapshot read or after storage event", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const readOnlyStorage: Storage = {
-      get length() {
-        return 1;
-      },
-      clear() {},
+    const readOnlyStorage = createMockStorage({
+      length: 1,
       getItem(key: string) {
         return key === SOUND_STORAGE_KEY ? "enabled" : null;
       },
       key() {
         return SOUND_STORAGE_KEY;
       },
-      removeItem() {},
       setItem() {
         throw new Error("QuotaExceededError");
       },
-    };
+    });
 
     try {
       withLocalStorage(
