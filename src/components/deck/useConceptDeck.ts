@@ -90,6 +90,16 @@ export function useConceptDeck(cards: readonly Card[]) {
     dragX.set(0);
   };
 
+  const handleResetFilters = useCallback(() => {
+    setSelectedTopic("all");
+    setSelectedDifficulty("all");
+    setStatusFilter("all");
+    setCurrentIndex(0);
+    setRevealed(false);
+    // Reset shared motion value so restored cards never inherit a stale drag offset.
+    dragX.set(0);
+  }, [dragX]);
+
   const handleStep = useCallback(
     (delta: number) => {
       // Treat stepping on an empty or single-card deck as a no-op so ArrowLeft/ArrowRight
@@ -262,6 +272,7 @@ export function useConceptDeck(cards: readonly Card[]) {
     handleTopicChange,
     handleDifficultyChange,
     handleStatusFilter,
+    handleResetFilters,
     handleStep,
     handleMark,
     handleBookmark,

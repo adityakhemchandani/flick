@@ -134,6 +134,36 @@ describe("useConceptDeck", () => {
     });
   });
 
+  it("resets all filters, non-zero index, revealed state, and dragX via handleResetFilters", () => {
+    const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+    act(() => {
+      result.current.handleTopicChange("data-storage");
+      result.current.handleDifficultyChange("advanced");
+      result.current.handleStatusFilter("bookmarked");
+      result.current.dragX.set(-90);
+    });
+    expect(result.current.activeCard).toBeUndefined();
+    act(() => result.current.handleResetFilters());
+    expect(result.current.selectedTopic).toBe("all");
+    expect(result.current.selectedDifficulty).toBe("all");
+    expect(result.current.statusFilter).toBe("all");
+    expect(result.current.dragX.get()).toBe(0);
+
+    // Verify non-zero currentIndex and revealed=true also reset when called directly
+    act(() => {
+      result.current.handleStep(1);
+      result.current.handleReveal();
+      result.current.dragX.set(75);
+    });
+    expect(result.current.safeIndex).toBe(1);
+    expect(result.current.revealed).toBe(true);
+    act(() => result.current.handleResetFilters());
+    expect(result.current.safeIndex).toBe(0);
+    expect(result.current.revealed).toBe(false);
+    expect(result.current.dragX.get()).toBe(0);
+    expect(result.current.activeCard?.id).toBe("card-web");
+  });
+
   it("treats handleStep as a no-op on a 1-card deck while still resetting state on handleMark", () => {
     const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
 
