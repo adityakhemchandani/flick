@@ -122,4 +122,114 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(sourceLink).toHaveAttribute("rel", "noopener noreferrer");
     expect(screen.getByText("License: CC-BY-SA-2.5")).toBeInTheDocument();
   });
+
+  it("allows text selection and stops pointerDown propagation on revealed explanation and code/scenario ExampleBlocks", () => {
+    const onReveal = vi.fn();
+    const onMark = vi.fn();
+    const onBookmark = vi.fn();
+    const dragX = motionValue(0);
+
+    const { rerender } = render(
+      <ActiveStudyCard
+        card={TEST_CARDS[0]}
+        cardPosition={1}
+        totalFiltered={2}
+        revealed={false}
+        isBookmarked={false}
+        isMastered={false}
+        isReview={false}
+        dragX={dragX}
+        onReveal={onReveal}
+        onMark={onMark}
+        onBookmark={onBookmark}
+      />,
+    );
+
+    const unrevealedArticle = screen.getByRole("article");
+    expect(unrevealedArticle).toHaveClass("select-none");
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    expect(onReveal).toHaveBeenCalledTimes(1);
+
+    // Reveal code-example card
+    rerender(
+      <ActiveStudyCard
+        card={TEST_CARDS[0]}
+        cardPosition={1}
+        totalFiltered={2}
+        revealed={true}
+        isBookmarked={false}
+        isMastered={false}
+        isReview={false}
+        dragX={dragX}
+        onReveal={onReveal}
+        onMark={onMark}
+        onBookmark={onBookmark}
+      />,
+    );
+
+    const codeArticle = screen.getByRole("article");
+    expect(codeArticle).toHaveClass("select-none");
+
+    const nativePointerDown = vi.fn();
+    codeArticle.addEventListener("pointerdown", nativePointerDown);
+
+    // Control check: non-selectable card prompt still propagates pointerdown to the draggable article.
+    const promptEl = screen.getByText(TEST_CARDS[0].prompt);
+    expect(promptEl).not.toHaveClass("select-text");
+    fireEvent.pointerDown(promptEl);
+    expect(nativePointerDown).toHaveBeenCalledTimes(1);
+
+    // Revealed explanation exposes select-text and stops pointerdown before the article's drag listener.
+    const codeExplanation = screen.getByText(TEST_CARDS[0].explanation);
+    expect(codeExplanation).toHaveClass("select-text");
+    fireEvent.pointerDown(codeExplanation);
+    expect(nativePointerDown).toHaveBeenCalledTimes(1);
+
+    // Code ExampleBlock exposes select-text and stops pointerdown before the article's drag listener.
+    const codeSnippet = screen.getByText(TEST_CARDS[0].example.body);
+    expect(codeSnippet.closest(".select-text")).not.toBeNull();
+    fireEvent.pointerDown(codeSnippet);
+    expect(nativePointerDown).toHaveBeenCalledTimes(1);
+
+    // Triage callbacks continue working alongside text-selection guards.
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    expect(onMark).toHaveBeenCalledWith("mastered", 1);
+
+    codeArticle.removeEventListener("pointerdown", nativePointerDown);
+
+    // Switch to scenario-example card
+    rerender(
+      <ActiveStudyCard
+        card={TEST_CARDS[1]}
+        cardPosition={2}
+        totalFiltered={2}
+        revealed={true}
+        isBookmarked={false}
+        isMastered={false}
+        isReview={false}
+        dragX={dragX}
+        onReveal={onReveal}
+        onMark={onMark}
+        onBookmark={onBookmark}
+      />,
+    );
+
+    const scenarioArticle = screen.getByRole("article");
+    expect(scenarioArticle).toHaveClass("select-none");
+
+    const scenarioPointerDown = vi.fn();
+    scenarioArticle.addEventListener("pointerdown", scenarioPointerDown);
+
+    const scenarioExplanation = screen.getByText(TEST_CARDS[1].explanation);
+    expect(scenarioExplanation).toHaveClass("select-text");
+    fireEvent.pointerDown(scenarioExplanation);
+    expect(scenarioPointerDown).not.toHaveBeenCalled();
+
+    const scenarioBody = screen.getByText(TEST_CARDS[1].example.body);
+    expect(scenarioBody.closest(".select-text")).not.toBeNull();
+    fireEvent.pointerDown(scenarioBody);
+    expect(scenarioPointerDown).not.toHaveBeenCalled();
+
+    scenarioArticle.removeEventListener("pointerdown", scenarioPointerDown);
+  });
 });
