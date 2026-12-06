@@ -7,10 +7,12 @@ import {
   TEST_CARDS,
 } from "@/components/deck/testFixtures";
 import type { Card } from "@/lib/cards/schema";
+import { resetProgressCache } from "@/lib/progress/storage";
 
 describe("ConceptDeck bookmark & undo queue transitions", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    resetProgressCache();
   });
 
   it("resets revealed state and clamps index when unbookmarking in the Bookmarked filter", () => {
@@ -285,6 +287,117 @@ describe("ConceptDeck bookmark & undo queue transitions", () => {
       masteredIds: [],
       reviewIds: [],
       bookmarkedIds: [],
+    });
+  });
+
+  it("preserves bookmarks toggled between triage and Undo across button and Z shortcut", () => {
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    // Master card 1 (advances to card 2), bookmark card 2, then click Undo
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
+    const mvccCard = getCardArticle("PostgreSQL MVCC");
+    fireEvent.click(
+      within(mvccCard).getByRole("button", { name: "Bookmark card" }),
+    );
+    expect(
+      screen.getAllByRole("button", { name: "Bookmarked (1)" })[0],
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+    // Card 1 is restored unmastered, while card 2's bookmark remains intact
+    expect(getCardArticle("Idempotent HTTP Methods")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Bookmarked (1)" })[0],
+    ).toBeInTheDocument();
+    expect(
+      JSON.parse(window.localStorage.getItem("flick.progress.v1") ?? "{}"),
+    ).toEqual({
+      masteredIds: [],
+      reviewIds: [],
+      bookmarkedIds: ["card-db"],
+    });
+
+    // Mark card 1 for review (advances to card 2), unbookmark card 2, then press Z to Undo
+    fireEvent.click(screen.getByRole("button", { name: "Review again" }));
+    const mvccCardAgain = getCardArticle("PostgreSQL MVCC");
+    fireEvent.click(
+      within(mvccCardAgain).getByRole("button", { name: "Remove bookmark" }),
+    );
+
+    fireEvent.keyDown(window, { key: "z" });
+
+    // Card 1 review mark is undone and card 2 stays unbookmarked
+    expect(getCardArticle("Idempotent HTTP Methods")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Bookmarked (0)" })[0],
+    ).toBeInTheDocument();
+    expect(
+      JSON.parse(window.localStorage.getItem("flick.progress.v1") ?? "{}"),
+    ).toEqual({
+      masteredIds: [],
+      reviewIds: [],
+      bookmarkedIds: [],
+    });
+  });
+
+  it("clamps restored position cleanly when undoing after unbookmarking inside the Bookmarked filter", () => {
+    const threeCards: Card[] = [...TEST_CARDS, CAP_CARD];
+    window.localStorage.setItem(
+      "flick.progress.v1",
+      JSON.stringify({
+        masteredIds: [],
+        reviewIds: [],
+        bookmarkedIds: ["card-web", "card-db", "card-cap"],
+      }),
+    );
+
+    render(<ConceptDeck cards={threeCards} />);
+
+    const filters = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    fireEvent.click(within(filters).getByRole("button", { name: /Bookmarked/i }));
+
+    // Step to 3 / 3 (CAP Theorem), reveal it, and mark mastered -> wraps to 1 / 3 (card-web)
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    const capCard = getCardArticle("CAP Theorem");
+    expect(within(capCard).getByText("3 / 3")).toBeInTheDocument();
+    fireEvent.click(
+      within(capCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(within(capCard).getByRole("button", { name: "Got it" }));
+
+    // Unbookmark card-web inside Bookmarked filter -> 2 bookmarked cards remain
+    const webCard = getCardArticle("Idempotent HTTP Methods");
+    fireEvent.click(
+      within(webCard).getByRole("button", { name: "Remove bookmark" }),
+    );
+    expect(
+      within(filters).getByRole("button", { name: /Bookmarked\s*2/i }),
+    ).toBeInTheDocument();
+
+    // Undo restores mastery + revealed state and clamps index 2 -> 1 (2 / 2: CAP Theorem)
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+    const restoredCap = getCardArticle("CAP Theorem");
+    expect(within(restoredCap).getByText("2 / 2")).toBeInTheDocument();
+    expect(
+      within(restoredCap).getByText(
+        "Choose between consistency and availability.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(filters).getByRole("button", { name: /Bookmarked\s*2/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      JSON.parse(window.localStorage.getItem("flick.progress.v1") ?? "{}"),
+    ).toEqual({
+      masteredIds: [],
+      reviewIds: [],
+      bookmarkedIds: ["card-db", "card-cap"],
     });
   });
 });

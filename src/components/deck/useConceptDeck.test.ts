@@ -295,4 +295,137 @@ describe("useConceptDeck", () => {
       warnSpy.mockRestore();
     }
   });
+
+  it("preserves bookmarks added or removed between handleMark and handleUndo", () => {
+    const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+
+    // Mark card-web mastered (advances to card-db), then bookmark card-db before Undo
+    act(() => {
+      result.current.handleReveal();
+    });
+    act(() => {
+      result.current.handleMark("mastered");
+    });
+    expect(result.current.activeCard?.id).toBe("card-db");
+
+    act(() => {
+      result.current.handleBookmark();
+    });
+    expect(result.current.progress.bookmarkedIds).toEqual(["card-db"]);
+
+    act(() => {
+      result.current.handleUndo();
+    });
+    expect(result.current.progress).toEqual({
+      masteredIds: [],
+      reviewIds: [],
+      bookmarkedIds: ["card-db"],
+    });
+    expect(result.current.activeCard?.id).toBe("card-web");
+    expect(result.current.revealed).toBe(true);
+
+    // Mark card-web for review (advances to card-db), then unbookmark card-db before Undo
+    act(() => {
+      result.current.handleMark("review");
+    });
+    expect(result.current.activeCard?.id).toBe("card-db");
+
+    act(() => {
+      result.current.handleBookmark();
+    });
+    expect(result.current.progress.bookmarkedIds).toEqual([]);
+
+    act(() => {
+      result.current.handleUndo();
+    });
+    expect(result.current.progress).toEqual({
+      masteredIds: [],
+      reviewIds: [],
+      bookmarkedIds: [],
+    });
+    expect(result.current.activeCard?.id).toBe("card-web");
+  });
+
+  it("clamps restored index when undoing into a shrunk or emptied bookmarked filter", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    window.localStorage.setItem(
+      "flick.progress.v1",
+      JSON.stringify({
+        masteredIds: [],
+        reviewIds: [],
+        bookmarkedIds: ["card-web", "card-db", "card-cap"],
+      }),
+    );
+
+    const { result } = renderHook(() => useConceptDeck(threeCards));
+
+    // Filter to bookmarked, move to last card (index 2: card-cap), reveal, and mark mastered
+    act(() => {
+      result.current.handleStatusFilter("bookmarked");
+    });
+    act(() => {
+      result.current.handleStep(-1);
+    });
+    expect(result.current.safeIndex).toBe(2);
+    expect(result.current.activeCard?.id).toBe("card-cap");
+
+    act(() => {
+      result.current.handleReveal();
+    });
+    act(() => {
+      result.current.handleMark("mastered");
+    });
+    // Wraps to index 0 (card-web); unbookmark card-web so only 2 bookmarked cards remain
+    expect(result.current.activeCard?.id).toBe("card-web");
+    act(() => {
+      result.current.handleBookmark();
+    });
+    expect(result.current.progress.bookmarkedIds).toEqual([
+      "card-db",
+      "card-cap",
+    ]);
+
+    // Switch filter and dirty dragX, then Undo -> restores bookmarked filter, clamps index 2 -> 1
+    act(() => {
+      result.current.handleStatusFilter("bookmarked");
+      result.current.dragX.set(95);
+    });
+    act(() => {
+      result.current.handleUndo();
+    });
+    expect(result.current.statusFilter).toBe("bookmarked");
+    expect(result.current.safeIndex).toBe(1);
+    expect(result.current.activeCard?.id).toBe("card-cap");
+    expect(result.current.revealed).toBe(true);
+    expect(result.current.dragX.get()).toBe(0);
+    expect(result.current.progress).toEqual({
+      masteredIds: [],
+      reviewIds: [],
+      bookmarkedIds: ["card-db", "card-cap"],
+    });
+
+    // Triage card-cap again, then remove ALL remaining bookmarks before Undo -> clamps to empty (0)
+    act(() => {
+      result.current.handleMark("review");
+    });
+    act(() => {
+      result.current.handleBookmark();
+    });
+    act(() => {
+      result.current.handleBookmark();
+    });
+    expect(result.current.filteredCards).toHaveLength(0);
+
+    act(() => {
+      result.current.handleUndo();
+    });
+    expect(result.current.statusFilter).toBe("bookmarked");
+    expect(result.current.safeIndex).toBe(0);
+    expect(result.current.activeCard).toBeUndefined();
+    expect(result.current.progress).toEqual({
+      masteredIds: [],
+      reviewIds: [],
+      bookmarkedIds: [],
+    });
+  });
 });

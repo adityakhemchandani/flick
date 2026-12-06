@@ -46,11 +46,13 @@ export const SWIPE_VELOCITY_THRESHOLD = 450;
 export type StatusFilter = "all" | "review" | "bookmarked";
 
 /**
- * Full deck state captured before a triage action so 1-step undo restores
- * progress, card position, reveal state, and the exact filter context.
+ * Triage state captured before a mark action so 1-step undo restores
+ * mastered/review progress, card position, reveal state, and the exact filter context
+ * without overwriting bookmark toggles made after the triage.
  */
 export interface UndoSnapshot {
-  progress: ProgressState;
+  masteredIds: ProgressState["masteredIds"];
+  reviewIds: ProgressState["reviewIds"];
   index: number;
   revealed: boolean;
   selectedTopic: Topic | "all";

@@ -10,9 +10,11 @@ import {
   saveProgress,
   subscribeProgress,
   toggleBookmark,
+  type ProgressState,
 } from "@/lib/progress/storage";
 import { playSound } from "@/lib/sound";
 import type { StatusFilter, TopicStats, UndoSnapshot } from "./constants";
+import { filterDeckCards } from "./filterDeckCards";
 import { useDeckKeyboardShortcuts } from "./useDeckKeyboardShortcuts";
 
 /**
@@ -42,26 +44,11 @@ export function useConceptDeck(cards: readonly Card[]) {
 
   const topics = Array.from(new Set(cards.map((card) => card.topic)));
 
-  const filteredCards = cards.filter((card) => {
-    if (selectedTopic !== "all" && card.topic !== selectedTopic) {
-      return false;
-    }
-    if (
-      selectedDifficulty !== "all" &&
-      card.difficulty !== selectedDifficulty
-    ) {
-      return false;
-    }
-    if (statusFilter === "review" && !progress.reviewIds.includes(card.id)) {
-      return false;
-    }
-    if (
-      statusFilter === "bookmarked" &&
-      !progress.bookmarkedIds.includes(card.id)
-    ) {
-      return false;
-    }
-    return true;
+  const filteredCards = filterDeckCards(cards, {
+    selectedTopic,
+    selectedDifficulty,
+    statusFilter,
+    progress,
   });
 
   const safeIndex =
@@ -122,9 +109,11 @@ export function useConceptDeck(cards: readonly Card[]) {
         return;
       }
       playSound(status === "mastered" ? "master" : "review");
-      // Snapshot filter context alongside progress/index so Undo works even after switching filters.
+      // Snapshot triage sets and filter context (excluding bookmarkedIds) so Undo
+      // restores triage across filter switches without erasing later bookmark toggles.
       setUndoSnapshot({
-        progress,
+        masteredIds: progress.masteredIds,
+        reviewIds: progress.reviewIds,
         index: safeIndex,
         revealed,
         selectedTopic,
@@ -205,15 +194,34 @@ export function useConceptDeck(cards: readonly Card[]) {
       return;
     }
     playSound("tick");
-    saveProgress(undoSnapshot.progress);
+    // Merge snapshot triage sets with live bookmarkedIds so Undo stays scoped to triage.
+    const restoredProgress: ProgressState = {
+      masteredIds: undoSnapshot.masteredIds,
+      reviewIds: undoSnapshot.reviewIds,
+      bookmarkedIds: progress.bookmarkedIds,
+    };
+    // Clamp index against the restored deck length in case bookmarks were removed while
+    // returning to a bookmarked filter view (preventing modulo wrap-around to card 0).
+    const restoredLength = filterDeckCards(cards, {
+      selectedTopic: undoSnapshot.selectedTopic,
+      selectedDifficulty: undoSnapshot.selectedDifficulty,
+      statusFilter: undoSnapshot.statusFilter,
+      progress: restoredProgress,
+    }).length;
+    const clampedIndex =
+      restoredLength <= 0
+        ? 0
+        : Math.min(undoSnapshot.index, restoredLength - 1);
+
+    saveProgress(restoredProgress);
     setSelectedTopic(undoSnapshot.selectedTopic);
     setSelectedDifficulty(undoSnapshot.selectedDifficulty);
     setStatusFilter(undoSnapshot.statusFilter);
-    setCurrentIndex(undoSnapshot.index);
+    setCurrentIndex(clampedIndex);
     setRevealed(undoSnapshot.revealed);
     setUndoSnapshot(null);
     dragX.set(0);
-  }, [dragX, undoSnapshot]);
+  }, [cards, dragX, progress.bookmarkedIds, undoSnapshot]);
 
   const handleReveal = useCallback(() => {
     setRevealed(true);
