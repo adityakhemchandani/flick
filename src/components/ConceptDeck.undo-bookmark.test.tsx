@@ -400,4 +400,60 @@ describe("ConceptDeck bookmark & undo queue transitions", () => {
       bookmarkedIds: ["card-db", "card-cap"],
     });
   });
+
+  it("renders empty bookmarked state cleanly when all bookmarks are removed before Undo", () => {
+    window.localStorage.setItem(
+      "flick.progress.v1",
+      JSON.stringify({
+        masteredIds: [],
+        reviewIds: [],
+        bookmarkedIds: ["card-web", "card-db"],
+      }),
+    );
+
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    const filters = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    fireEvent.click(within(filters).getByRole("button", { name: /Bookmarked/i }));
+
+    const webCard = getCardArticle("Idempotent HTTP Methods");
+    fireEvent.click(
+      within(webCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(within(webCard).getByRole("button", { name: "Got it" }));
+
+    // Unbookmark both remaining cards so the bookmarked deck is empty before undoing
+    fireEvent.click(
+      within(getCardArticle("PostgreSQL MVCC")).getByRole("button", {
+        name: "Remove bookmark",
+      }),
+    );
+    fireEvent.click(
+      within(getCardArticle("Idempotent HTTP Methods")).getByRole("button", {
+        name: "Remove bookmark",
+      }),
+    );
+    expect(
+      screen.getByText("No cards match the current filter."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+    expect(
+      screen.getByText("No cards match the current filter."),
+    ).toBeInTheDocument();
+    expect(
+      within(filters).getByRole("button", { name: /Bookmarked\s*0/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    expect(
+      JSON.parse(window.localStorage.getItem("flick.progress.v1") ?? "{}"),
+    ).toEqual({
+      masteredIds: [],
+      reviewIds: [],
+      bookmarkedIds: [],
+    });
+  });
 });
