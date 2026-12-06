@@ -38,7 +38,11 @@ export function ExampleBlock({ example }: ExampleBlockProps) {
 
   if (example.kind === "scenario") {
     return (
-      <div className="rounded-xl border border-border bg-surface-muted/60 p-3.5">
+      <div
+        className="select-text cursor-text rounded-xl border border-border bg-surface-muted/60 p-3.5"
+        // Stop pointer capture before it reaches the card's native drag listener so learners can highlight scenario text.
+        onPointerDownCapture={(e) => e.stopPropagation()}
+      >
         <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           {example.label}
         </div>
@@ -51,8 +55,8 @@ export function ExampleBlock({ example }: ExampleBlockProps) {
 
   return (
     <div
-      className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-100"
-      // Stop pointer capture so learners can select or copy code without starting a card drag.
+      className="select-text cursor-auto overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-100"
+      // Stop pointer capture before it reaches the card's native drag listener so learners can select or copy code.
       onPointerDownCapture={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between border-b border-zinc-800/80 px-3.5 py-2 text-xs text-zinc-400">
@@ -65,7 +69,7 @@ export function ExampleBlock({ example }: ExampleBlockProps) {
           type="button"
           onClick={handleCopy}
           aria-label={copied ? "Copied example" : "Copy example"}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white cursor-pointer"
+          className="inline-flex select-none items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white cursor-pointer"
         >
           {copied ? (
             <>
@@ -80,7 +84,7 @@ export function ExampleBlock({ example }: ExampleBlockProps) {
           )}
         </button>
       </div>
-      <pre className="overflow-x-auto p-3.5 font-mono text-xs leading-relaxed">
+      <pre className="cursor-text overflow-x-auto p-3.5 font-mono text-xs leading-relaxed">
         <code>{example.body}</code>
       </pre>
     </div>
