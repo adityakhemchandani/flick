@@ -130,6 +130,17 @@ describe("useDeckKeyboardShortcuts", () => {
     expect(onToggleSearch).toHaveBeenCalledTimes(3);
     textarea.remove();
 
+    const editable = document.createElement("div");
+    Object.defineProperty(editable, "isContentEditable", {
+      value: true,
+      configurable: true,
+    });
+    document.body.appendChild(editable);
+    fireEvent.keyDown(editable, { key: "/" });
+    fireEvent.keyDown(editable, { key: "k", ctrlKey: true });
+    expect(onToggleSearch).toHaveBeenCalledTimes(3);
+    editable.remove();
+
     // While search is open, deck shortcuts are suppressed, while Cmd+K toggles closed
     const openOptions = createOptions({
       revealed: true,

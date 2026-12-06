@@ -138,4 +138,42 @@ describe("QuickSearchPalette", () => {
     fireEvent.mouseDown(backdrop!);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("supports pointer hover/click selection, resets highlight index on query change, and closes via Close button", () => {
+    const onSelectCard = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <QuickSearchPalette
+        cards={THREE_CARDS}
+        progress={{
+          masteredIds: ["card-web"],
+          reviewIds: ["card-db"],
+          bookmarkedIds: ["card-cap"],
+        }}
+        onSelectCard={onSelectCard}
+        onClose={onClose}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Search concepts" });
+    let options = screen.getAllByRole("option");
+
+    // Pointer hover highlights the hovered option; query change resets highlight back to index 0
+    fireEvent.mouseEnter(options[2]);
+    expect(options[2]).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.change(input, { target: { value: "Idempotent" } });
+    options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveAttribute("aria-selected", "true");
+
+    // Clicking an option selects its card ID
+    fireEvent.click(options[0]);
+    expect(onSelectCard).toHaveBeenCalledWith("card-web");
+
+    // Close button invokes onClose
+    fireEvent.click(screen.getByRole("button", { name: "Close search" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

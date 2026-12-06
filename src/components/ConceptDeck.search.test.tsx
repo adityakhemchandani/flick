@@ -98,4 +98,42 @@ describe("ConceptDeck Quick Search", () => {
       within(desktop).getByRole("button", { name: /All topics/i }),
     ).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("preserves active filters when jumping to an already-visible card via pointer click", () => {
+    const fourCards = [
+      ...THREE_CARDS,
+      {
+        ...TEST_CARDS[0],
+        id: "card-web-2",
+        title: "CORS Preflight Requests",
+        prompt: "When does a browser send an OPTIONS preflight request?",
+      },
+    ];
+    render(<ConceptDeck cards={fourCards} />);
+
+    // Filter to Backend & APIs (2 cards visible: card-web and card-web-2) and reveal card-web
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const backendButton = within(desktop).getByRole("button", {
+      name: /Backend & APIs/i,
+    });
+    fireEvent.click(backendButton);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+
+    // Open Quick Search via header Search button, filter to CORS, and click the option
+    fireEvent.click(screen.getByRole("button", { name: "Search concepts" }));
+    const input = screen.getByRole("combobox", { name: "Search concepts" });
+    fireEvent.change(input, { target: { value: "CORS" } });
+    fireEvent.click(screen.getByRole("option", { name: /CORS Preflight/i }));
+
+    expect(
+      screen.queryByRole("dialog", { name: "Quick search concepts" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("CORS Preflight Requests")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reveal explanation" }),
+    ).toBeInTheDocument();
+    expect(backendButton).toHaveAttribute("aria-pressed", "true");
+  });
 });
