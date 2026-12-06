@@ -182,7 +182,11 @@ export function ActiveStudyCard({
         </div>
       ) : (
         <div className="flex flex-col gap-4 border-t border-border pt-4">
-          <p className="text-sm leading-relaxed text-foreground/90 sm:text-[15px]">
+          <p
+            // Re-enable text selection and stop pointer capture so learners can highlight explanations without dragging the card.
+            className="select-text cursor-text text-sm leading-relaxed text-foreground/90 sm:text-[15px]"
+            onPointerDownCapture={(e) => e.stopPropagation()}
+          >
             {card.explanation}
           </p>
 
