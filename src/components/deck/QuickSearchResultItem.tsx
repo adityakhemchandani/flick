@@ -1,0 +1,84 @@
+import { Bookmark, CheckCircle2, RotateCcw } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
+import type { Card } from "@/lib/cards/schema";
+import { cn } from "@/lib/utils";
+import { DIFFICULTY_LABELS, TOPIC_LABELS } from "./constants";
+
+/**
+ * Props for a single selectable concept option rendered inside QuickSearchPalette.
+ */
+export interface QuickSearchResultItemProps {
+  id: string;
+  card: Card;
+  isSelected: boolean;
+  isActive: boolean;
+  isMastered: boolean;
+  isReview: boolean;
+  isBookmarked: boolean;
+  onHighlight: () => void;
+  onSelect: () => void;
+}
+
+/**
+ * Accessible listbox option displaying a concept card's title, prompt preview,
+ * topic/difficulty badges, and current progress indicators.
+ */
+export function QuickSearchResultItem({
+  id,
+  card,
+  isSelected,
+  isActive,
+  isMastered,
+  isReview,
+  isBookmarked,
+  onHighlight,
+  onSelect,
+}: QuickSearchResultItemProps) {
+  return (
+    <li
+      id={id}
+      role="option"
+      aria-selected={isSelected}
+      onMouseEnter={onHighlight}
+      onClick={onSelect}
+      className={cn(
+        "flex cursor-pointer flex-col gap-1.5 rounded-xl px-3 py-2.5 text-left transition-colors",
+        isSelected
+          ? "bg-surface-muted text-foreground"
+          : "text-foreground/90 hover:bg-surface-muted/60",
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-sm font-medium leading-snug">{card.title}</span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {isMastered && (
+            <CheckCircle2
+              className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
+              aria-hidden="true"
+            />
+          )}
+          {isReview && (
+            <RotateCcw
+              className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400"
+              aria-hidden="true"
+            />
+          )}
+          {isBookmarked && (
+            <Bookmark
+              className="h-3.5 w-3.5 fill-current text-foreground/70"
+              aria-hidden="true"
+            />
+          )}
+          {isActive && <Badge variant="info">Current</Badge>}
+        </div>
+      </div>
+      <p className="line-clamp-1 text-xs text-muted-foreground">
+        {card.prompt}
+      </p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Badge variant="neutral">{TOPIC_LABELS[card.topic]}</Badge>
+        <Badge variant="outline">{DIFFICULTY_LABELS[card.difficulty]}</Badge>
+      </div>
+    </li>
+  );
+}

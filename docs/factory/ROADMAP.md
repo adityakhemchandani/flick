@@ -4,19 +4,20 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Next Up (Prioritized by Product)
 
-1. **Quick Search / Command Palette (`Cmd+K` / `/`) (Issue #14)**
-   - *Why*: With 50+ cards across 5 topics, learners need a fast way to jump to a specific concept (e.g., "MVCC", "CORS", "Deadlocks") without stepping card-by-card.
-   - *Scope*: 1 PR, local-first, keyboard-accessible modal/popover.
-
-2. **Session Complete & Review Summary Card (Issue #15)**
+1. **Session Complete & Review Summary Card (Issue #15)**
    - *Why*: When a learner finishes a filtered deck or review queue, show a crisp summary (mastered vs. review count, one-click "Study review queue" or "Reset filter").
    - *Scope*: 1 PR inside `ConceptDeck`.
 
-3. **Lightweight Spaced Repetition (Review Priority) (Issue #16)**
+2. **Lightweight Spaced Repetition (Review Priority) (Issue #16)**
    - *Why*: Prioritize `Needs review` and unseen cards ahead of already-mastered cards in the default deck order.
    - *Scope*: 1 PR in `src/lib/progress/` + deck ordering.
 
+3. **Open Bug & UX Polish Queue (Issues #37, #38, #39, #41, #42)**
+   - *Why*: Harden pre-paint theme storage fallback (`#37`), active-card progress counts & empty-deck shortcuts (`#38`), `prefers-reduced-motion` + `ThemeToggle` tooltip (`#39`), mobile per-topic counts (`#41`), and card-reveal focus preservation (`#42`).
+
 ## Shipped Log
+
+- **Quick Search / Command Palette (`Cmd+K` / `/`) (Issue #14 / PR #45)**: Added local-first, ranked card search (`src/components/deck/searchDeckCards.ts`), an accessible modal command palette (`src/components/deck/QuickSearchPalette.tsx`, `src/components/deck/QuickSearchResultItem.tsx`) with `role="dialog"`, `combobox`/`listbox`/`option` ARIA semantics, `Tab` focus trapping, focus restore, and `ArrowUp`/`ArrowDown`/`Enter`/`Escape` navigation, `Cmd+K`/`Ctrl+K`/`/` triggers and shortcut-legend integration (`src/components/deck/useDeckKeyboardShortcuts.ts`, `src/components/deck/DeckHeader.tsx`, `src/components/deck/DeckShortcutsSidebar.tsx`), filter-preserving/resetting `handleJumpToCard` (`src/components/deck/filterDeckCards.ts`, `src/components/deck/useConceptDeck.ts`), and full unit + RTL coverage (`searchDeckCards.test.ts`, `QuickSearchPalette.test.tsx`, `ConceptDeck.search.test.tsx`, plus hook/subcomponent tests).
 
 - **Preserve Post-Triage Bookmarks on Undo (Issue #40 / PR #44)**: Scoped `UndoSnapshot` in `src/components/deck/constants.ts` to `masteredIds` and `reviewIds` (omitting `bookmarkedIds`), extracted shared `filterDeckCards` (`src/components/deck/filterDeckCards.ts`), updated `handleMark` and `handleUndo` in `src/components/deck/useConceptDeck.ts` to merge snapshot triage sets with live `progress.bookmarkedIds` and clamp the restored `currentIndex` against the resulting filtered deck length when returning to `statusFilter === "bookmarked"`, and added unit + RTL regression coverage in `src/components/deck/filterDeckCards.test.ts`, `src/components/deck/useConceptDeck.test.ts`, and `src/components/ConceptDeck.undo-bookmark.test.tsx`.
 - **Allow Text Selection Inside `ExampleBlock` & Revealed Explanation (Issue #36 / PR #43)**: Added `select-text`, `cursor-text`/`cursor-auto` overrides (keeping `select-none` on the `Copy` button and unrevealed card chrome), and `onPointerDownCapture={(e) => e.stopPropagation()}` on `ExampleBlock` (`"code"` and `"scenario"` variants) in `src/components/ui/ExampleBlock.tsx` and the revealed explanation `<p>` in `src/components/deck/ActiveStudyCard.tsx` so learners can highlight text without triggering card drag, with RTL regression coverage in `src/components/deck/Subcomponents.test.tsx`.

@@ -17,6 +17,13 @@ export function DeckShortcutsSidebar() {
         </h2>
         <ul className="flex flex-col gap-2 text-xs text-muted-foreground">
           <li className="flex items-center justify-between">
+            <span>Quick search</span>
+            <span className="inline-flex items-center gap-1">
+              <Kbd>⌘K</Kbd>
+              <Kbd>/</Kbd>
+            </span>
+          </li>
+          <li className="flex items-center justify-between">
             <span>Reveal card</span>
             <Kbd>Space</Kbd>
           </li>

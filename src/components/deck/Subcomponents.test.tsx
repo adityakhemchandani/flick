@@ -9,13 +9,25 @@ import { DeckShortcutsSidebar } from "@/components/deck/DeckShortcutsSidebar";
 import { TEST_CARDS } from "@/components/deck/testFixtures";
 
 describe("Extracted ConceptDeck sub-components", () => {
-  it("renders DeckHeader mastery counter, progress bar, and DeckShortcutsSidebar legend", () => {
+  it("renders DeckHeader mastery counter, search button, progress bar, and DeckShortcutsSidebar legend", () => {
+    const onOpenSearch = vi.fn();
     render(
       <>
-        <DeckHeader masteredCount={12} totalCount={50} />
+        <DeckHeader
+          masteredCount={12}
+          totalCount={50}
+          isSearchOpen={false}
+          onOpenSearch={onOpenSearch}
+        />
         <DeckShortcutsSidebar />
       </>,
     );
+
+    const searchBtn = screen.getByRole("button", { name: "Search concepts" });
+    expect(searchBtn).toHaveAttribute("aria-haspopup", "dialog");
+    expect(searchBtn).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(searchBtn);
+    expect(onOpenSearch).toHaveBeenCalledTimes(1);
 
     expect(screen.getAllByText("12/50")).toHaveLength(2);
     const mobileMastery = screen.getByLabelText("Mastery: 12 of 50 cards");
@@ -31,6 +43,9 @@ describe("Extracted ConceptDeck sub-components", () => {
     const shortcuts = screen.getByRole("complementary", {
       name: "Shortcuts and gestures",
     });
+    expect(within(shortcuts).getByText("Quick search")).toBeInTheDocument();
+    expect(within(shortcuts).getByText("⌘K")).toBeInTheDocument();
+    expect(within(shortcuts).getByText("/")).toBeInTheDocument();
     expect(within(shortcuts).getByText("Space")).toBeInTheDocument();
     expect(within(shortcuts).getByText("M")).toBeInTheDocument();
     expect(within(shortcuts).getByText("Swipe Gesture")).toBeInTheDocument();
