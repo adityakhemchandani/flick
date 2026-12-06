@@ -179,16 +179,22 @@ describe("Extracted ConceptDeck sub-components", () => {
     fireEvent.pointerDown(promptEl);
     expect(nativePointerDown).toHaveBeenCalledTimes(1);
 
-    // Revealed explanation exposes select-text and stops pointerdown before the article's drag listener.
+    // Revealed explanation exposes select-text/cursor-text and stops pointerdown before the article's drag listener.
     const codeExplanation = screen.getByText(TEST_CARDS[0].explanation);
-    expect(codeExplanation).toHaveClass("select-text");
+    expect(codeExplanation).toHaveClass("select-text", "cursor-text");
     fireEvent.pointerDown(codeExplanation);
     expect(nativePointerDown).toHaveBeenCalledTimes(1);
 
-    // Code ExampleBlock exposes select-text and stops pointerdown before the article's drag listener.
+    // Code ExampleBlock exposes select-text, cursor-text on <pre>, select-none on Copy button, and stops pointerdown.
     const codeSnippet = screen.getByText(TEST_CARDS[0].example.body);
     expect(codeSnippet.closest(".select-text")).not.toBeNull();
+    expect(codeSnippet.closest("pre")).toHaveClass("cursor-text");
     fireEvent.pointerDown(codeSnippet);
+    expect(nativePointerDown).toHaveBeenCalledTimes(1);
+
+    const copyBtn = screen.getByRole("button", { name: "Copy example" });
+    expect(copyBtn).toHaveClass("select-none");
+    fireEvent.pointerDown(copyBtn);
     expect(nativePointerDown).toHaveBeenCalledTimes(1);
 
     // Triage callbacks continue working alongside text-selection guards.
@@ -221,12 +227,14 @@ describe("Extracted ConceptDeck sub-components", () => {
     scenarioArticle.addEventListener("pointerdown", scenarioPointerDown);
 
     const scenarioExplanation = screen.getByText(TEST_CARDS[1].explanation);
-    expect(scenarioExplanation).toHaveClass("select-text");
+    expect(scenarioExplanation).toHaveClass("select-text", "cursor-text");
     fireEvent.pointerDown(scenarioExplanation);
     expect(scenarioPointerDown).not.toHaveBeenCalled();
 
     const scenarioBody = screen.getByText(TEST_CARDS[1].example.body);
-    expect(scenarioBody.closest(".select-text")).not.toBeNull();
+    const scenarioWrapper = scenarioBody.closest(".select-text");
+    expect(scenarioWrapper).not.toBeNull();
+    expect(scenarioWrapper).toHaveClass("cursor-text");
     fireEvent.pointerDown(scenarioBody);
     expect(scenarioPointerDown).not.toHaveBeenCalled();
 
