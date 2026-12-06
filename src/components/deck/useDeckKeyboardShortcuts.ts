@@ -10,41 +10,75 @@ export interface DeckKeyboardShortcutOptions {
   hasActiveCard: boolean;
   revealed: boolean;
   canUndo: boolean;
+  isSearchOpen?: boolean;
   onReveal: () => void;
   onStep: (delta: number) => void;
   onMark: (status: "mastered" | "review") => void;
   onBookmark: () => void;
   onUndo: () => void;
+  onToggleSearch?: () => void;
 }
 
 /**
- * Registers global keyboard shortcuts (`Space`, `←`/`→`, `1`, `2`, `B`, `Z`, `M`)
- * for deck navigation, triage, and sound mute while ignoring inputs, modifier keys, and focused controls.
+ * Registers global keyboard shortcuts (`Cmd/Ctrl+K`, `/`, `Space`, `←`/`→`, `1`, `2`, `B`, `Z`, `M`)
+ * for quick search, deck navigation, triage, and sound mute while ignoring inputs, modifier keys, and focused controls.
  */
 export function useDeckKeyboardShortcuts({
   hasActiveCard,
   revealed,
   canUndo,
+  isSearchOpen = false,
   onReveal,
   onStep,
   onMark,
   onBookmark,
   onUndo,
+  onToggleSearch,
 }: DeckKeyboardShortcutOptions): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) {
-        return;
-      }
       // Narrow via instanceof HTMLElement because window-dispatched events set target to Window.
       const target =
         event.target instanceof HTMLElement ? event.target : null;
-      if (
+      const isEditableTarget = Boolean(
         target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
-      ) {
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.isContentEditable),
+      );
+      const isSearchChord =
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "k";
+
+      // While Quick Search is open, allow Cmd/Ctrl+K to toggle it closed and suppress all deck shortcuts.
+      if (isSearchOpen) {
+        if (isSearchChord && onToggleSearch) {
+          event.preventDefault();
+          onToggleSearch();
+        }
+        return;
+      }
+
+      if (isEditableTarget) {
+        return;
+      }
+
+      // Handle Cmd/Ctrl+K before the generic modifier guard so it opens Quick Search globally.
+      if (isSearchChord && onToggleSearch) {
+        event.preventDefault();
+        onToggleSearch();
+        return;
+      }
+
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+
+      if (event.key === "/" && onToggleSearch) {
+        event.preventDefault();
+        onToggleSearch();
         return;
       }
 
@@ -94,10 +128,12 @@ export function useDeckKeyboardShortcuts({
   }, [
     canUndo,
     hasActiveCard,
+    isSearchOpen,
     onBookmark,
     onMark,
     onReveal,
     onStep,
+    onToggleSearch,
     onUndo,
     revealed,
   ]);

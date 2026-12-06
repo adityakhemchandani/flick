@@ -10,18 +10,33 @@ import {
   saveProgress,
   subscribeProgress,
   toggleBookmark,
-  type ProgressState,
 } from "@/lib/progress/storage";
 import { playSound } from "@/lib/sound";
 import type { StatusFilter, TopicStats, UndoSnapshot } from "./constants";
-import { filterDeckCards } from "./filterDeckCards";
+import {
+  computeTopicStats,
+  filterDeckCards,
+  resolveCardJump,
+  resolveRestoredUndo,
+} from "./filterDeckCards";
 import { useDeckKeyboardShortcuts } from "./useDeckKeyboardShortcuts";
 
 /**
- * Manages study deck filtering, localStorage progress sync, swipe motion values,
- * 1-step undo snapshots, bookmarking, and global keyboard shortcuts.
+ * Optional quick-search overlay controls wired into the deck's global keyboard shortcuts.
  */
-export function useConceptDeck(cards: readonly Card[]) {
+export interface UseConceptDeckOptions {
+  isSearchOpen?: boolean;
+  onToggleSearch?: () => void;
+}
+
+/**
+ * Manages study deck filtering, localStorage progress sync, swipe motion values,
+ * 1-step undo snapshots, bookmarking, direct card jumping, and global keyboard shortcuts.
+ */
+export function useConceptDeck(
+  cards: readonly Card[],
+  options: UseConceptDeckOptions = {},
+) {
   const [selectedTopic, setSelectedTopic] = useState<Topic | "all">("all");
   const [selectedDifficulty, setSelectedDifficulty] = useState<
     Difficulty | "all"
@@ -55,37 +70,55 @@ export function useConceptDeck(cards: readonly Card[]) {
     filteredCards.length === 0 ? 0 : currentIndex % filteredCards.length;
   const activeCard = filteredCards[safeIndex];
 
+  const resetCardView = useCallback(
+    (index = 0) => {
+      setCurrentIndex(index);
+      setRevealed(false);
+      // Reset shared motion value so the newly shown card never inherits a stale drag offset.
+      dragX.set(0);
+    },
+    [dragX],
+  );
+
   const handleTopicChange = (topic: Topic | "all") => {
     setSelectedTopic(topic);
-    setCurrentIndex(0);
-    setRevealed(false);
-    // Reset shared motion value so the newly shown card never inherits a stale drag offset.
-    dragX.set(0);
+    resetCardView();
   };
 
   const handleDifficultyChange = (difficulty: Difficulty | "all") => {
     setSelectedDifficulty(difficulty);
-    setCurrentIndex(0);
-    setRevealed(false);
-    dragX.set(0);
+    resetCardView();
   };
 
   const handleStatusFilter = (next: StatusFilter) => {
     setStatusFilter((prev) => (prev === next ? "all" : next));
-    setCurrentIndex(0);
-    setRevealed(false);
-    dragX.set(0);
+    resetCardView();
   };
 
   const handleResetFilters = useCallback(() => {
     setSelectedTopic("all");
     setSelectedDifficulty("all");
     setStatusFilter("all");
-    setCurrentIndex(0);
-    setRevealed(false);
-    // Reset shared motion value so restored cards never inherit a stale drag offset.
-    dragX.set(0);
-  }, [dragX]);
+    resetCardView();
+  }, [resetCardView]);
+
+  const handleJumpToCard = useCallback(
+    (cardId: string) => {
+      const target = resolveCardJump(cards, filteredCards, cardId);
+      if (!target) {
+        return;
+      }
+      if (target.resetFilters) {
+        // Reset active filters only when the target card is excluded from the current view.
+        setSelectedTopic("all");
+        setSelectedDifficulty("all");
+        setStatusFilter("all");
+      }
+      resetCardView(target.index);
+      playSound("tick");
+    },
+    [cards, filteredCards, resetCardView],
+  );
 
   const handleStep = useCallback(
     (delta: number) => {
@@ -124,15 +157,9 @@ export function useConceptDeck(cards: readonly Card[]) {
 
       // Mastering a card inside the review queue removes it from filteredCards immediately;
       // clamp the index in place instead of stepping +1 so the next card is not skipped.
-      const removedFromReviewQueue =
-        statusFilter === "review" && status === "mastered";
-      if (removedFromReviewQueue) {
-        const remainingLength = filteredCards.length - 1;
-        setCurrentIndex(
-          remainingLength <= 0 ? 0 : Math.min(safeIndex, remainingLength - 1),
-        );
-        setRevealed(false);
-        dragX.set(0);
+      if (statusFilter === "review" && status === "mastered") {
+        const nextLength = filteredCards.length - 1;
+        resetCardView(nextLength <= 0 ? 0 : Math.min(safeIndex, nextLength - 1));
         return;
       }
 
@@ -146,16 +173,8 @@ export function useConceptDeck(cards: readonly Card[]) {
       handleStep(1);
     },
     [
-      activeCard,
-      dragX,
-      filteredCards.length,
-      handleStep,
-      progress,
-      revealed,
-      safeIndex,
-      selectedDifficulty,
-      selectedTopic,
-      statusFilter,
+      activeCard, dragX, filteredCards.length, handleStep, progress,
+      resetCardView, revealed, safeIndex, selectedDifficulty, selectedTopic, statusFilter,
     ],
   );
 
@@ -173,45 +192,22 @@ export function useConceptDeck(cards: readonly Card[]) {
     // When unbookmarking shrinks the bookmarked view, clamp the index and reset card state
     // so the revealed explanation does not bleed onto the next card.
     if (removedFromBookmarkedQueue) {
-      const remainingLength = filteredCards.length - 1;
-      setCurrentIndex(
-        remainingLength <= 0 ? 0 : Math.min(safeIndex, remainingLength - 1),
-      );
-      setRevealed(false);
-      dragX.set(0);
+      const nextLength = filteredCards.length - 1;
+      resetCardView(nextLength <= 0 ? 0 : Math.min(safeIndex, nextLength - 1));
     }
-  }, [
-    activeCard,
-    dragX,
-    filteredCards.length,
-    progress,
-    safeIndex,
-    statusFilter,
-  ]);
+  }, [activeCard, filteredCards.length, progress, resetCardView, safeIndex, statusFilter]);
 
   const handleUndo = useCallback(() => {
     if (!undoSnapshot) {
       return;
     }
     playSound("tick");
-    // Merge snapshot triage sets with live bookmarkedIds so Undo stays scoped to triage.
-    const restoredProgress: ProgressState = {
-      masteredIds: undoSnapshot.masteredIds,
-      reviewIds: undoSnapshot.reviewIds,
-      bookmarkedIds: progress.bookmarkedIds,
-    };
-    // Clamp index against the restored deck length in case bookmarks were removed while
-    // returning to a bookmarked filter view (preventing modulo wrap-around to card 0).
-    const restoredLength = filterDeckCards(cards, {
-      selectedTopic: undoSnapshot.selectedTopic,
-      selectedDifficulty: undoSnapshot.selectedDifficulty,
-      statusFilter: undoSnapshot.statusFilter,
-      progress: restoredProgress,
-    }).length;
-    const clampedIndex =
-      restoredLength <= 0
-        ? 0
-        : Math.min(undoSnapshot.index, restoredLength - 1);
+    // Merge snapshot triage sets with live bookmarkedIds and clamp index for shrunk bookmark filters.
+    const { restoredProgress, clampedIndex } = resolveRestoredUndo(
+      cards,
+      undoSnapshot,
+      progress.bookmarkedIds,
+    );
 
     saveProgress(restoredProgress);
     setSelectedTopic(undoSnapshot.selectedTopic);
@@ -232,32 +228,27 @@ export function useConceptDeck(cards: readonly Card[]) {
     hasActiveCard: Boolean(activeCard),
     revealed,
     canUndo: Boolean(undoSnapshot),
+    isSearchOpen: options.isSearchOpen,
     onReveal: handleReveal,
     onStep: handleStep,
     onMark: handleMark,
     onBookmark: handleBookmark,
     onUndo: handleUndo,
+    onToggleSearch: options.onToggleSearch,
   });
 
-  const isBookmarked = activeCard
-    ? progress.bookmarkedIds.includes(activeCard.id)
-    : false;
-  const isMastered = activeCard
-    ? progress.masteredIds.includes(activeCard.id)
-    : false;
-  const isReview = activeCard
-    ? progress.reviewIds.includes(activeCard.id)
-    : false;
-
+  const isBookmarked = Boolean(
+    activeCard && progress.bookmarkedIds.includes(activeCard.id),
+  );
+  const isMastered = Boolean(
+    activeCard && progress.masteredIds.includes(activeCard.id),
+  );
+  const isReview = Boolean(
+    activeCard && progress.reviewIds.includes(activeCard.id),
+  );
   const peekCount = Math.min(3, Math.max(0, filteredCards.length - 1));
-
-  const getTopicStats = (topic: Topic): TopicStats => {
-    const topicCards = cards.filter((c) => c.topic === topic);
-    const mastered = topicCards.filter((c) =>
-      progress.masteredIds.includes(c.id),
-    ).length;
-    return { mastered, total: topicCards.length };
-  };
+  const getTopicStats = (topic: Topic): TopicStats =>
+    computeTopicStats(cards, progress.masteredIds, topic);
 
   return {
     selectedTopic,
@@ -281,6 +272,7 @@ export function useConceptDeck(cards: readonly Card[]) {
     handleDifficultyChange,
     handleStatusFilter,
     handleResetFilters,
+    handleJumpToCard,
     handleStep,
     handleMark,
     handleBookmark,

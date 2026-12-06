@@ -100,4 +100,59 @@ describe("useDeckKeyboardShortcuts", () => {
     fireEvent.keyDown(window, { key: "ArrowRight" });
     expect(options.onStep).not.toHaveBeenCalled();
   });
+
+  it("dispatches Cmd+K, Ctrl+K, and /, ignores editable targets, and suppresses deck shortcuts while search is open", () => {
+    const onToggleSearch = vi.fn();
+    const closedOptions = createOptions({
+      isSearchOpen: false,
+      onToggleSearch,
+    });
+    const { rerender } = renderHook(
+      (props: DeckKeyboardShortcutOptions) => useDeckKeyboardShortcuts(props),
+      { initialProps: closedOptions },
+    );
+
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    fireEvent.keyDown(window, { key: "K", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "/" });
+    expect(onToggleSearch).toHaveBeenCalledTimes(3);
+
+    // Cmd+Shift+K and Alt+Cmd+K do not trigger quick search
+    fireEvent.keyDown(window, { key: "k", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "k", metaKey: true, altKey: true });
+    expect(onToggleSearch).toHaveBeenCalledTimes(3);
+
+    // Input, textarea, and contentEditable ignore / and Cmd+K while search is closed
+    const textarea = document.createElement("textarea");
+    document.body.appendChild(textarea);
+    fireEvent.keyDown(textarea, { key: "/" });
+    fireEvent.keyDown(textarea, { key: "k", metaKey: true });
+    expect(onToggleSearch).toHaveBeenCalledTimes(3);
+    textarea.remove();
+
+    // While search is open, deck shortcuts are suppressed, while Cmd+K toggles closed
+    const openOptions = createOptions({
+      revealed: true,
+      canUndo: true,
+      isSearchOpen: true,
+      onToggleSearch,
+    });
+    rerender(openOptions);
+
+    fireEvent.keyDown(window, { key: "/" });
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "1" });
+    fireEvent.keyDown(window, { key: "b" });
+    fireEvent.keyDown(window, { key: "z" });
+    expect(openOptions.onReveal).not.toHaveBeenCalled();
+    expect(openOptions.onStep).not.toHaveBeenCalled();
+    expect(openOptions.onMark).not.toHaveBeenCalled();
+    expect(openOptions.onBookmark).not.toHaveBeenCalled();
+    expect(openOptions.onUndo).not.toHaveBeenCalled();
+    expect(onToggleSearch).toHaveBeenCalledTimes(3);
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(onToggleSearch).toHaveBeenCalledTimes(4);
+  });
 });

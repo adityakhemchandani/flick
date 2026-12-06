@@ -428,4 +428,53 @@ describe("useConceptDeck", () => {
       bookmarkedIds: [],
     });
   });
+
+  it("jumps to visible cards in-place and resets filters when jumping to a filtered-out card", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const { result } = renderHook(() => useConceptDeck(threeCards));
+
+    // Jump within unfiltered deck -> updates index, collapses reveal, resets dragX
+    act(() => {
+      result.current.handleReveal();
+      result.current.dragX.set(80);
+    });
+    act(() => {
+      result.current.handleJumpToCard("card-cap");
+    });
+    expect(result.current.activeCard?.id).toBe("card-cap");
+    expect(result.current.revealed).toBe(false);
+    expect(result.current.dragX.get()).toBe(0);
+
+    // Filter to data-storage (only card-db visible), then jump to card-db -> preserves filter
+    act(() => {
+      result.current.handleTopicChange("data-storage");
+      result.current.handleReveal();
+    });
+    act(() => {
+      result.current.handleJumpToCard("card-db");
+    });
+    expect(result.current.selectedTopic).toBe("data-storage");
+    expect(result.current.activeCard?.id).toBe("card-db");
+    expect(result.current.revealed).toBe(false);
+
+    // Jump to card-web while filtered to data-storage -> resets filters so card-web is active
+    act(() => {
+      result.current.handleDifficultyChange("intermediate");
+      result.current.dragX.set(-65);
+    });
+    act(() => {
+      result.current.handleJumpToCard("card-web");
+    });
+    expect(result.current.selectedTopic).toBe("all");
+    expect(result.current.selectedDifficulty).toBe("all");
+    expect(result.current.statusFilter).toBe("all");
+    expect(result.current.activeCard?.id).toBe("card-web");
+    expect(result.current.dragX.get()).toBe(0);
+
+    // Unknown card ID is a safe no-op
+    act(() => {
+      result.current.handleJumpToCard("does-not-exist");
+    });
+    expect(result.current.activeCard?.id).toBe("card-web");
+  });
 });

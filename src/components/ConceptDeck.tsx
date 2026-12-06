@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useState } from "react";
 import { ChevronLeft, ChevronRight, RotateCcw, Undo2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { ActiveStudyCard } from "@/components/deck/ActiveStudyCard";
@@ -7,6 +8,7 @@ import { DeckFiltersSidebar } from "@/components/deck/DeckFiltersSidebar";
 import { DeckHeader } from "@/components/deck/DeckHeader";
 import { DeckMobileFilters } from "@/components/deck/DeckMobileFilters";
 import { DeckShortcutsSidebar } from "@/components/deck/DeckShortcutsSidebar";
+import { QuickSearchPalette } from "@/components/deck/QuickSearchPalette";
 import { useConceptDeck } from "@/components/deck/useConceptDeck";
 import { Button } from "@/components/ui/Button";
 import type { Card } from "@/lib/cards/schema";
@@ -23,6 +25,15 @@ export interface ConceptDeckProps {
  * a prominent 3-card physical stack, Tinder-style swipe triage, and local progress tracking.
  */
 export function ConceptDeck({ cards }: ConceptDeckProps) {
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+
+  const handleOpenSearch = useCallback(() => setIsSearchOpen(true), []);
+  const handleCloseSearch = useCallback(() => setIsSearchOpen(false), []);
+  const handleToggleSearch = useCallback(
+    () => setIsSearchOpen((prev) => !prev),
+    [],
+  );
+
   const {
     selectedTopic,
     selectedDifficulty,
@@ -45,18 +56,32 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     handleDifficultyChange,
     handleStatusFilter,
     handleResetFilters,
+    handleJumpToCard,
     handleStep,
     handleMark,
     handleBookmark,
     handleUndo,
     handleReveal,
-  } = useConceptDeck(cards);
+  } = useConceptDeck(cards, {
+    isSearchOpen,
+    onToggleSearch: handleToggleSearch,
+  });
+
+  const handleSelectSearchCard = useCallback(
+    (cardId: string) => {
+      handleJumpToCard(cardId);
+      setIsSearchOpen(false);
+    },
+    [handleJumpToCard],
+  );
 
   return (
     <div className="flex min-h-screen w-full flex-col">
       <DeckHeader
         masteredCount={progress.masteredIds.length}
         totalCount={cards.length}
+        isSearchOpen={isSearchOpen}
+        onOpenSearch={handleOpenSearch}
       />
 
       {/* 3-Column Studio Workspace */}
@@ -190,6 +215,16 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
 
         <DeckShortcutsSidebar />
       </div>
+
+      {isSearchOpen && (
+        <QuickSearchPalette
+          cards={cards}
+          activeCardId={activeCard?.id}
+          progress={progress}
+          onSelectCard={handleSelectSearchCard}
+          onClose={handleCloseSearch}
+        />
+      )}
     </div>
   );
 }
