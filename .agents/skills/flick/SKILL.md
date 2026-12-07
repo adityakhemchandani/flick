@@ -12,17 +12,18 @@ Each role executes in its own isolated `swarm` worker (`Product -> Builder -> Te
 
 `swarm` is the sole orchestration mechanism for the 5-role factory loop.
 
-1. **Discover Models & Setup Overview**:
+1. **Discover Models, Check Queue & Setup Overview**:
    - Call `swarm` with `action: "models", all: true` before spawning workers so exact model names / display names are resolved.
    - Optionally call `swarm` with `action: "title"` to name the swarm, and load `swarm_pane` to maintain the Overview.
-   - Keep the swarm lean: **5 workers + `swarm_pane` overview** (no extra `swarm_monitor` worker).
+   - **Queue-First `Product` Skip**: Before spawning `Product`, `Coordinator` (`Flash`) runs `gh issue list --label ready-for-builder --author adityakhemchandani`. If an owner-authored issue is already queued, **skip `Product`** and start directly with `Builder`. Only spawn `Product` when the queue is empty or every 3–5 shipped features for **Vision Evolution**.
+   - Keep the swarm lean: **up to 5 workers + `swarm_pane` overview** (no extra `swarm_monitor` worker), spawned **just-in-time (JIT)** by stage rather than all upfront.
 2. **Pin Models & Workspaces per Role** (`swarm` `action: "add"`):
    - **Coordinator**: **Flash**
-   - **Product Manager** (`workspace: "inherit"`, strictly read-only on code): **Hydrogen**
-   - **Builder** (`workspace: "share"`): **Neon**
+   - **Product Manager** (`workspace: "inherit"`, strictly read-only on code; skipped when queue is non-empty): **Hydrogen**
+   - **Builder** (`workspace: "share"`): **Neon** (or **Flash** for trivial 1-file `fix/` changes)
    - **Tester** (`workspace: "share"`): **Flash**
-   - **Reviewer** (`workspace: "inherit"`, strictly read-only on code): **Hydrogen**
-   - **Manager** (`workspace: "share"`): **Flash**
+   - **Reviewer** (`workspace: "inherit"`, strictly read-only on code): **Hydrogen** for `feat/` or multi-file PRs; **Flash** for small, scoped `fix/` PRs
+   - **Manager** (`workspace: "share"`, spawned after `APPROVE`): **Flash**
    - If a `waiting` worker hits quota or capacity limits, switch its model in-place using `swarm` `action: "model"` rather than `kill` + `add`.
 3. **Board Handoffs (`@mention`) & Branch Sync**:
    - **Product** audits/specs an owner-authored issue (`ready-for-builder`) and `@mention`s **Builder** with the issue number.
@@ -30,8 +31,9 @@ Each role executes in its own isolated `swarm` worker (`Product -> Builder -> Te
    - **Tester** (in its `share` workspace) fetches and checks out Builder's pushed branch (`git fetch origin && git checkout feat/<slug> && git pull origin feat/<slug>`), writes/updates tests, runs `npm run check:full` (+ UI smoke check if UI changed), commits and pushes any test changes to `feat/<slug>`, and `@mention`s **Reviewer** (or **Builder** if checks fail).
    - **Reviewer** (in `inherit`, strictly read-only) inspects the PR (`gh pr diff <pr>` or `git fetch origin && git diff main...origin/feat/<slug>`), posts `gh pr review <pr>` (`--approve` / `--request-changes`, or `--comment` fallback on self-authored PRs), and `@mention`s **Manager** on `APPROVE` or **Builder** on `CHANGES REQUESTED` (up to 3 autonomous rounds).
    - **Manager** (in its `share` workspace) verifies all gates, updates `docs/factory/ROADMAP.md` / `docs/factory/LESSONS.md` (committing & pushing to the PR branch or `main`), and merges (`gh pr merge --squash --delete-branch`, or `--admin --squash --delete-branch` if `REVIEW_REQUIRED` blocks `--comment` fallback).
-4. **Swarm Lifecycle & Mandatory Pre-`kill` Landing Invariant**:
-   - Keep workers `waiting` across the 3-round autonomous fix-loop; only call `swarm` `action: "kill"` **after** **Manager** merges the PR.
+4. **JIT Swarm Lifecycle & Mandatory Pre-`kill` Landing Invariant**:
+   - Spawn workers **just-in-time** as each stage begins (`[Product ->] Builder -> Tester -> Reviewer -> Manager`) instead of spinning up all 5 contexts upfront.
+   - Keep `Builder`, `Tester`, and `Reviewer` `waiting` across the 3-round autonomous fix-loop; spawn `Manager` only after `Reviewer` posts `APPROVE`, and call `swarm` `action: "kill"` **after** **Manager** merges the PR.
    - `swarm` `action: "kill"` **permanently deletes** `share` and `branch` workspaces.
    - **Builder**, **Tester**, and **Manager** **MUST** commit and push their branch/changes to `origin` (and land/merge the PR) **BEFORE** the coordinator calls `swarm` `action: "kill"`.
 

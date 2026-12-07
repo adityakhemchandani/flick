@@ -4,10 +4,15 @@ Learning app for software engineering concepts. Cards are generated from open-li
 
 ## Mandatory Factory Dev Loop
 
-- **Default workflow**: Every code, config, or content change in `flick` MUST go through the 5-role loop in @[.agents/skills/flick/SKILL.md](.agents/skills/flick/SKILL.md) (**Product → Builder → Tester → Reviewer → Manager**).
+- **Default workflow**: Every code, config, or content change in `flick` MUST go through the factory loop in @[.agents/skills/flick/SKILL.md](.agents/skills/flick/SKILL.md) (**[Product →] Builder → Tester → Reviewer → Manager**).
 - **Exceptions**: Skip only for read-only Q&A or when the user explicitly says `skip factory`.
 - **Backlog & Roadmap**: Active backlog lives in GitHub Issues (`ready-for-builder` label); @[docs/factory/ROADMAP.md](docs/factory/ROADMAP.md) is the high-level horizon & shipped summary.
-- **Orchestration & Isolation**: `swarm` is the sole orchestration mechanism (5 workers + `swarm_pane` overview, no `swarm_monitor`). Discover models via `swarm` (`action: "models", all: true`) and pin per-role models (`Coordinator: Flash`, `Product: Hydrogen`, `Builder: Neon`, `Tester: Flash`, `Reviewer: Hydrogen`, `Manager: Flash`), using `swarm` `action: "model"` to switch a `waiting` worker on quota/capacity limits. Use `workspace: "share"` for write/test roles (`Builder`, `Tester`, `Manager`) and `workspace: "inherit"` for read-only roles (`Product`, `Reviewer`). Keep workers `waiting` across the 3-round fix-loop, and **MUST** commit, push to `origin`, and land/merge the PR before `swarm` `action: "kill"` deletes `share` workspaces.
+- **Orchestration & Isolation**: `swarm` is the sole orchestration mechanism (`swarm_pane` overview, no `swarm_monitor`). Discover models via `swarm` (`action: "models", all: true`) and pin per-role models (`Coordinator: Flash`, `Product: Hydrogen`, `Builder: Neon`, `Tester: Flash`, `Reviewer: Hydrogen` for `feat/` or `Flash` for small `fix/` PRs, `Manager: Flash`), using `swarm` `action: "model"` to switch a `waiting` worker on quota/capacity limits.
+- **Token-Efficient Execution**:
+  - **Queue-first `Product` skip**: `Coordinator` (`Flash`) checks `gh issue list --label ready-for-builder --author adityakhemchandani` first; if an issue is already queued, skip `Product` and start directly at `Builder` (spawn `Product` only when the queue is empty or every 3–5 shipped features for Vision Evolution).
+  - **Just-in-time (JIT) spawning**: Spawn workers by stage rather than all 5 upfront; keep only `Builder`, `Tester`, and `Reviewer` `waiting` across the 3-round fix-loop, and spawn `Manager` only after `APPROVE`.
+  - **`fix/` fast-path**: Small scoped `fix/` issues skip `Product` and use `Flash` for `Reviewer` (reserving `Hydrogen` for `feat/` PRs and multi-file/architectural changes).
+- **Workspaces & Cleanup**: Use `workspace: "share"` for write/test roles (`Builder`, `Tester`, `Manager`) and `workspace: "inherit"` for read-only roles (`Product`, `Reviewer`). **MUST** commit, push to `origin`, and land/merge the PR before `swarm` `action: "kill"` deletes `share` workspaces.
 - **Branch discipline**: Never commit directly to `main` (enforced by `.githooks/pre-commit`).
 - **No Vercel CLI/MCP deploys from worktrees**: `.vercel/project.json` is gitignored and absent in `share` worktrees, so running `vercel` / `vercel link` / `vercel deploy` or Vercel MCP `create_project` / `create_deployment` there creates a brand-new Vercel project. Never run them; merging to `main` via `gh pr merge` triggers Vercel auto-deploy via GitHub.
 
