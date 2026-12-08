@@ -472,9 +472,22 @@ describe("ConceptDeck", () => {
     expect(
       screen.getByRole("progressbar", { name: "Deck mastery" }),
     ).toHaveAttribute("aria-valuenow", "2");
+
+    // Undoing and marking 1 active card for review alongside 2 stale reviewIds shows (1), not (3)
+    fireEvent.keyDown(window, { key: "z" });
+    fireEvent.click(
+      within(getCardArticle("PostgreSQL MVCC")).getByRole("button", {
+        name: "Review again",
+      }),
+    );
+    const reviewQueueBtn = screen.getByRole("button", {
+      name: "Study review queue (1)",
+    });
+    fireEvent.click(reviewQueueBtn);
+    expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
   });
 
-  it("guards 1 and 2 shortcuts after a cross-tab storage update empties a revealed filtered deck", () => {
+  it("guards 1, 2, Space, and B shortcuts after a cross-tab storage update empties a revealed filtered deck", () => {
     window.localStorage.setItem(
       PROGRESS_STORAGE_KEY,
       JSON.stringify({
@@ -512,7 +525,9 @@ describe("ConceptDeck", () => {
       screen.getByText("No cards match the current filter."),
     ).toBeInTheDocument();
 
-    // Pressing 1 or 2 must be ignored without creating an undo snapshot or mutating progress
+    // Pressing Space, B, 1, or 2 must be ignored without creating an undo snapshot or mutating progress
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    fireEvent.keyDown(window, { key: "b" });
     fireEvent.keyDown(window, { key: "1" });
     fireEvent.keyDown(window, { key: "2" });
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
