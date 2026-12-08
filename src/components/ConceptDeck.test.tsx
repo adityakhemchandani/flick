@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConceptDeck } from "@/components/ConceptDeck";
 import {
   CAP_CARD,
@@ -90,13 +92,13 @@ describe("ConceptDeck", () => {
       screen.getByText("No cards match the current filter."),
     ).toBeInTheDocument();
 
-    // Clicking "Reset filters" restores the full unrevealed deck starting at card 1
+    // Clicking "Reset filters" restores the full unrevealed deck prioritized with unseen before mastered
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
 
     expect(
       screen.queryByText("No cards match the current filter."),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Idempotent HTTP Methods")).toBeInTheDocument();
+    expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Reveal explanation" }),
     ).toBeInTheDocument();
@@ -163,9 +165,9 @@ describe("ConceptDeck", () => {
     expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
 
-    // Reset filters brings back the full 2-card deck while keeping Undo available
+    // Reset filters brings back the full 2-card deck (unseen PostgreSQL MVCC ahead of mastered card-web) while keeping Undo available
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
-    expect(screen.getByText("Idempotent HTTP Methods")).toBeInTheDocument();
+    expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next" })).not.toBeDisabled();
     expect(
       within(desktop).getByRole("button", { name: /Needs review/i }),
@@ -453,15 +455,19 @@ describe("ConceptDeck", () => {
       within(mobile).getByRole("button", { name: "Bookmarked (1)" }),
     ).toBeInTheDocument();
 
-    // Completing the 2-card pass must NOT render "Study review queue" for stale-only reviewIds
-    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
-    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
-
+    // Priority ordering puts unseen PostgreSQL MVCC ahead of mastered Idempotent HTTP Methods.
+    // Completing the 2-card pass must NOT render "Study review queue" for stale-only reviewIds.
     const mvccCard = getCardArticle("PostgreSQL MVCC");
     fireEvent.click(
       within(mvccCard).getByRole("button", { name: "Reveal explanation" }),
     );
     fireEvent.click(within(mvccCard).getByRole("button", { name: "Got it" }));
+
+    const httpCard = getCardArticle("Idempotent HTTP Methods");
+    fireEvent.click(
+      within(httpCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(within(httpCard).getByRole("button", { name: "Got it" }));
 
     expect(
       screen.getByRole("heading", { name: "Session complete" }),
@@ -476,7 +482,7 @@ describe("ConceptDeck", () => {
     // Undoing and marking 1 active card for review alongside 2 stale reviewIds shows (1), not (3)
     fireEvent.keyDown(window, { key: "z" });
     fireEvent.click(
-      within(getCardArticle("PostgreSQL MVCC")).getByRole("button", {
+      within(getCardArticle("Idempotent HTTP Methods")).getByRole("button", {
         name: "Review again",
       }),
     );
@@ -484,6 +490,51 @@ describe("ConceptDeck", () => {
       name: "Study review queue (1)",
     });
     fireEvent.click(reviewQueueBtn);
+    expect(screen.getByText("Idempotent HTTP Methods")).toBeInTheDocument();
+  });
+
+  it("prioritizes Needs review and unseen cards ahead of mastered cards while keeping mid-pass order stable", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: ["card-cap"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    render(<ConceptDeck cards={threeCards} />);
+
+    // 1st card: Needs review (CAP Theorem)
+    expect(screen.getByText("CAP Theorem")).toBeInTheDocument();
+
+    // Marking CAP Theorem mastered advances to unseen PostgreSQL MVCC without reshuffling mid-pass
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
+
+    // Marking PostgreSQL MVCC for review advances to mastered Idempotent HTTP Methods
+    const mvccCard = getCardArticle("PostgreSQL MVCC");
+    fireEvent.click(
+      within(mvccCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(
+      within(mvccCard).getByRole("button", { name: "Review again" }),
+    );
+    expect(screen.getByText("Idempotent HTTP Methods")).toBeInTheDocument();
+
+    // Completing the pass and clicking "Study again" re-prioritizes with Needs review first
+    const httpCard = getCardArticle("Idempotent HTTP Methods");
+    fireEvent.click(
+      within(httpCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(within(httpCard).getByRole("button", { name: "Got it" }));
+    expect(
+      screen.getByRole("heading", { name: "Session complete" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Study again" }));
     expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
   });
 
@@ -532,5 +583,45 @@ describe("ConceptDeck", () => {
     fireEvent.keyDown(window, { key: "2" });
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
     expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBe(cleared);
+  });
+
+  it("hydrates SSR HTML deterministically without mismatch errors when localStorage contains priority progress", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: ["card-cap"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    // Server render uses EMPTY_PROGRESS -> static card-web ("Idempotent HTTP Methods") is rendered first
+    const serverHtml = renderToString(<ConceptDeck cards={threeCards} />);
+    expect(serverHtml).toContain("Idempotent HTTP Methods");
+
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={threeCards} />);
+      });
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+      // Post-hydration client snapshot re-prioritizes review card ("CAP Theorem") to the top
+      expect(within(container).getByText("CAP Theorem")).toBeInTheDocument();
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
   });
 });

@@ -1,4 +1,5 @@
 import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
+import { orderCardsByPriority } from "@/lib/progress/priority";
 import type { ProgressState } from "@/lib/progress/storage";
 import type { StatusFilter, TopicStats, UndoSnapshot } from "./constants";
 
@@ -84,6 +85,24 @@ export function resolveCardJump(
   }
 
   return { index: fullIndex, resetFilters: true };
+}
+
+/**
+ * Resolves a Quick Search jump against priority-ordered cards when filters must reset
+ * or when starting a fresh pass from a completed session summary.
+ */
+export function resolveDeckJump(
+  cards: readonly Card[],
+  filteredCards: readonly Card[],
+  criteria: DeckFilterCriteria,
+  isSessionComplete: boolean,
+  cardId: string,
+): CardJumpTarget | null {
+  const freshOrderedCards = orderCardsByPriority(cards, criteria.progress);
+  const jumpFilteredCards = isSessionComplete
+    ? filterDeckCards(freshOrderedCards, criteria)
+    : filteredCards;
+  return resolveCardJump(freshOrderedCards, jumpFilteredCards, cardId);
 }
 
 /**
