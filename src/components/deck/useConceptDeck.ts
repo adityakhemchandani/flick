@@ -18,7 +18,7 @@ import type {
   StatusFilter,
   UndoSnapshot,
 } from "./constants";
-import { resolveCardJump, resolveRestoredUndo } from "./filterDeckCards";
+import { computeProgressCounts, resolveCardJump, resolveRestoredUndo } from "./filterDeckCards";
 import {
   buildSessionSummary,
   resolveSessionTriageTransition,
@@ -70,6 +70,8 @@ export function useConceptDeck(
   const safeIndex =
     filteredCards.length === 0 ? 0 : currentIndex % filteredCards.length;
   const activeCard = filteredCards[safeIndex];
+  // Derive effective revealed state so external cross-tab storage updates emptying the deck never leave reveal active.
+  const effectiveRevealed = Boolean(activeCard) && revealed;
 
   const resetCardView = useCallback(
     (index = 0) => {
@@ -125,9 +127,7 @@ export function useConceptDeck(
   const handleJumpToCard = useCallback(
     (cardId: string) => {
       const target = resolveCardJump(cards, filteredCards, cardId);
-      if (!target) {
-        return;
-      }
+      if (!target) return;
       if (target.resetFilters) {
         // Reset active filters only when the target card is excluded from the current view.
         clearFilters();
@@ -160,9 +160,7 @@ export function useConceptDeck(
 
   const handleMark = useCallback(
     (status: "mastered" | "review") => {
-      if (!activeCard) {
-        return;
-      }
+      if (!activeCard) return;
       playSound(status === "mastered" ? "master" : "review");
       // Snapshot triage sets, session map, and filter context (excluding bookmarkedIds) so Undo
       // restores triage and summary state without erasing later bookmark toggles.
@@ -171,7 +169,7 @@ export function useConceptDeck(
         reviewIds: progress.reviewIds,
         sessionTriage,
         index: safeIndex,
-        revealed,
+        revealed: effectiveRevealed,
         selectedTopic,
         selectedDifficulty,
         statusFilter,
@@ -205,15 +203,13 @@ export function useConceptDeck(
       handleStep(1);
     },
     [
-      activeCard, filteredCards, handleStep, progress, resetCardView,
-      revealed, safeIndex, selectedDifficulty, selectedTopic, sessionTriage, statusFilter,
+      activeCard, effectiveRevealed, filteredCards, handleStep, progress, resetCardView,
+      safeIndex, selectedDifficulty, selectedTopic, sessionTriage, statusFilter,
     ],
   );
 
   const handleBookmark = useCallback(() => {
-    if (!activeCard) {
-      return;
-    }
+    if (!activeCard) return;
     playSound("tick");
     const removedFromBookmarkedQueue =
       statusFilter === "bookmarked" &&
@@ -230,9 +226,7 @@ export function useConceptDeck(
   }, [activeCard, filteredCards.length, progress, resetCardView, safeIndex, statusFilter]);
 
   const handleUndo = useCallback(() => {
-    if (!undoSnapshot) {
-      return;
-    }
+    if (!undoSnapshot) return;
     playSound("tick");
     // Merge snapshot triage sets with live bookmarkedIds and clamp index for shrunk bookmark filters.
     const { restoredProgress, clampedIndex } = resolveRestoredUndo(
@@ -256,18 +250,22 @@ export function useConceptDeck(
   }, [applyFilters, cards, dragX, progress.bookmarkedIds, undoSnapshot]);
 
   const handleReveal = useCallback(() => {
+    if (!activeCard) return;
     setRevealed(true);
     playSound("flip");
-  }, []);
+  }, [activeCard]);
 
   const isSessionComplete = sessionCompleteReason !== null;
   const sessionSummary = sessionCompleteReason
     ? buildSessionSummary(sessionTriage, sessionCompleteReason)
     : null;
+  // Intersect persisted IDs with active cards so stale localStorage entries cannot inflate counts or badges.
+  const { masteredCount, reviewCount, bookmarkedCount } =
+    computeProgressCounts(cards, progress);
 
   useDeckKeyboardShortcuts({
     hasActiveCard: Boolean(activeCard) && !isSessionComplete,
-    revealed,
+    revealed: effectiveRevealed,
     canUndo: Boolean(undoSnapshot),
     isSearchOpen: options.isSearchOpen,
     onReveal: handleReveal,
@@ -284,8 +282,9 @@ export function useConceptDeck(
   const peekCount = Math.min(3, Math.max(0, filteredCards.length - 1));
 
   return {
-    selectedTopic, selectedDifficulty, statusFilter, revealed, undoSnapshot,
-    dragX, nextCardScale, progress, topics, filteredCards, safeIndex, activeCard,
+    selectedTopic, selectedDifficulty, statusFilter, revealed: effectiveRevealed,
+    undoSnapshot, dragX, nextCardScale, progress, masteredCount, reviewCount,
+    bookmarkedCount, topics, filteredCards, safeIndex, activeCard,
     isBookmarked, isMastered, isReview, isSessionComplete, sessionSummary,
     hasActiveFilters, peekCount, getTopicStats,
     handleTopicChange, handleDifficultyChange, handleStatusFilter,

@@ -1,8 +1,11 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, fireEvent, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CAP_CARD, TEST_CARDS } from "@/components/deck/testFixtures";
 import { useConceptDeck } from "@/components/deck/useConceptDeck";
-import { resetProgressCache } from "@/lib/progress/storage";
+import {
+  PROGRESS_STORAGE_KEY,
+  resetProgressCache,
+} from "@/lib/progress/storage";
 
 describe("useConceptDeck", () => {
   beforeEach(() => {
@@ -568,5 +571,79 @@ describe("useConceptDeck", () => {
       totalTriaged: 2,
       reason: "deck-pass",
     });
+  });
+
+  it("computes masteredCount, reviewCount, and bookmarkedCount from active cards only", () => {
+    const rawProgress = JSON.stringify({
+      masteredIds: ["card-web", "stale-1", "stale-2", "card-web"],
+      reviewIds: ["stale-review", "card-db"],
+      bookmarkedIds: ["stale-bookmark-1", "stale-bookmark-2", "card-web"],
+    });
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, rawProgress);
+
+    const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+
+    expect(result.current.masteredCount).toBe(1);
+    expect(result.current.reviewCount).toBe(1);
+    expect(result.current.bookmarkedCount).toBe(1);
+    // Out of scope: persisted localStorage payload is never mutated or pruned on load
+    expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBe(rawProgress);
+  });
+
+  it("derives revealed as false and ignores 1/2/reveal when cross-tab storage empties activeCard", () => {
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: [],
+        reviewIds: ["card-web"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+
+    act(() => {
+      result.current.handleStatusFilter("review");
+    });
+    expect(result.current.activeCard?.id).toBe("card-web");
+
+    act(() => {
+      result.current.handleReveal();
+    });
+    expect(result.current.revealed).toBe(true);
+
+    // Another tab clears reviewIds and notifies this tab via a storage event
+    const nextRaw = JSON.stringify({
+      masteredIds: [],
+      reviewIds: [],
+      bookmarkedIds: [],
+    });
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, nextRaw);
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: PROGRESS_STORAGE_KEY,
+          newValue: nextRaw,
+        }),
+      );
+    });
+
+    expect(result.current.activeCard).toBeUndefined();
+    expect(result.current.revealed).toBe(false);
+
+    // Pressing 1/2 or invoking handleReveal while empty must be inert
+    act(() => {
+      fireEvent.keyDown(window, { key: "1" });
+      fireEvent.keyDown(window, { key: "2" });
+      result.current.handleReveal();
+    });
+
+    expect(result.current.revealed).toBe(false);
+    expect(result.current.progress).toEqual({
+      masteredIds: [],
+      reviewIds: [],
+      bookmarkedIds: [],
+    });
+    expect(result.current.undoSnapshot).toBeNull();
   });
 });

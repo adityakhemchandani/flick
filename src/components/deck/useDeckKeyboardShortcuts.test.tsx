@@ -166,4 +166,18 @@ describe("useDeckKeyboardShortcuts", () => {
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     expect(onToggleSearch).toHaveBeenCalledTimes(4);
   });
+
+  it("ignores 1 and 2 triage shortcuts when hasActiveCard is false even if revealed is true", () => {
+    const options = createOptions({ hasActiveCard: false, revealed: true });
+    renderHook(() => useDeckKeyboardShortcuts(options));
+
+    const event1 = new KeyboardEvent("keydown", { key: "1", cancelable: true });
+    const event2 = new KeyboardEvent("keydown", { key: "2", cancelable: true });
+    window.dispatchEvent(event1);
+    window.dispatchEvent(event2);
+
+    expect(options.onMark).not.toHaveBeenCalled();
+    expect(event1.defaultPrevented).toBe(false);
+    expect(event2.defaultPrevented).toBe(false);
+  });
 });

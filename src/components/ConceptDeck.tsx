@@ -44,6 +44,9 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     dragX,
     nextCardScale,
     progress,
+    masteredCount,
+    reviewCount,
+    bookmarkedCount,
     topics,
     filteredCards,
     safeIndex,
@@ -84,7 +87,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
   return (
     <div className="flex min-h-screen w-full flex-col">
       <DeckHeader
-        masteredCount={progress.masteredIds.length}
+        masteredCount={masteredCount}
         totalCount={cards.length}
         isSearchOpen={isSearchOpen}
         onOpenSearch={handleOpenSearch}
@@ -95,9 +98,9 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
         <DeckFiltersSidebar
           topics={topics}
           totalCards={cards.length}
-          masteredCount={progress.masteredIds.length}
-          reviewCount={progress.reviewIds.length}
-          bookmarkedCount={progress.bookmarkedIds.length}
+          masteredCount={masteredCount}
+          reviewCount={reviewCount}
+          bookmarkedCount={bookmarkedCount}
           selectedTopic={selectedTopic}
           selectedDifficulty={selectedDifficulty}
           statusFilter={statusFilter}
@@ -114,8 +117,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
           <DeckMobileFilters
             topics={topics}
             totalCards={cards.length}
-            reviewCount={progress.reviewIds.length}
-            bookmarkedCount={progress.bookmarkedIds.length}
+            reviewCount={reviewCount}
+            bookmarkedCount={bookmarkedCount}
             selectedTopic={selectedTopic}
             selectedDifficulty={selectedDifficulty}
             statusFilter={statusFilter}
@@ -129,7 +132,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             {sessionSummary ? (
               <SessionSummaryCard
                 summary={sessionSummary}
-                reviewQueueCount={progress.reviewIds.length}
+                reviewQueueCount={reviewCount}
                 hasActiveFilters={hasActiveFilters}
                 canStudyAgain={filteredCards.length > 0}
                 onStudyReviewQueue={handleStudyReviewQueue}

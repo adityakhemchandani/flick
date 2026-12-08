@@ -21,6 +21,15 @@ export interface CardJumpTarget {
 }
 
 /**
+ * Active-card progress counts derived by intersecting persisted IDs with the loaded deck.
+ */
+export interface DeckProgressCounts {
+  masteredCount: number;
+  reviewCount: number;
+  bookmarkedCount: number;
+}
+
+/**
  * Filters concept cards by active topic, difficulty, and review/bookmark queue status.
  */
 export function filterDeckCards(
@@ -90,6 +99,32 @@ export function computeTopicStats(
     masteredIds.includes(card.id),
   ).length;
   return { mastered, total: topicCards.length };
+}
+
+/**
+ * Counts unique persisted progress IDs present in the active card set so stale
+ * or duplicate `localStorage` entries never inflate mastery or queue badges.
+ */
+export function computeProgressCounts(
+  cards: readonly Card[],
+  progress: ProgressState,
+): DeckProgressCounts {
+  const activeCardIds = new Set(cards.map((card) => card.id));
+  const countActiveIds = (ids: readonly string[]) => {
+    const matched = new Set<string>();
+    for (const id of ids) {
+      if (activeCardIds.has(id)) {
+        matched.add(id);
+      }
+    }
+    return matched.size;
+  };
+
+  return {
+    masteredCount: countActiveIds(progress.masteredIds),
+    reviewCount: countActiveIds(progress.reviewIds),
+    bookmarkedCount: countActiveIds(progress.bookmarkedIds),
+  };
 }
 
 /**
