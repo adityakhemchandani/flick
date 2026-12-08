@@ -1,7 +1,11 @@
 import { isValidElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import RootLayout from "@/app/layout";
-import { THEME_STORAGE_KEY } from "@/lib/theme/storage";
+import {
+  THEME_STORAGE_KEY,
+  loadTheme,
+  resetThemeCache,
+} from "@/lib/theme/storage";
 
 vi.mock("next/font/google", () => ({
   Geist: () => ({ variable: "--font-geist-sans" }),
@@ -100,11 +104,13 @@ describe("RootLayout pre-paint THEME_INIT_SCRIPT", () => {
   beforeEach(() => {
     window.localStorage.clear();
     document.documentElement.classList.remove("dark");
+    resetThemeCache();
   });
 
   afterEach(() => {
     window.localStorage.clear();
     document.documentElement.classList.remove("dark");
+    resetThemeCache();
   });
 
   it.each<{
@@ -119,14 +125,19 @@ describe("RootLayout pre-paint THEME_INIT_SCRIPT", () => {
     { label: '"light" with dark OS preference', stored: "light", prefersDark: true, expectedDark: false },
     { label: "null (unset) with light OS preference", stored: null, prefersDark: false, expectedDark: false },
     { label: "null (unset) with dark OS preference", stored: null, prefersDark: true, expectedDark: true },
+    { label: 'empty string "" with light OS preference', stored: "", prefersDark: false, expectedDark: false },
     { label: 'empty string "" with dark OS preference', stored: "", prefersDark: true, expectedDark: true },
     { label: 'invalid "sepia" with light OS preference', stored: "sepia", prefersDark: false, expectedDark: false },
     { label: 'invalid "sepia" with dark OS preference', stored: "sepia", prefersDark: true, expectedDark: true },
     { label: 'invalid "system" with light OS preference', stored: "system", prefersDark: false, expectedDark: false },
     { label: 'invalid "system" with dark OS preference', stored: "system", prefersDark: true, expectedDark: true },
+    { label: 'case-mismatched "DARK" with light OS preference', stored: "DARK", prefersDark: false, expectedDark: false },
+    { label: 'case-mismatched "LIGHT" with dark OS preference', stored: "LIGHT", prefersDark: true, expectedDark: true },
+    { label: 'JSON-quoted "\\"dark\\"" with light OS preference', stored: '"dark"', prefersDark: false, expectedDark: false },
   ])(
     "matches ThemeSchema/parseStoredTheme for $label",
     ({ stored, prefersDark, expectedDark }) => {
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
       const restoreMatchMedia = mockPrefersDark(prefersDark);
       try {
         if (stored !== null) {
@@ -138,8 +149,11 @@ describe("RootLayout pre-paint THEME_INIT_SCRIPT", () => {
         expect(document.documentElement.classList.contains("dark")).toBe(
           expectedDark,
         );
+        // Lock 1:1 pre-paint and post-hydration theme resolution parity so neither flashes on mount.
+        expect(loadTheme() === "dark").toBe(expectedDark);
       } finally {
         restoreMatchMedia();
+        warnSpy.mockRestore();
       }
     },
   );
@@ -235,6 +249,14 @@ describe("RootLayout pre-paint THEME_INIT_SCRIPT", () => {
 
       document.documentElement.classList.remove("dark");
       window.localStorage.setItem(THEME_STORAGE_KEY, "sepia");
+      expect(() => runThemeInitScript()).not.toThrow();
+      expect(document.documentElement.classList.contains("dark")).toBe(false);
+
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        writable: true,
+        value: undefined,
+      });
       expect(() => runThemeInitScript()).not.toThrow();
       expect(document.documentElement.classList.contains("dark")).toBe(false);
     } finally {
