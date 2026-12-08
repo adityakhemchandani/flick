@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Capriola, Geist, Geist_Mono } from "next/font/google";
 import { z } from "zod";
+import { THEME_STORAGE_KEY } from "@/lib/theme/storage";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -91,12 +92,25 @@ export const viewport: Viewport = {
 };
 
 // Runs synchronously in <head> before first paint to prevent a light/dark flash on load.
+// Mirrors parseStoredTheme() in src/lib/theme/storage.ts: only explicit "light"/"dark" values
+// override OS preference; missing, invalid, or unreadable storage falls back to prefers-color-scheme.
 const THEME_INIT_SCRIPT = `
 (function() {
   try {
-    var stored = localStorage.getItem("flick.theme.v1");
-    var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    if (stored === "dark" || (!stored && prefersDark)) {
+    var stored = null;
+    try {
+      stored = window.localStorage ? window.localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)}) : null;
+    } catch (_) {}
+    var prefersDark = false;
+    if (stored !== "dark" && stored !== "light") {
+      try {
+        prefersDark = Boolean(
+          window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches
+        );
+      } catch (_) {}
+    }
+    if (stored === "dark" || (stored !== "light" && prefersDark)) {
       document.documentElement.classList.add("dark");
     }
   } catch (_) {}
