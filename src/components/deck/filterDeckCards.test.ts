@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CAP_CARD, TEST_CARDS } from "@/components/deck/testFixtures";
 import type { ProgressState } from "@/lib/progress/storage";
-import { filterDeckCards } from "./filterDeckCards";
+import { computeProgressCounts, filterDeckCards } from "./filterDeckCards";
 
 const ALL_CARDS = [...TEST_CARDS, CAP_CARD];
 
@@ -91,5 +91,27 @@ describe("filterDeckCards", () => {
         progress: EMPTY_PROGRESS,
       }),
     ).toEqual([]);
+  });
+});
+
+describe("computeProgressCounts", () => {
+  it("intersects persisted progress IDs with active cards and ignores stale or duplicate entries", () => {
+    const progress: ProgressState = {
+      masteredIds: ["card-web", "card-web", "stale-1", "stale-2"],
+      reviewIds: ["stale-review", "card-db"],
+      bookmarkedIds: ["stale-a", "card-web", "card-db", "card-web"],
+    };
+
+    expect(computeProgressCounts(TEST_CARDS, progress)).toEqual({
+      masteredCount: 1,
+      reviewCount: 1,
+      bookmarkedCount: 2,
+    });
+
+    expect(computeProgressCounts([], progress)).toEqual({
+      masteredCount: 0,
+      reviewCount: 0,
+      bookmarkedCount: 0,
+    });
   });
 });

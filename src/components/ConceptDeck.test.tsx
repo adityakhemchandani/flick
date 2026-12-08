@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ConceptDeck } from "@/components/ConceptDeck";
 import {
@@ -6,7 +6,10 @@ import {
   getCardArticle,
   TEST_CARDS,
 } from "@/components/deck/testFixtures";
-import { resetProgressCache } from "@/lib/progress/storage";
+import {
+  PROGRESS_STORAGE_KEY,
+  resetProgressCache,
+} from "@/lib/progress/storage";
 
 describe("ConceptDeck", () => {
   beforeEach(() => {
@@ -406,5 +409,128 @@ describe("ConceptDeck", () => {
       screen.queryByRole("heading", { name: "Session complete" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
+  });
+
+  it("excludes stale localStorage card IDs from header, filter badges, and SessionSummaryCard review CTA", () => {
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web", "stale-mastered-1", "stale-mastered-2"],
+        reviewIds: ["stale-review-1", "stale-review-2"],
+        bookmarkedIds: ["card-db", "stale-bookmark-1"],
+      }),
+    );
+
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    // Header mobile badge and desktop ProgressBar reflect active cards only (1/2, not 3/2)
+    expect(screen.getByLabelText("Mastery: 1 of 2 cards")).toHaveTextContent(
+      "1/2",
+    );
+    const masteryBar = screen.getByRole("progressbar", { name: "Deck mastery" });
+    expect(masteryBar).toHaveAttribute("aria-valuenow", "1");
+    expect(masteryBar).toHaveAttribute("aria-valuemax", "2");
+
+    // Desktop sidebar and mobile filter bar ignore stale review/bookmark/mastered IDs
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    expect(
+      within(desktop).getByRole("button", { name: /All topics\s*1\/2/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(desktop).getByRole("button", { name: /Needs review\s*0/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(desktop).getByRole("button", { name: /Bookmarked\s*1/i }),
+    ).toBeInTheDocument();
+
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+    expect(
+      within(mobile).getByRole("button", { name: "Needs review (0)" }),
+    ).toBeInTheDocument();
+    expect(
+      within(mobile).getByRole("button", { name: "Bookmarked (1)" }),
+    ).toBeInTheDocument();
+
+    // Completing the 2-card pass must NOT render "Study review queue" for stale-only reviewIds
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
+    const mvccCard = getCardArticle("PostgreSQL MVCC");
+    fireEvent.click(
+      within(mvccCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(within(mvccCard).getByRole("button", { name: "Got it" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Session complete" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Study review queue/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("progressbar", { name: "Deck mastery" }),
+    ).toHaveAttribute("aria-valuenow", "2");
+
+    // Undoing and marking 1 active card for review alongside 2 stale reviewIds shows (1), not (3)
+    fireEvent.keyDown(window, { key: "z" });
+    fireEvent.click(
+      within(getCardArticle("PostgreSQL MVCC")).getByRole("button", {
+        name: "Review again",
+      }),
+    );
+    const reviewQueueBtn = screen.getByRole("button", {
+      name: "Study review queue (1)",
+    });
+    fireEvent.click(reviewQueueBtn);
+    expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
+  });
+
+  it("guards 1, 2, Space, and B shortcuts after a cross-tab storage update empties a revealed filtered deck", () => {
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: [],
+        reviewIds: ["card-web"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Needs review/i })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    expect(
+      screen.getByText("Repeating PUT yields the same server state."),
+    ).toBeInTheDocument();
+
+    // Cross-tab update clears reviewIds -> deck becomes empty while local revealed state was true
+    const cleared = JSON.stringify({
+      masteredIds: [],
+      reviewIds: [],
+      bookmarkedIds: [],
+    });
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, cleared);
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: PROGRESS_STORAGE_KEY,
+          newValue: cleared,
+        }),
+      );
+    });
+
+    expect(
+      screen.getByText("No cards match the current filter."),
+    ).toBeInTheDocument();
+
+    // Pressing Space, B, 1, or 2 must be ignored without creating an undo snapshot or mutating progress
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    fireEvent.keyDown(window, { key: "b" });
+    fireEvent.keyDown(window, { key: "1" });
+    fireEvent.keyDown(window, { key: "2" });
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBe(cleared);
   });
 });

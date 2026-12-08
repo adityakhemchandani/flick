@@ -101,10 +101,10 @@ export function useDeckKeyboardShortcuts({
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
         onStep(-1);
-      } else if (event.key === "1" && revealed) {
+      } else if (event.key === "1" && hasActiveCard && revealed) {
         event.preventDefault();
         onMark("review");
-      } else if (event.key === "2" && revealed) {
+      } else if (event.key === "2" && hasActiveCard && revealed) {
         event.preventDefault();
         onMark("mastered");
       } else if (event.key.toLowerCase() === "b" && hasActiveCard) {

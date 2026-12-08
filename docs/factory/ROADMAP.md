@@ -8,10 +8,12 @@ Managed autonomously by the **Product** and **Manager** agents.
    - *Why*: Prioritize `Needs review` and unseen cards ahead of already-mastered cards in the default deck order.
    - *Scope*: 1 PR in `src/lib/progress/` + deck ordering.
 
-2. **Open Bug & UX Polish Queue (Issues #37, #38, #39, #41, #42)**
-   - *Why*: Harden pre-paint theme storage fallback (`#37`), active-card progress counts & empty-deck shortcuts (`#38`), `prefers-reduced-motion` + `ThemeToggle` tooltip (`#39`), mobile per-topic counts (`#41`), and card-reveal focus preservation (`#42`).
+2. **Open Bug & UX Polish Queue (Issues #37, #39, #41, #42)**
+   - *Why*: Harden pre-paint theme storage fallback (`#37`), `prefers-reduced-motion` + `ThemeToggle` tooltip (`#39`), mobile per-topic counts (`#41`), and card-reveal focus preservation (`#42`).
 
 ## Shipped Log
+
+- **Active-Card Progress Counts & Empty-Deck Shortcut Guard (Issue #38 / PR #48)**: Added `computeProgressCounts` (`DeckProgressCounts`) in `src/components/deck/filterDeckCards.ts` to intersect persisted `masteredIds`, `reviewIds`, and `bookmarkedIds` with active `cards` IDs without mutating `localStorage`, wired `masteredCount`, `reviewCount`, and `bookmarkedCount` through `src/components/deck/useConceptDeck.ts` and `src/components/ConceptDeck.tsx` into `DeckHeader`, `DeckFiltersSidebar`, `DeckMobileFilters`, and `SessionSummaryCard` (`reviewQueueCount`), guarded empty-deck reveal and `1`/`2` triage shortcuts via `effectiveRevealed` (`useConceptDeck.ts`) and `hasActiveCard && revealed` (`src/components/deck/useDeckKeyboardShortcuts.ts`), and added unit, hook, and RTL regression coverage (`filterDeckCards.test.ts`, `useConceptDeck.test.ts`, `useDeckKeyboardShortcuts.test.tsx`, `ConceptDeck.test.tsx`).
 
 - **Session Complete & Review Summary Card (Issue #15 / PR #47)**: Added pure per-pass session triage tracking and completion transition helpers (`src/components/deck/sessionSummary.ts`, `src/components/deck/constants.ts`) for full deck passes (`deck-pass`) and cleared review queues (`review-cleared`), extracted `src/components/deck/useDeckFilters.ts` to keep deck modules under the 300-line soft cap, built `src/components/deck/SessionSummaryCard.tsx` using `Badge`, `Button`, and `ProgressBar` primitives with mastered vs. needs-review counts and one-click `"Study review queue (N)"`, `"Study again"`, and `"Reset filters"` actions, wired `UndoSnapshot` session-state restoration and card-shortcut suppression into `src/components/deck/useConceptDeck.ts` and `src/components/ConceptDeck.tsx`, and added unit, hook, and RTL coverage (`sessionSummary.test.ts`, `useConceptDeck.test.ts`, `ConceptDeck.test.tsx`, `ConceptDeck.sound.test.tsx`).
 
