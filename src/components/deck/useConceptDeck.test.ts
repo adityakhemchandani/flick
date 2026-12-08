@@ -691,4 +691,50 @@ describe("useConceptDeck", () => {
       "card-cap",
     ]);
   });
+
+  it("restores locked sessionOrderIds on 2nd-triage undo and unlocks priority order on filter changes or completed-session jumps", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const { result } = renderHook(() => useConceptDeck(threeCards));
+
+    // Triage #1: mark card-web (index 0) mastered -> locks sessionOrderIds to [card-web, card-db, card-cap]
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.activeCard?.id).toBe("card-db");
+
+    // Triage #2: reveal and mark card-db (index 1) for review -> advances to card-cap (index 2)
+    act(() => result.current.handleReveal());
+    act(() => result.current.handleMark("review"));
+    expect(result.current.activeCard?.id).toBe("card-cap");
+
+    // Change filter (which unlocks live sessionOrderIds), then Undo triage #2:
+    // restoring snapshot.sessionOrderIds ensures index 1 lands back on card-db rather than shifting
+    act(() => result.current.handleDifficultyChange("advanced"));
+    expect(result.current.activeCard?.id).toBe("card-cap");
+
+    act(() => result.current.handleUndo());
+    expect(result.current.selectedDifficulty).toBe("all");
+    expect(result.current.safeIndex).toBe(1);
+    expect(result.current.activeCard?.id).toBe("card-db");
+    expect(result.current.revealed).toBe(true);
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "card-web",
+      "card-db",
+      "card-cap",
+    ]);
+
+    // Finish the pass: mark card-db for review and card-cap mastered -> Session Complete
+    act(() => result.current.handleMark("review"));
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.isSessionComplete).toBe(true);
+
+    // Jumping in-place from a completed session unlocks priority order (card-db review -> card-web, card-cap mastered)
+    act(() => result.current.handleJumpToCard("card-web"));
+    expect(result.current.isSessionComplete).toBe(false);
+    expect(result.current.activeCard?.id).toBe("card-web");
+    expect(result.current.safeIndex).toBe(1);
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "card-db",
+      "card-web",
+      "card-cap",
+    ]);
+  });
 });

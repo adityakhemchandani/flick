@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConceptDeck } from "@/components/ConceptDeck";
 import {
   CAP_CARD,
@@ -581,5 +583,45 @@ describe("ConceptDeck", () => {
     fireEvent.keyDown(window, { key: "2" });
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
     expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBe(cleared);
+  });
+
+  it("hydrates SSR HTML deterministically without mismatch errors when localStorage contains priority progress", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: ["card-cap"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    // Server render uses EMPTY_PROGRESS -> static card-web ("Idempotent HTTP Methods") is rendered first
+    const serverHtml = renderToString(<ConceptDeck cards={threeCards} />);
+    expect(serverHtml).toContain("Idempotent HTTP Methods");
+
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={threeCards} />);
+      });
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+      // Post-hydration client snapshot re-prioritizes review card ("CAP Theorem") to the top
+      expect(within(container).getByText("CAP Theorem")).toBeInTheDocument();
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
   });
 });

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { CAP_CARD, TEST_CARDS } from "@/components/deck/testFixtures";
 import type { ProgressState } from "@/lib/progress/storage";
-import { computeProgressCounts, filterDeckCards } from "./filterDeckCards";
+import {
+  computeProgressCounts,
+  filterDeckCards,
+  resolveDeckJump,
+} from "./filterDeckCards";
 
 const ALL_CARDS = [...TEST_CARDS, CAP_CARD];
 
@@ -113,5 +117,82 @@ describe("computeProgressCounts", () => {
       reviewCount: 0,
       bookmarkedCount: 0,
     });
+  });
+});
+
+describe("resolveDeckJump", () => {
+  const progress: ProgressState = {
+    masteredIds: ["card-web"],
+    reviewIds: ["card-cap"],
+    bookmarkedIds: [],
+  };
+
+  it("preserves locked mid-pass filteredCards indices during an active session", () => {
+    // Locked mid-pass order still keeps card-web first despite progress marking it mastered
+    const lockedFiltered = [ALL_CARDS[0], ALL_CARDS[1]];
+    expect(
+      resolveDeckJump(
+        ALL_CARDS,
+        lockedFiltered,
+        {
+          selectedTopic: "all",
+          selectedDifficulty: "all",
+          statusFilter: "all",
+          progress,
+        },
+        false,
+        "card-web",
+      ),
+    ).toEqual({ index: 0, resetFilters: false });
+  });
+
+  it("resolves against fresh priority order when resetting filters or jumping out of a completed session", () => {
+    const narrowedFiltered = [ALL_CARDS[0]];
+    // Fresh priority order is: card-cap (review, 0) -> card-db (unseen, 1) -> card-web (mastered, 2)
+    expect(
+      resolveDeckJump(
+        ALL_CARDS,
+        narrowedFiltered,
+        {
+          selectedTopic: "backend-apis",
+          selectedDifficulty: "all",
+          statusFilter: "all",
+          progress,
+        },
+        false,
+        "card-db",
+      ),
+    ).toEqual({ index: 1, resetFilters: true });
+
+    // Completed unfiltered session re-computes index against fresh priority order without resetting filters
+    expect(
+      resolveDeckJump(
+        ALL_CARDS,
+        ALL_CARDS,
+        {
+          selectedTopic: "all",
+          selectedDifficulty: "all",
+          statusFilter: "all",
+          progress,
+        },
+        true,
+        "card-web",
+      ),
+    ).toEqual({ index: 2, resetFilters: false });
+
+    expect(
+      resolveDeckJump(
+        ALL_CARDS,
+        ALL_CARDS,
+        {
+          selectedTopic: "all",
+          selectedDifficulty: "all",
+          statusFilter: "all",
+          progress,
+        },
+        false,
+        "missing-card",
+      ),
+    ).toBeNull();
   });
 });
