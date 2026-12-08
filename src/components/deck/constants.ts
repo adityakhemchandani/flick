@@ -46,13 +46,34 @@ export const SWIPE_VELOCITY_THRESHOLD = 450;
 export type StatusFilter = "all" | "review" | "bookmarked";
 
 /**
+ * Per-card triage outcomes recorded during the active study session pass.
+ */
+export type SessionTriageMap = Record<string, "mastered" | "review">;
+
+/**
+ * Reason the current study session pass completed.
+ */
+export type SessionCompleteReason = "deck-pass" | "review-cleared";
+
+/**
+ * Aggregated triage counts and completion reason for the active session pass.
+ */
+export interface SessionSummary {
+  masteredCount: number;
+  reviewCount: number;
+  totalTriaged: number;
+  reason: SessionCompleteReason;
+}
+
+/**
  * Triage state captured before a mark action so 1-step undo restores
- * mastered/review progress, card position, reveal state, and the exact filter context
- * without overwriting bookmark toggles made after the triage.
+ * mastered/review progress, session triage counts, card position, reveal state,
+ * and the exact filter context without overwriting bookmark toggles made after the triage.
  */
 export interface UndoSnapshot {
   masteredIds: ProgressState["masteredIds"];
   reviewIds: ProgressState["reviewIds"];
+  sessionTriage: SessionTriageMap;
   index: number;
   revealed: boolean;
   selectedTopic: Topic | "all";

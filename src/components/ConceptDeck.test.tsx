@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ConceptDeck } from "@/components/ConceptDeck";
-import { CAP_CARD, TEST_CARDS } from "@/components/deck/testFixtures";
+import {
+  CAP_CARD,
+  getCardArticle,
+  TEST_CARDS,
+} from "@/components/deck/testFixtures";
 import { resetProgressCache } from "@/lib/progress/storage";
 
 describe("ConceptDeck", () => {
@@ -146,8 +150,13 @@ describe("ConceptDeck", () => {
       "1/2",
     );
     expect(
-      screen.getByText("No cards match the current filter."),
+      screen.getByRole("heading", { name: "Review queue cleared" }),
     ).toBeInTheDocument();
+    expect(screen.getByTestId("session-mastered-count")).toHaveTextContent("1");
+    expect(screen.getByTestId("session-review-count")).toHaveTextContent("0");
+    expect(
+      screen.queryByRole("button", { name: /Study review queue/i }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
 
@@ -232,13 +241,129 @@ describe("ConceptDeck", () => {
       screen.getByText("Repeating PUT yields the same server state."),
     ).toBeInTheDocument();
 
-    // Triaging the sole card ("Review again" via keyboard "1") must still collapse it
+    // Triaging the sole card ("Review again" via keyboard "1") collapses it and completes the pass
     fireEvent.keyDown(window, { key: "1" });
     expect(
       screen.queryByText("Repeating PUT yields the same server state."),
     ).not.toBeInTheDocument();
     expect(
+      screen.getByRole("heading", { name: "Session complete" }),
+    ).toBeInTheDocument();
+
+    // Clicking "Study again" returns to the sole card unrevealed
+    fireEvent.click(screen.getByRole("button", { name: "Study again" }));
+    expect(
       screen.getByRole("button", { name: "Reveal explanation" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows Session Complete summary after a full deck pass with accurate counts and one-click actions", () => {
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    // Card 1 -> mastered, Card 2 -> needs review => completes the 2-card deck pass
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
+    const mvccCard = getCardArticle("PostgreSQL MVCC");
+    fireEvent.click(
+      within(mvccCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(
+      within(mvccCard).getByRole("button", { name: "Review again" }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Session complete" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("You triaged 2 cards in this session."),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("session-mastered-count")).toHaveTextContent("1");
+    expect(screen.getByTestId("session-review-count")).toHaveTextContent("1");
+    expect(
+      screen.getByRole("progressbar", { name: "Session mastery" }),
+    ).toHaveAttribute("aria-valuenow", "1");
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+
+    // Unfiltered pass shows "Study review queue (1)" and "Study again" (no "Reset filters")
+    expect(
+      screen.queryByRole("button", { name: "Reset filters" }),
+    ).not.toBeInTheDocument();
+    const studyReviewBtn = screen.getByRole("button", {
+      name: "Study review queue (1)",
+    });
+    expect(studyReviewBtn).toBeInTheDocument();
+
+    // Clicking "Study review queue (1)" switches to Needs review with PostgreSQL MVCC active
+    fireEvent.click(studyReviewBtn);
+    expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    expect(
+      within(desktop).getByRole("button", { name: /Needs review/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // Mastering the review card clears the queue and renders "Review queue cleared"
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    expect(
+      screen.getByRole("heading", { name: "Review queue cleared" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("session-mastered-count")).toHaveTextContent("1");
+    expect(screen.getByTestId("session-review-count")).toHaveTextContent("0");
+    expect(
+      screen.queryByRole("button", { name: /Study review queue/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Study again" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reset filters" }),
+    ).toBeInTheDocument();
+  });
+
+  it("supports Undo via Z shortcut from the Session Complete summary and Study again on filtered decks", () => {
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    // Filter to Backend & APIs (1 card), reveal, and mark mastered -> Session complete
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Backend & APIs/i })[0],
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Session complete" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("session-mastered-count")).toHaveTextContent("1");
+    expect(screen.getByTestId("session-review-count")).toHaveTextContent("0");
+    expect(
+      screen.getByRole("button", { name: "Study again" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reset filters" }),
+    ).toBeInTheDocument();
+
+    // Pressing Z undoes back to the revealed card and clears the completion summary
+    fireEvent.keyDown(window, { key: "z" });
+    expect(
+      screen.queryByRole("heading", { name: "Session complete" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Repeating PUT yields the same server state."),
+    ).toBeInTheDocument();
+
+    // Re-triaging as "Review again" updates the summary counts to 0 mastered, 1 review
+    fireEvent.click(screen.getByRole("button", { name: "Review again" }));
+    expect(
+      screen.getByRole("heading", { name: "Session complete" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("session-mastered-count")).toHaveTextContent("0");
+    expect(screen.getByTestId("session-review-count")).toHaveTextContent("1");
+    expect(
+      screen.getByRole("button", { name: "Study review queue (1)" }),
     ).toBeInTheDocument();
   });
 });

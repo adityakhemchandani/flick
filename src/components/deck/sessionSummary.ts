@@ -1,0 +1,109 @@
+import type { Card } from "@/lib/cards/schema";
+import type {
+  SessionCompleteReason,
+  SessionSummary,
+  SessionTriageMap,
+  StatusFilter,
+} from "./constants";
+
+/**
+ * Outcome of applying a triage action to the current session pass.
+ */
+export interface SessionTriageTransition {
+  nextSessionTriage: SessionTriageMap;
+  completeReason: SessionCompleteReason | null;
+  removedFromReviewQueue: boolean;
+  nextIndexAfterRemoval: number;
+}
+
+/**
+ * Returns true when every card in the provided deck has been triaged at least once
+ * during the current session pass.
+ */
+export function hasCompletedDeckPass(
+  deckCards: readonly Card[],
+  sessionTriage: SessionTriageMap,
+): boolean {
+  return (
+    deckCards.length > 0 &&
+    deckCards.every((card) => Boolean(sessionTriage[card.id]))
+  );
+}
+
+/**
+ * Computes the next session triage map and whether the current pass or review queue
+ * has been completed by triaging `activeCardId`.
+ */
+export function resolveSessionTriageTransition(
+  filteredCards: readonly Card[],
+  activeCardId: string,
+  safeIndex: number,
+  statusFilter: StatusFilter,
+  status: "mastered" | "review",
+  sessionTriage: SessionTriageMap,
+): SessionTriageTransition {
+  const nextSessionTriage: SessionTriageMap = {
+    ...sessionTriage,
+    [activeCardId]: status,
+  };
+
+  if (statusFilter === "review" && status === "mastered") {
+    const remainingCards = filteredCards.filter(
+      (card) => card.id !== activeCardId,
+    );
+    const nextLength = remainingCards.length;
+    const nextIndexAfterRemoval =
+      nextLength <= 0 ? 0 : Math.min(safeIndex, nextLength - 1);
+
+    // Clearing the final card in the Needs review filter completes the review queue;
+    // if remaining review cards were all triaged earlier in this pass, complete the pass.
+    const completeReason: SessionCompleteReason | null =
+      nextLength <= 0
+        ? "review-cleared"
+        : hasCompletedDeckPass(remainingCards, nextSessionTriage)
+          ? "deck-pass"
+          : null;
+
+    return {
+      nextSessionTriage,
+      completeReason,
+      removedFromReviewQueue: true,
+      nextIndexAfterRemoval,
+    };
+  }
+
+  return {
+    nextSessionTriage,
+    completeReason: hasCompletedDeckPass(filteredCards, nextSessionTriage)
+      ? "deck-pass"
+      : null,
+    removedFromReviewQueue: false,
+    nextIndexAfterRemoval: 0,
+  };
+}
+
+/**
+ * Derives mastered, needs-review, and total triaged counts for the active session pass.
+ */
+export function buildSessionSummary(
+  sessionTriage: SessionTriageMap,
+  reason: SessionCompleteReason,
+): SessionSummary {
+  let masteredCount = 0;
+  let reviewCount = 0;
+
+  for (const outcome of Object.values(sessionTriage)) {
+    if (outcome === "mastered") {
+      masteredCount += 1;
+    } else {
+      reviewCount += 1;
+    }
+  }
+
+  return {
+    masteredCount,
+    reviewCount,
+    totalTriaged: masteredCount + reviewCount,
+    reason,
+  };
+}
