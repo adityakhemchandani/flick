@@ -4,10 +4,12 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Next Up (Prioritized by Product)
 
-1. **Open Bug & UX Polish Queue (Issues #37, #39, #41, #42)**
-   - *Why*: Harden pre-paint theme storage fallback (`#37`), `prefers-reduced-motion` + `ThemeToggle` tooltip (`#39`), mobile per-topic counts (`#41`), and card-reveal focus preservation (`#42`).
+1. **Open Bug, UX Polish & Discovery Queue (Issues #50, #39, #41, #42, #51)**
+   - *Why*: Fix `QuickSearchPalette` empty-results combobox ARIA attributes (`#50`), respect `prefers-reduced-motion` + add `ThemeToggle` tooltip (`#39`), surface per-topic mastery counts & active-filter reset (`#41`), preserve card-reveal keyboard focus (`#42`), and add one-click Study Weakest Topic (`#51`).
 
 ## Shipped Log
+
+- **Align Pre-Paint `THEME_INIT_SCRIPT` Fallback with `ThemeSchema` (Issue #37 / PR #52)**: Updated `THEME_INIT_SCRIPT` in `src/app/layout.tsx` to interpolate `THEME_STORAGE_KEY` from `src/lib/theme/storage.ts`, isolate `window.localStorage.getItem` and `window.matchMedia` inside independent `try/catch` guards, and check `stored === "dark" || (stored !== "light" && prefersDark)` so unexpected or corrupted storage values fall back to OS `prefers-color-scheme` before first paint without flashing on hydration, with 18 unit tests in `src/app/layout.test.tsx` locking 1:1 parity against `loadTheme()`.
 
 - **Lightweight Spaced Repetition (Review Priority) (Issue #16 / PR #49)**: Added pure priority ordering helpers (`getCardPriorityTier`, `orderCardsByPriority`, `applyCardOrder`) in `src/lib/progress/priority.ts` to surface `Needs review` and unseen cards ahead of mastered cards (`review -> unseen -> mastered`, with `review` taking precedence on overlap and deterministic SSR hydration via `EMPTY_PROGRESS`), wired mid-pass session locking (`sessionOrderIds`), `UndoSnapshot.sessionOrderIds` restoration, and priority-aware Quick Search jumps (`resolveDeckJump`) across `src/components/deck/useDeckFilters.ts`, `src/components/deck/useConceptDeck.ts`, `src/components/deck/filterDeckCards.ts`, and `src/components/deck/constants.ts`, and added unit, hook, and SSR/RTL coverage (`priority.test.ts`, `filterDeckCards.test.ts`, `useConceptDeck.test.ts`, `ConceptDeck.test.tsx`).
 
