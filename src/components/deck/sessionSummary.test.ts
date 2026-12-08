@@ -70,6 +70,47 @@ describe("sessionSummary helpers", () => {
     expect(reviewPassComplete.completeReason).toBe("deck-pass");
     expect(reviewPassComplete.removedFromReviewQueue).toBe(true);
     expect(reviewPassComplete.nextIndexAfterRemoval).toBe(0);
+
+    // Review queue with 2 untriaged cards: mastering tail index clamps nextIndexAfterRemoval without completing
+    const partialReviewMaster = resolveSessionTriageTransition(
+      TEST_CARDS,
+      "card-db",
+      1,
+      "review",
+      "mastered",
+      {},
+    );
+    expect(partialReviewMaster.completeReason).toBeNull();
+    expect(partialReviewMaster.removedFromReviewQueue).toBe(true);
+    expect(partialReviewMaster.nextIndexAfterRemoval).toBe(0);
+  });
+
+  it("overwrites outcome when re-triaging the same card without double-counting", () => {
+    const first = resolveSessionTriageTransition(
+      TEST_CARDS,
+      "card-web",
+      0,
+      "all",
+      "review",
+      {},
+    );
+    const retriaged = resolveSessionTriageTransition(
+      TEST_CARDS,
+      "card-web",
+      0,
+      "all",
+      "mastered",
+      first.nextSessionTriage,
+    );
+    expect(retriaged.completeReason).toBeNull();
+    expect(buildSessionSummary(retriaged.nextSessionTriage, "deck-pass")).toEqual(
+      {
+        masteredCount: 1,
+        reviewCount: 0,
+        totalTriaged: 1,
+        reason: "deck-pass",
+      },
+    );
   });
 
   it("aggregates mastered, review, and total triaged counts", () => {

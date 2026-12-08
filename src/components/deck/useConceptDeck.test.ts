@@ -525,5 +525,48 @@ describe("useConceptDeck", () => {
       totalTriaged: 1,
       reason: "review-cleared",
     });
+
+    // Jumping to a card from a completed summary resets filters (if excluded) and clears session state
+    act(() => result.current.handleJumpToCard("card-db"));
+    expect(result.current.isSessionComplete).toBe(false);
+    expect(result.current.sessionSummary).toBeNull();
+    expect(result.current.statusFilter).toBe("all");
+    expect(result.current.activeCard?.id).toBe("card-db");
+
+    // Complete unfiltered pass again, then jump in-place to card-web -> clears session summary & triage map
+    act(() => result.current.handleMark("mastered"));
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.isSessionComplete).toBe(true);
+
+    act(() => result.current.handleJumpToCard("card-web"));
+    expect(result.current.isSessionComplete).toBe(false);
+    expect(result.current.sessionSummary).toBeNull();
+    // Triaging only card-web must not re-trigger completion from stale sessionTriage
+    act(() => result.current.handleMark("review"));
+    expect(result.current.isSessionComplete).toBe(false);
+  });
+
+  it("preserves prior sessionTriage entries when undoing from a multi-card session summary", () => {
+    const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+
+    act(() => result.current.handleMark("mastered"));
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.isSessionComplete).toBe(true);
+    expect(result.current.sessionSummary?.masteredCount).toBe(2);
+
+    // Undo final card -> exits summary while keeping card 1's mastered triage in sessionTriage
+    act(() => result.current.handleUndo());
+    expect(result.current.isSessionComplete).toBe(false);
+    expect(result.current.activeCard?.id).toBe("card-db");
+
+    // Re-triaging card 2 as "review" immediately completes the 2-card pass with 1 mastered, 1 review
+    act(() => result.current.handleMark("review"));
+    expect(result.current.isSessionComplete).toBe(true);
+    expect(result.current.sessionSummary).toEqual({
+      masteredCount: 1,
+      reviewCount: 1,
+      totalTriaged: 2,
+      reason: "deck-pass",
+    });
   });
 });

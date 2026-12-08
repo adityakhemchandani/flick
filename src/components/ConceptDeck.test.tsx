@@ -360,10 +360,51 @@ describe("ConceptDeck", () => {
     expect(
       screen.getByRole("heading", { name: "Session complete" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText("You triaged 1 card in this session."),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("session-mastered-count")).toHaveTextContent("0");
     expect(screen.getByTestId("session-review-count")).toHaveTextContent("1");
     expect(
       screen.getByRole("button", { name: "Study review queue (1)" }),
     ).toBeInTheDocument();
+  });
+
+  it("ignores card shortcuts on the summary card while allowing Quick Search jump to start a fresh pass", () => {
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    // Complete 2-card pass via keyboard shortcuts (Space -> 2, Space -> 2)
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    fireEvent.keyDown(window, { key: "2" });
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    fireEvent.keyDown(window, { key: "2" });
+
+    expect(
+      screen.getByRole("heading", { name: "Session complete" }),
+    ).toBeInTheDocument();
+
+    // Card-specific shortcuts (Space, B, 1, 2, ArrowRight/Left) must be inert on the summary screen
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    fireEvent.keyDown(window, { key: "b" });
+    fireEvent.keyDown(window, { key: "1" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(
+      screen.getByRole("heading", { name: "Session complete" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Bookmarked \(1\)/i }),
+    ).not.toBeInTheDocument();
+
+    // Opening Quick Search via "/" and jumping to a card dismisses the summary and starts a fresh pass
+    fireEvent.keyDown(window, { key: "/" });
+    const searchDialog = screen.getByRole("dialog", {
+      name: "Quick search concepts",
+    });
+    fireEvent.click(within(searchDialog).getByText("PostgreSQL MVCC"));
+
+    expect(
+      screen.queryByRole("heading", { name: "Session complete" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
   });
 });
