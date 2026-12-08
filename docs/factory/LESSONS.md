@@ -79,3 +79,7 @@ Enforced by the **Manager** agent across every **Product → Builder → Tester 
 19. **Account for `SessionSummaryCard` After Triaging the Final Card in 2-Card `TEST_CARDS` Fixtures**
     - *Origin*: `TEST_CARDS` in `src/components/deck/testFixtures.ts` contains 2 cards, so triaging twice completes the deck pass and renders `SessionSummaryCard` (suppressing card-only controls/shortcuts) rather than wrapping back to card 0 (`Issue #15 / PR #47`).
     - *Rule*: In RTL/hook tests that triage `N` cards and still expect an active study card to remain mounted afterward, pass at least `N + 1` cards (e.g., `[...TEST_CARDS, CAP_CARD]`) unless specifically testing `SessionSummaryCard`.
+
+20. **Preserve Mid-Pass `sessionOrderIds` Stability & Hydrated Priority Order (`review -> unseen -> mastered`)**
+    - *Origin*: `orderCardsByPriority` (`Issue #16 / PR #49`) re-orders `filteredCards` post-hydration from `localStorage` progress (`reviewIds` -> unseen -> `masteredIds`), while `sessionOrderIds` locks the active pass order on triage so mutating `progress` mid-pass never reshuffles `filteredCards` underneath `currentIndex`.
+    - *Rule*: Any deck mutation, session reset, Quick Search jump (`resolveDeckJump`), or `UndoSnapshot` transition must preserve locked `sessionOrderIds` mid-pass (unlocking on fresh session boundaries and restoring `snapshot.sessionOrderIds` on `Undo`). In tests that pre-populate `localStorage` with `reviewIds` or `masteredIds`, assert against the post-hydration priority order rather than static seed array indices.

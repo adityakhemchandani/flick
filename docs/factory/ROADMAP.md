@@ -4,14 +4,12 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Next Up (Prioritized by Product)
 
-1. **Lightweight Spaced Repetition (Review Priority) (Issue #16)**
-   - *Why*: Prioritize `Needs review` and unseen cards ahead of already-mastered cards in the default deck order.
-   - *Scope*: 1 PR in `src/lib/progress/` + deck ordering.
-
-2. **Open Bug & UX Polish Queue (Issues #37, #39, #41, #42)**
+1. **Open Bug & UX Polish Queue (Issues #37, #39, #41, #42)**
    - *Why*: Harden pre-paint theme storage fallback (`#37`), `prefers-reduced-motion` + `ThemeToggle` tooltip (`#39`), mobile per-topic counts (`#41`), and card-reveal focus preservation (`#42`).
 
 ## Shipped Log
+
+- **Lightweight Spaced Repetition (Review Priority) (Issue #16 / PR #49)**: Added pure priority ordering helpers (`getCardPriorityTier`, `orderCardsByPriority`, `applyCardOrder`) in `src/lib/progress/priority.ts` to surface `Needs review` and unseen cards ahead of mastered cards (`review -> unseen -> mastered`, with `review` taking precedence on overlap and deterministic SSR hydration via `EMPTY_PROGRESS`), wired mid-pass session locking (`sessionOrderIds`), `UndoSnapshot.sessionOrderIds` restoration, and priority-aware Quick Search jumps (`resolveDeckJump`) across `src/components/deck/useDeckFilters.ts`, `src/components/deck/useConceptDeck.ts`, `src/components/deck/filterDeckCards.ts`, and `src/components/deck/constants.ts`, and added unit, hook, and SSR/RTL coverage (`priority.test.ts`, `filterDeckCards.test.ts`, `useConceptDeck.test.ts`, `ConceptDeck.test.tsx`).
 
 - **Active-Card Progress Counts & Empty-Deck Shortcut Guard (Issue #38 / PR #48)**: Added `computeProgressCounts` (`DeckProgressCounts`) in `src/components/deck/filterDeckCards.ts` to intersect persisted `masteredIds`, `reviewIds`, and `bookmarkedIds` with active `cards` IDs without mutating `localStorage`, wired `masteredCount`, `reviewCount`, and `bookmarkedCount` through `src/components/deck/useConceptDeck.ts` and `src/components/ConceptDeck.tsx` into `DeckHeader`, `DeckFiltersSidebar`, `DeckMobileFilters`, and `SessionSummaryCard` (`reviewQueueCount`), guarded empty-deck reveal and `1`/`2` triage shortcuts via `effectiveRevealed` (`useConceptDeck.ts`) and `hasActiveCard && revealed` (`src/components/deck/useDeckKeyboardShortcuts.ts`), and added unit, hook, and RTL regression coverage (`filterDeckCards.test.ts`, `useConceptDeck.test.ts`, `useDeckKeyboardShortcuts.test.tsx`, `ConceptDeck.test.tsx`).
 
