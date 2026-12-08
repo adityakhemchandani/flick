@@ -75,3 +75,7 @@ Enforced by the **Manager** agent across every **Product → Builder → Tester 
 18. **Guard Selectable Regions Inside `motion` Draggable Cards with `onPointerDownCapture` & Cursor Overrides**
     - *Origin*: `motion.article` in `ActiveStudyCard` uses `drag="x"`, `select-none`, and `cursor-grab`, so dragging across revealed explanations or `ExampleBlock` text initiated a card swipe instead of text selection (`Issue #36 / PR #43`).
     - *Rule*: For selectable content inside draggable card surfaces, apply `select-text` + `cursor-text`/`cursor-auto` alongside `onPointerDownCapture={(e) => e.stopPropagation()}` (keeping `select-none` on buttons/card chrome) so native text selection works without triggering `motion` drag capture.
+
+19. **Account for `SessionSummaryCard` After Triaging the Final Card in 2-Card `TEST_CARDS` Fixtures**
+    - *Origin*: `TEST_CARDS` in `src/components/deck/testFixtures.ts` contains 2 cards, so triaging twice completes the deck pass and renders `SessionSummaryCard` (suppressing card-only controls/shortcuts) rather than wrapping back to card 0 (`Issue #15 / PR #47`).
+    - *Rule*: In RTL/hook tests that triage `N` cards and still expect an active study card to remain mounted afterward, pass at least `N + 1` cards (e.g., `[...TEST_CARDS, CAP_CARD]`) unless specifically testing `SessionSummaryCard`.

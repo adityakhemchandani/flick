@@ -4,18 +4,16 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Next Up (Prioritized by Product)
 
-1. **Session Complete & Review Summary Card (Issue #15)**
-   - *Why*: When a learner finishes a filtered deck or review queue, show a crisp summary (mastered vs. review count, one-click "Study review queue" or "Reset filter").
-   - *Scope*: 1 PR inside `ConceptDeck`.
-
-2. **Lightweight Spaced Repetition (Review Priority) (Issue #16)**
+1. **Lightweight Spaced Repetition (Review Priority) (Issue #16)**
    - *Why*: Prioritize `Needs review` and unseen cards ahead of already-mastered cards in the default deck order.
    - *Scope*: 1 PR in `src/lib/progress/` + deck ordering.
 
-3. **Open Bug & UX Polish Queue (Issues #37, #38, #39, #41, #42)**
+2. **Open Bug & UX Polish Queue (Issues #37, #38, #39, #41, #42)**
    - *Why*: Harden pre-paint theme storage fallback (`#37`), active-card progress counts & empty-deck shortcuts (`#38`), `prefers-reduced-motion` + `ThemeToggle` tooltip (`#39`), mobile per-topic counts (`#41`), and card-reveal focus preservation (`#42`).
 
 ## Shipped Log
+
+- **Session Complete & Review Summary Card (Issue #15 / PR #47)**: Added pure per-pass session triage tracking and completion transition helpers (`src/components/deck/sessionSummary.ts`, `src/components/deck/constants.ts`) for full deck passes (`deck-pass`) and cleared review queues (`review-cleared`), extracted `src/components/deck/useDeckFilters.ts` to keep deck modules under the 300-line soft cap, built `src/components/deck/SessionSummaryCard.tsx` using `Badge`, `Button`, and `ProgressBar` primitives with mastered vs. needs-review counts and one-click `"Study review queue (N)"`, `"Study again"`, and `"Reset filters"` actions, wired `UndoSnapshot` session-state restoration and card-shortcut suppression into `src/components/deck/useConceptDeck.ts` and `src/components/ConceptDeck.tsx`, and added unit, hook, and RTL coverage (`sessionSummary.test.ts`, `useConceptDeck.test.ts`, `ConceptDeck.test.tsx`, `ConceptDeck.sound.test.tsx`).
 
 - **Quick Search / Command Palette (`Cmd+K` / `/`) (Issue #14 / PR #45)**: Added local-first, ranked card search (`src/components/deck/searchDeckCards.ts`), an accessible modal command palette (`src/components/deck/QuickSearchPalette.tsx`, `src/components/deck/QuickSearchResultItem.tsx`) with `role="dialog"`, `combobox`/`listbox`/`option` ARIA semantics, `Tab` focus trapping, focus restore, and `ArrowUp`/`ArrowDown`/`Enter`/`Escape` navigation, `Cmd+K`/`Ctrl+K`/`/` triggers and shortcut-legend integration (`src/components/deck/useDeckKeyboardShortcuts.ts`, `src/components/deck/DeckHeader.tsx`, `src/components/deck/DeckShortcutsSidebar.tsx`), filter-preserving/resetting `handleJumpToCard` (`src/components/deck/filterDeckCards.ts`, `src/components/deck/useConceptDeck.ts`), and full unit + RTL coverage (`searchDeckCards.test.ts`, `QuickSearchPalette.test.tsx`, `ConceptDeck.search.test.tsx`, plus hook/subcomponent tests).
 
