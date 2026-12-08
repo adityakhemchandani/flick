@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConceptDeck } from "@/components/ConceptDeck";
-import { getCardArticle, TEST_CARDS } from "@/components/deck/testFixtures";
+import {
+  CAP_CARD,
+  getCardArticle,
+  TEST_CARDS,
+} from "@/components/deck/testFixtures";
 import {
   SOUND_STORAGE_KEY,
   resetAudioContext,
@@ -105,7 +109,7 @@ describe("ConceptDeck tactile SFX & SoundToggle", () => {
   it("plays tactile sound effects on reveal, master, review, bookmark, and undo", () => {
     const playSoundSpy = vi.spyOn(sfxModule, "playSound");
 
-    render(<ConceptDeck cards={TEST_CARDS} />);
+    render(<ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />);
 
     // 1. Reveal via Space -> 'flip'
     fireEvent.keyDown(window, { code: "Space", key: " " });
@@ -126,9 +130,9 @@ describe("ConceptDeck tactile SFX & SoundToggle", () => {
     expect(playSoundSpy).toHaveBeenLastCalledWith("review");
 
     // 4. Bookmark active card via button -> 'tick'
-    const webCard = getCardArticle("Idempotent HTTP Methods");
+    const capCard = getCardArticle("CAP Theorem");
     fireEvent.click(
-      within(webCard).getByRole("button", { name: "Bookmark card" }),
+      within(capCard).getByRole("button", { name: "Bookmark card" }),
     );
     expect(playSoundSpy).toHaveBeenLastCalledWith("tick");
 

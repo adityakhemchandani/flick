@@ -9,6 +9,7 @@ import { DeckHeader } from "@/components/deck/DeckHeader";
 import { DeckMobileFilters } from "@/components/deck/DeckMobileFilters";
 import { DeckShortcutsSidebar } from "@/components/deck/DeckShortcutsSidebar";
 import { QuickSearchPalette } from "@/components/deck/QuickSearchPalette";
+import { SessionSummaryCard } from "@/components/deck/SessionSummaryCard";
 import { useConceptDeck } from "@/components/deck/useConceptDeck";
 import { Button } from "@/components/ui/Button";
 import type { Card } from "@/lib/cards/schema";
@@ -50,12 +51,17 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     isBookmarked,
     isMastered,
     isReview,
+    isSessionComplete,
+    sessionSummary,
+    hasActiveFilters,
     peekCount,
     getTopicStats,
     handleTopicChange,
     handleDifficultyChange,
     handleStatusFilter,
     handleResetFilters,
+    handleStudyReviewQueue,
+    handleStudyAgain,
     handleJumpToCard,
     handleStep,
     handleMark,
@@ -120,7 +126,17 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
 
           {/* Prominent 3-Card Physical Stack */}
           <section aria-label="Concept deck" className="flex flex-col gap-6">
-            {!activeCard ? (
+            {sessionSummary ? (
+              <SessionSummaryCard
+                summary={sessionSummary}
+                reviewQueueCount={progress.reviewIds.length}
+                hasActiveFilters={hasActiveFilters}
+                canStudyAgain={filteredCards.length > 0}
+                onStudyReviewQueue={handleStudyReviewQueue}
+                onStudyAgain={handleStudyAgain}
+                onResetFilters={handleResetFilters}
+              />
+            ) : !activeCard ? (
               <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-border bg-surface p-10 text-center">
                 <p className="text-sm text-muted-foreground">
                   No cards match the current filter.
@@ -184,7 +200,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                 variant="secondary"
                 size="md"
                 onClick={() => handleStep(-1)}
-                disabled={filteredCards.length <= 1}
+                disabled={isSessionComplete || filteredCards.length <= 1}
               >
                 <ChevronLeft className="h-4 w-4" />
                 Previous
@@ -204,7 +220,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                 variant="secondary"
                 size="md"
                 onClick={() => handleStep(1)}
-                disabled={filteredCards.length <= 1}
+                disabled={isSessionComplete || filteredCards.length <= 1}
               >
                 Next
                 <ChevronRight className="h-4 w-4" />
