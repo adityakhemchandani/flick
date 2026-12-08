@@ -2,9 +2,10 @@
 
 import { useCallback, useState } from "react";
 import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
+import { applyCardOrder, orderCardsByPriority } from "@/lib/progress/priority";
 import type { ProgressState } from "@/lib/progress/storage";
 import type { StatusFilter, TopicStats } from "./constants";
-import { computeTopicStats, filterDeckCards } from "./filterDeckCards";
+import { computeTopicStats, filterDeckCards, resolveDeckJump } from "./filterDeckCards";
 
 /**
  * Filter state snapshot applied atomically during resets, review queue switches, or undo.
@@ -16,8 +17,8 @@ export interface DeckFilterPatch {
 }
 
 /**
- * Manages active topic, difficulty, and queue status filters along with derived
- * topic lists, filtered cards, and per-topic mastery statistics.
+ * Manages active topic, difficulty, and queue status filters along with priority-ordered
+ * cards, session-locked ordering, derived topic lists, and per-topic mastery statistics.
  */
 export function useDeckFilters(
   cards: readonly Card[],
@@ -28,9 +29,18 @@ export function useDeckFilters(
     Difficulty | "all"
   >("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [sessionOrderIds, setSessionOrderIds] = useState<
+    readonly string[] | null
+  >(null);
 
+  // Derive topic list from static cards so sidebar topic buttons stay in a stable order.
   const topics = Array.from(new Set(cards.map((card) => card.topic)));
-  const filteredCards = filterDeckCards(cards, {
+  // Prioritize review -> unseen -> mastered from live progress until a triage pass locks
+  // sessionOrderIds; during SSR progress is EMPTY_PROGRESS so hydration stays deterministic.
+  const orderedCards = sessionOrderIds
+    ? applyCardOrder(cards, sessionOrderIds)
+    : orderCardsByPriority(cards, progress);
+  const filteredCards = filterDeckCards(orderedCards, {
     selectedTopic,
     selectedDifficulty,
     statusFilter,
@@ -57,6 +67,25 @@ export function useDeckFilters(
     setStatusFilter((prev) => (prev === next ? "all" : next));
   }, []);
 
+  const lockSessionOrder = useCallback(() => {
+    // Freeze the active priority order for the current pass so triaging never reshuffles mid-step.
+    setSessionOrderIds((prev) =>
+      prev ?? orderedCards.map((card) => card.id),
+    );
+  }, [orderedCards]);
+
+  const resolveJump = useCallback(
+    (cardId: string, isSessionComplete: boolean) =>
+      resolveDeckJump(
+        cards,
+        filteredCards,
+        { selectedTopic, selectedDifficulty, statusFilter, progress },
+        isSessionComplete,
+        cardId,
+      ),
+    [cards, filteredCards, progress, selectedDifficulty, selectedTopic, statusFilter],
+  );
+
   const getTopicStats = (topic: Topic): TopicStats =>
     computeTopicStats(cards, progress.masteredIds, topic);
 
@@ -64,11 +93,15 @@ export function useDeckFilters(
     selectedTopic,
     selectedDifficulty,
     statusFilter,
+    sessionOrderIds,
     topics,
     filteredCards,
     hasActiveFilters,
     setSelectedTopic,
     setSelectedDifficulty,
+    setSessionOrderIds,
+    lockSessionOrder,
+    resolveJump,
     toggleStatusFilter,
     applyFilters,
     clearFilters,

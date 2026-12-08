@@ -74,6 +74,7 @@ export interface UndoSnapshot {
   masteredIds: ProgressState["masteredIds"];
   reviewIds: ProgressState["reviewIds"];
   sessionTriage: SessionTriageMap;
+  sessionOrderIds: readonly string[] | null;
   index: number;
   revealed: boolean;
   selectedTopic: Topic | "all";

@@ -646,4 +646,49 @@ describe("useConceptDeck", () => {
     });
     expect(result.current.undoSnapshot).toBeNull();
   });
+
+  it("prioritizes review -> unseen -> mastered, locks order mid-pass, and resolves jumps against priority order", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: ["card-cap"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    const { result } = renderHook(() => useConceptDeck(threeCards));
+
+    // Initial priority order: card-cap (review) -> card-db (unseen) -> card-web (mastered)
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "card-cap",
+      "card-db",
+      "card-web",
+    ]);
+    expect(result.current.activeCard?.id).toBe("card-cap");
+
+    // Marking card-cap mastered locks session order so card-db is next (no mid-step reshuffle)
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "card-cap",
+      "card-db",
+      "card-web",
+    ]);
+    expect(result.current.activeCard?.id).toBe("card-db");
+
+    // Filtering to backend-apis and jumping to card-db resets filters and lands on card-db's priority index
+    act(() => result.current.handleTopicChange("backend-apis"));
+    expect(result.current.activeCard?.id).toBe("card-web");
+
+    act(() => result.current.handleJumpToCard("card-db"));
+    expect(result.current.selectedTopic).toBe("all");
+    expect(result.current.activeCard?.id).toBe("card-db");
+    // Unseen card-db now precedes mastered card-web and card-cap in fresh priority order
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "card-db",
+      "card-web",
+      "card-cap",
+    ]);
+  });
 });

@@ -18,7 +18,7 @@ import type {
   StatusFilter,
   UndoSnapshot,
 } from "./constants";
-import { computeProgressCounts, resolveCardJump, resolveRestoredUndo } from "./filterDeckCards";
+import { computeProgressCounts, resolveRestoredUndo } from "./filterDeckCards";
 import {
   buildSessionSummary,
   resolveSessionTriageTransition,
@@ -62,9 +62,10 @@ export function useConceptDeck(
   );
 
   const {
-    selectedTopic, selectedDifficulty, statusFilter, topics, filteredCards,
-    hasActiveFilters, setSelectedTopic, setSelectedDifficulty,
-    toggleStatusFilter, applyFilters, clearFilters, getTopicStats,
+    selectedTopic, selectedDifficulty, statusFilter, sessionOrderIds,
+    topics, filteredCards, hasActiveFilters, setSelectedTopic,
+    setSelectedDifficulty, setSessionOrderIds, lockSessionOrder,
+    resolveJump, toggleStatusFilter, applyFilters, clearFilters, getTopicStats,
   } = useDeckFilters(cards, progress);
 
   const safeIndex =
@@ -86,47 +87,48 @@ export function useConceptDeck(
   const resetSession = useCallback(() => {
     setSessionTriage({});
     setSessionCompleteReason(null);
-  }, []);
+    // Unlock session order so the new pass re-prioritizes cards from live progress.
+    setSessionOrderIds(null);
+  }, [setSessionOrderIds]);
+
+  const restartPass = useCallback(() => {
+    resetSession();
+    resetCardView();
+  }, [resetCardView, resetSession]);
 
   const handleTopicChange = (topic: Topic | "all") => {
     setSelectedTopic(topic);
-    resetSession();
-    resetCardView();
+    restartPass();
   };
   const handleDifficultyChange = (difficulty: Difficulty | "all") => {
     setSelectedDifficulty(difficulty);
-    resetSession();
-    resetCardView();
+    restartPass();
   };
   const handleStatusFilter = (next: StatusFilter) => {
     toggleStatusFilter(next);
-    resetSession();
-    resetCardView();
+    restartPass();
   };
 
   const handleResetFilters = useCallback(() => {
     clearFilters();
-    resetSession();
-    resetCardView();
-  }, [clearFilters, resetCardView, resetSession]);
+    restartPass();
+  }, [clearFilters, restartPass]);
 
   const handleStudyReviewQueue = useCallback(() => {
     // Clear topic/difficulty narrowing so every card in progress.reviewIds is immediately reachable.
     applyFilters({ selectedTopic: "all", selectedDifficulty: "all", statusFilter: "review" });
-    resetSession();
-    resetCardView();
+    restartPass();
     playSound("tick");
-  }, [applyFilters, resetCardView, resetSession]);
+  }, [applyFilters, restartPass]);
 
   const handleStudyAgain = useCallback(() => {
-    resetSession();
-    resetCardView();
+    restartPass();
     playSound("tick");
-  }, [resetCardView, resetSession]);
+  }, [restartPass]);
 
   const handleJumpToCard = useCallback(
     (cardId: string) => {
-      const target = resolveCardJump(cards, filteredCards, cardId);
+      const target = resolveJump(cardId, sessionCompleteReason !== null);
       if (!target) return;
       if (target.resetFilters) {
         // Reset active filters only when the target card is excluded from the current view.
@@ -139,7 +141,7 @@ export function useConceptDeck(
       resetCardView(target.index);
       playSound("tick");
     },
-    [cards, clearFilters, filteredCards, resetCardView, resetSession, sessionCompleteReason],
+    [clearFilters, resetCardView, resetSession, resolveJump, sessionCompleteReason],
   );
 
   const handleStep = useCallback(
@@ -162,18 +164,20 @@ export function useConceptDeck(
     (status: "mastered" | "review") => {
       if (!activeCard) return;
       playSound(status === "mastered" ? "master" : "review");
-      // Snapshot triage sets, session map, and filter context (excluding bookmarkedIds) so Undo
+      // Snapshot triage sets, session order, and filter context (excluding bookmarkedIds) so Undo
       // restores triage and summary state without erasing later bookmark toggles.
       setUndoSnapshot({
         masteredIds: progress.masteredIds,
         reviewIds: progress.reviewIds,
         sessionTriage,
+        sessionOrderIds,
         index: safeIndex,
         revealed: effectiveRevealed,
         selectedTopic,
         selectedDifficulty,
         statusFilter,
       });
+      lockSessionOrder();
 
       const transition = resolveSessionTriageTransition(
         filteredCards,
@@ -203,8 +207,9 @@ export function useConceptDeck(
       handleStep(1);
     },
     [
-      activeCard, effectiveRevealed, filteredCards, handleStep, progress, resetCardView,
-      safeIndex, selectedDifficulty, selectedTopic, sessionTriage, statusFilter,
+      activeCard, effectiveRevealed, filteredCards, handleStep, lockSessionOrder, progress,
+      resetCardView, safeIndex, selectedDifficulty, selectedTopic, sessionOrderIds,
+      sessionTriage, statusFilter,
     ],
   );
 
@@ -244,10 +249,11 @@ export function useConceptDeck(
     setCurrentIndex(clampedIndex);
     setRevealed(undoSnapshot.revealed);
     setSessionTriage(undoSnapshot.sessionTriage);
+    setSessionOrderIds(undoSnapshot.sessionOrderIds);
     setSessionCompleteReason(null);
     setUndoSnapshot(null);
     dragX.set(0);
-  }, [applyFilters, cards, dragX, progress.bookmarkedIds, undoSnapshot]);
+  }, [applyFilters, cards, dragX, progress.bookmarkedIds, setSessionOrderIds, undoSnapshot]);
 
   const handleReveal = useCallback(() => {
     if (!activeCard) return;
