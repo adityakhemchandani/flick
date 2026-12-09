@@ -50,8 +50,10 @@ export function QuickSearchPalette({
   const optionPrefix = useId();
 
   const results = useMemo(() => searchDeckCards(cards, query), [cards, query]);
-  const safeActiveIndex =
-    results.length === 0 ? -1 : Math.min(activeIndex, results.length - 1);
+  const hasResults = results.length > 0;
+  const safeActiveIndex = hasResults
+    ? Math.min(activeIndex, results.length - 1)
+    : -1;
   const activeOptionId =
     safeActiveIndex >= 0
       ? `${optionPrefix}-${results[safeActiveIndex].id}`
@@ -173,8 +175,9 @@ export function QuickSearchPalette({
             type="text"
             role="combobox"
             aria-label="Search concepts"
-            aria-expanded={true}
-            aria-controls={listboxId}
+            // Only advertise an expanded listbox and reference listboxId while the <ul> is mounted.
+            aria-expanded={hasResults}
+            aria-controls={hasResults ? listboxId : undefined}
             aria-autocomplete="list"
             aria-activedescendant={activeOptionId}
             value={query}
@@ -210,7 +213,7 @@ export function QuickSearchPalette({
         </div>
 
         <div className="overflow-y-auto p-2">
-          {results.length === 0 ? (
+          {!hasResults ? (
             <div
               role="status"
               className="px-4 py-10 text-center text-sm text-muted-foreground"
