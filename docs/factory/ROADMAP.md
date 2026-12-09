@@ -6,10 +6,12 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 1. **Habit Loop & Queue Isolation Features (Issues #53, #54)**
    - *Why*: Add a local-first daily study streak & daily goal counter (`#53`) and an `Unseen` queue filter (`#54`) so learners can track daily momentum and isolate unstudied concept cards.
-2. **Open Accessibility & UX Polish Queue (Issues #39, #41)**
-   - *Why*: Respect `prefers-reduced-motion` + add `ThemeToggle` tooltip (`#39`) and surface per-topic mastery counts & active-filter reset (`#41`).
+2. **Topic Mastery Counts & Active-Filter Reset Polish (Issue #41)**
+   - *Why*: Surface per-topic mastery counts across desktop/mobile topic filters and add a one-click active-filter reset (`#41`).
 
 ## Shipped Log
+
+- **Respect `prefers-reduced-motion` in `ConceptDeck` & Add `ThemeToggle` Tooltip (Issue #39 / PR #60)**: Wrapped `ConceptDeck` (`src/components/ConceptDeck.tsx`) in `<MotionConfig reducedMotion="user">` from `motion/react` so card mount/exit and stack motion animations honor OS `prefers-reduced-motion: reduce`, derived a shared `toggleLabel` (`"Switch to light mode"` / `"Switch to dark mode"`) for both `aria-label` and `title` on `ThemeToggle` (`src/components/ui/ThemeToggle.tsx`) preserving deterministic `"Switch to dark mode"` SSR hydration, and expanded RTL + SSR hydration coverage in `src/components/ui/ThemeToggle.test.tsx` and `src/components/ConceptDeck.test.tsx` (`VisualElement.shouldReduceMotion` and full reduced-motion study flow).
 
 - **Mobile `Study Weakest Topic` Filter Parity (Issue #57 / PR #59)**: Wired `weakestTopic={actionableWeakestTopic}` and `onStudyWeakestTopic={handleStudyWeakestTopic}` from `src/components/ConceptDeck.tsx` into `src/components/deck/DeckMobileFilters.tsx` (`< lg` viewports) with matching component-boundary guards (`weakestTopic !== null` and not already solely focused with `"all"` difficulty/status), rendered a compact accessible `Button` (`variant="secondary"`, `size="sm"`, `max-w-full`, `<Target aria-hidden="true" />`, truncated `Study weakest: <Topic>` label) plus `flex-wrap` on the queue filter row to prevent horizontal overflow on `375px` viewports while preserving deterministic `EMPTY_PROGRESS` SSR hydration, and expanded unit, SSR hydration, and RTL coverage (`Subcomponents.test.tsx`, `ConceptDeck.test.tsx`).
 
