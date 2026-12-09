@@ -13,14 +13,14 @@
 
 ---
 
-## 2. Current Horizon: `v1.5 — Deepen the Daily Study Loop`
+## 2. Current Horizon: `v1.6 — Habit Loop, Targeted Discovery & Accessibility Craft`
 
 **Target Learner**: Software engineers (junior to senior) doing 5–10 minute daily concept refreshers or interview/architecture prep.
 
 ### Active Strategic Bets
-- **Bet A — Smart Retention**: Move beyond linear deck order toward lightweight spaced repetition (resurfacing `Needs review` cards at smart intervals, local-first).
-- **Bet B — Fast Discovery**: Let learners jump to any concept via search (`/` or `Cmd+K`) or jump straight into weak topics.
-- **Bet C — Study Flow Polish**: Improve session completion states, streak/session summaries, and mobile swipe ergonomics.
+- **Bet A — Daily Habit & Retention**: Pair review-priority ordering with a local-first daily study streak/goal counter (`#53`) and `Unseen` queue isolation (`#54`).
+- **Bet B — Targeted Discovery**: Complete weak-topic jumping (`#51`, shipped in PR `#55`) and mobile/desktop topic mastery parity (`#41`).
+- **Bet C — Accessible, Tactile Craft**: Close remaining a11y/reduced-motion gaps (`#39`, `#42`, `#50`) and expand open-licensed deck coverage via `flick-content-pipeline`.
 
 ### Current Horizon Non-Goals
 - No mandatory login/auth walls while local-first study still has high-leverage UX gaps.
@@ -30,4 +30,5 @@
 
 ## 3. Vision Changelog
 
+- **`v1.5 -> v1.6` (7 features shipped: PRs #21, #23, #33, #45, #47, #49, #55)**: Graduated Quick Search, Session Summary, Review-Priority ordering, and Study Weakest Topic (`#51` / PR `#55`); shifted horizon to daily habit loop (streak & `Unseen` queue: `#53`, `#54`), mobile/desktop topic mastery parity (`#41`), and accessibility craft (`#39`, `#42`, `#50`).
 - **Initial (`v1.0 -> v1.5`)**: Established immutable principles (attribution, clarity, tactile UX, verified craft) and set the first autonomous horizon around retention, discovery, and study-loop polish.

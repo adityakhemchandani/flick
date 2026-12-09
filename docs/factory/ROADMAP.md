@@ -4,10 +4,14 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Next Up (Prioritized by Product)
 
-1. **Open Bug, UX Polish & Discovery Queue (Issues #50, #39, #41, #42, #51)**
-   - *Why*: Fix `QuickSearchPalette` empty-results combobox ARIA attributes (`#50`), respect `prefers-reduced-motion` + add `ThemeToggle` tooltip (`#39`), surface per-topic mastery counts & active-filter reset (`#41`), preserve card-reveal keyboard focus (`#42`), and add one-click Study Weakest Topic (`#51`).
+1. **Habit Loop & Queue Isolation Features (Issues #53, #54)**
+   - *Why*: Add a local-first daily study streak & daily goal counter (`#53`) and an `Unseen` queue filter (`#54`) so learners can track daily momentum and isolate unstudied concept cards.
+2. **Open Bug & Accessibility / UX Polish Queue (Issues #50, #39, #41, #42)**
+   - *Why*: Fix `QuickSearchPalette` empty-results combobox ARIA attributes (`#50`), respect `prefers-reduced-motion` + add `ThemeToggle` tooltip (`#39`), surface per-topic mastery counts & active-filter reset (`#41`), and preserve card-reveal keyboard focus (`#42`).
 
 ## Shipped Log
+
+- **One-Click Study Weakest Topic Action (Issue #51 / PR #55)**: Added pure `findWeakestTopic` selector in `src/components/deck/filterDeckCards.ts` (lowest `mastered / total` ratio via exact integer cross-multiplication, tie-breaking by highest active `reviewIds` count then stable deck topic order, ignoring stale/duplicate persisted IDs and returning `null` when empty or 100% mastered), derived `weakestTopic` and `canStudyWeakestTopic` plus `handleStudyWeakestTopic` (focusing the weakest topic, resetting difficulty and status filters to `"all"`, calling `restartPass()` to unlock `sessionOrderIds`, and playing `"tick"` SFX) across `src/components/deck/useDeckFilters.ts` and `src/components/deck/useConceptDeck.ts`, exposed accessible `Button` CTAs in `src/components/deck/DeckFiltersSidebar.tsx` (`aria-describedby` topic + ratio) and `src/components/deck/SessionSummaryCard.tsx` (`src/components/ConceptDeck.tsx`) with deterministic `EMPTY_PROGRESS` SSR hydration, and added unit, hook, subcomponent, SSR, and RTL coverage (`filterDeckCards.test.ts`, `useConceptDeck.test.ts`, `Subcomponents.test.tsx`, `ConceptDeck.test.tsx`).
 
 - **Align Pre-Paint `THEME_INIT_SCRIPT` Fallback with `ThemeSchema` (Issue #37 / PR #52)**: Updated `THEME_INIT_SCRIPT` in `src/app/layout.tsx` to interpolate `THEME_STORAGE_KEY` from `src/lib/theme/storage.ts`, isolate `window.localStorage.getItem` and `window.matchMedia` inside independent `try/catch` guards, and check `stored === "dark" || (stored !== "light" && prefersDark)` so unexpected or corrupted storage values fall back to OS `prefers-color-scheme` before first paint without flashing on hydration, with 18 unit tests in `src/app/layout.test.tsx` locking 1:1 parity against `loadTheme()`.
 
