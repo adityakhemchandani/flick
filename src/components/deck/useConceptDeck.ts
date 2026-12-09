@@ -39,6 +39,7 @@ export function useConceptDeck(
 ) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
+  const [revealFocusSignal, setRevealFocusSignal] = useState(0);
   const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(null);
   const [sessionTriage, setSessionTriage] = useState<SessionTriageMap>({});
   const [sessionCompleteReason, setSessionCompleteReason] =
@@ -153,9 +154,7 @@ export function useConceptDeck(
     (delta: number) => {
       // Treat stepping on a completed summary or empty/single-card deck as a no-op so
       // ArrowLeft/ArrowRight never collapses an already-revealed card or mutates a hidden card.
-      if (sessionCompleteReason || filteredCards.length <= 1) {
-        return;
-      }
+      if (sessionCompleteReason || filteredCards.length <= 1) return;
       setCurrentIndex(
         (prev) => (prev + delta + filteredCards.length) % filteredCards.length,
       );
@@ -261,10 +260,12 @@ export function useConceptDeck(
   }, [applyFilters, cards, dragX, progress.bookmarkedIds, setSessionOrderIds, undoSnapshot]);
 
   const handleReveal = useCallback(() => {
-    if (!activeCard) return;
+    if (!activeCard || effectiveRevealed) return;
     setRevealed(true);
+    // Increment only on explicit reveal actions so ActiveStudyCard never steals focus on Undo or mount.
+    setRevealFocusSignal((prev) => prev + 1);
     playSound("flip");
-  }, [activeCard]);
+  }, [activeCard, effectiveRevealed]);
 
   const isSessionComplete = sessionCompleteReason !== null;
   const sessionSummary = sessionCompleteReason
@@ -289,7 +290,7 @@ export function useConceptDeck(
   const isReview = Boolean(activeCard && progress.reviewIds.includes(activeCard.id));
 
   return {
-    ...filterState, revealed: effectiveRevealed, undoSnapshot, dragX, nextCardScale,
+    ...filterState, revealed: effectiveRevealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
     progress, safeIndex, activeCard, isBookmarked, isMastered, isReview,
     isSessionComplete, sessionSummary, handleTopicChange, handleDifficultyChange,
     handleStatusFilter, handleResetFilters, handleStudyReviewQueue,

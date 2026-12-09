@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useId, useRef } from "react";
 import {
   Bookmark,
   Check,
@@ -33,6 +34,11 @@ export interface ActiveStudyCardProps {
   cardPosition: number;
   totalFiltered: number;
   revealed: boolean;
+  /**
+   * Monotonic counter incremented on explicit reveal actions (button activation or Space shortcut)
+   * so focus moves to the explanation only on user reveal, never on initial render, stepping, or Undo.
+   */
+  revealFocusSignal?: number;
   isBookmarked: boolean;
   isMastered: boolean;
   isReview: boolean;
@@ -51,6 +57,7 @@ export function ActiveStudyCard({
   cardPosition,
   totalFiltered,
   revealed,
+  revealFocusSignal,
   isBookmarked,
   isMastered,
   isReview,
@@ -62,6 +69,40 @@ export function ActiveStudyCard({
   const rotate = useTransform(dragX, [-220, 0, 220], [-7, 0, 7]);
   const rightStampOpacity = useTransform(dragX, [25, 110], [0, 1]);
   const leftStampOpacity = useTransform(dragX, [-110, -25], [1, 0]);
+
+  const explanationId = useId();
+  const explanationRegionRef = useRef<HTMLElement>(null);
+  const pendingRevealFocusRef = useRef(false);
+  const lastCardIdRef = useRef(card.id);
+  const lastRevealSignalRef = useRef(revealFocusSignal);
+
+  useEffect(() => {
+    const cardChanged = card.id !== lastCardIdRef.current;
+    lastCardIdRef.current = card.id;
+
+    const signalAdvanced =
+      revealFocusSignal !== undefined &&
+      revealFocusSignal !== lastRevealSignalRef.current;
+    lastRevealSignalRef.current = revealFocusSignal;
+
+    // Discard any pending local button-reveal focus if the card unrevealed or switched cards.
+    if (!revealed || cardChanged) {
+      pendingRevealFocusRef.current = false;
+      return;
+    }
+
+    if (pendingRevealFocusRef.current || signalAdvanced) {
+      pendingRevealFocusRef.current = false;
+      // Anchor keyboard and screen-reader focus inside the revealed explanation without jolting scroll.
+      explanationRegionRef.current?.focus({ preventScroll: true });
+    }
+  }, [card.id, revealed, revealFocusSignal]);
+
+  const handleRevealClick = () => {
+    // Track local button activation so standalone ActiveStudyCard callers also preserve focus on reveal.
+    pendingRevealFocusRef.current = true;
+    onReveal();
+  };
 
   const handleDragEnd = (
     _event: MouseEvent | TouchEvent | PointerEvent,
@@ -173,52 +214,62 @@ export function ActiveStudyCard({
           <Button
             variant="primary"
             size="lg"
-            onClick={onReveal}
+            onClick={handleRevealClick}
             className="w-full"
           >
-            <Eye className="h-4 w-4" />
+            <Eye className="h-4 w-4" aria-hidden="true" />
             Reveal explanation
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col gap-4 border-t border-border pt-4">
-          <p
-            // Re-enable text selection and stop pointer capture so learners can highlight explanations without dragging the card.
-            className="select-text cursor-text text-sm leading-relaxed text-foreground/90 sm:text-[15px]"
-            onPointerDownCapture={(e) => e.stopPropagation()}
+        <div className="border-t border-border pt-4">
+          <section
+            ref={explanationRegionRef}
+            tabIndex={-1}
+            aria-label="Explanation"
+            aria-describedby={explanationId}
+            // Programmatic focus target with focus-visible-only outline so keyboard reveal stays anchored without mouse outlines.
+            className="flex flex-col gap-4 rounded-lg focus:outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
           >
-            {card.explanation}
-          </p>
-
-          <ExampleBlock example={card.example} />
-
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Swipe left to review, right if you got it</span>
-          </div>
-
-          <div
-            className="flex flex-wrap items-center gap-3"
-            onPointerDownCapture={(e) => e.stopPropagation()}
-          >
-            <Button
-              variant="warning"
-              size="lg"
-              onClick={() => onMark("review", -1)}
-              className="flex-1"
+            <p
+              id={explanationId}
+              // Re-enable text selection and stop pointer capture so learners can highlight explanations without dragging the card.
+              className="select-text cursor-text text-sm leading-relaxed text-foreground/90 sm:text-[15px]"
+              onPointerDownCapture={(e) => e.stopPropagation()}
             >
-              <RotateCcw className="h-4 w-4" />
-              Review again
-            </Button>
-            <Button
-              variant="success"
-              size="lg"
-              onClick={() => onMark("mastered", 1)}
-              className="flex-1"
+              {card.explanation}
+            </p>
+
+            <ExampleBlock example={card.example} />
+
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Swipe left to review, right if you got it</span>
+            </div>
+
+            <div
+              className="flex flex-wrap items-center gap-3"
+              onPointerDownCapture={(e) => e.stopPropagation()}
             >
-              <Check className="h-4 w-4" />
-              Got it
-            </Button>
-          </div>
+              <Button
+                variant="warning"
+                size="lg"
+                onClick={() => onMark("review", -1)}
+                className="flex-1"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Review again
+              </Button>
+              <Button
+                variant="success"
+                size="lg"
+                onClick={() => onMark("mastered", 1)}
+                className="flex-1"
+              >
+                <Check className="h-4 w-4" />
+                Got it
+              </Button>
+            </div>
+          </section>
         </div>
       )}
 

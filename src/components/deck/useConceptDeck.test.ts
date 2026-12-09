@@ -849,4 +849,36 @@ describe("useConceptDeck", () => {
       playSoundSpy.mockRestore();
     }
   });
+
+  it("increments revealFocusSignal only on explicit unrevealed -> revealed transitions, never on repeat reveal, stepping, or undo", () => {
+    const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+
+    expect(result.current.revealFocusSignal).toBe(0);
+
+    // Explicit reveal increments signal once.
+    act(() => result.current.handleReveal());
+    expect(result.current.revealed).toBe(true);
+    expect(result.current.revealFocusSignal).toBe(1);
+
+    // Repeat handleReveal while already revealed is a no-op.
+    act(() => result.current.handleReveal());
+    expect(result.current.revealFocusSignal).toBe(1);
+
+    // Triage, step, and undo never increment revealFocusSignal.
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.revealFocusSignal).toBe(1);
+
+    act(() => result.current.handleStep(-1));
+    expect(result.current.revealFocusSignal).toBe(1);
+
+    act(() => result.current.handleUndo());
+    expect(result.current.revealed).toBe(true);
+    expect(result.current.revealFocusSignal).toBe(1);
+
+    // Revealing again after stepping to an unrevealed card increments to 2.
+    act(() => result.current.handleStep(1));
+    expect(result.current.revealed).toBe(false);
+    act(() => result.current.handleReveal());
+    expect(result.current.revealFocusSignal).toBe(2);
+  });
 });

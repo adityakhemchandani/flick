@@ -743,4 +743,90 @@ describe("ConceptDeck", () => {
       screen.queryByRole("button", { name: /Study weakest/i }),
     ).not.toBeInTheDocument();
   });
+
+  it("preserves keyboard focus inside the revealed explanation on button or Space reveal without stealing focus on initial render, stepping, or Undo", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    render(<ConceptDeck cards={threeCards} />);
+
+    // Initial render must not steal focus.
+    expect(document.activeElement).toBe(document.body);
+
+    // 1. Activating a focused "Reveal explanation" button moves focus into the card's Explanation region instead of document.body.
+    const firstCard = getCardArticle("Idempotent HTTP Methods");
+    const revealBtn = within(firstCard).getByRole("button", {
+      name: "Reveal explanation",
+    });
+    revealBtn.focus();
+    expect(document.activeElement).toBe(revealBtn);
+    fireEvent.click(revealBtn);
+
+    const firstExplanation = within(firstCard).getByRole("region", {
+      name: "Explanation",
+    });
+    expect(firstExplanation).toHaveAttribute("tabindex", "-1");
+    expect(firstExplanation).toHaveAccessibleDescription(
+      TEST_CARDS[0].explanation,
+    );
+    expect(document.activeElement).toBe(firstExplanation);
+    expect(firstCard).toContainElement(firstExplanation);
+    expect(document.activeElement).not.toBe(document.body);
+
+    // Keyboard triage shortcut ("2" = Got it) works immediately while Explanation holds focus.
+    fireEvent.keyDown(firstExplanation, { key: "2" });
+    expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
+
+    // 2. Multi-card Undo (via Z shortcut while Next is focused) restores Card 1 revealed without stealing focus from Next.
+    const nextBtn = screen.getByRole("button", { name: "Next" });
+    nextBtn.focus();
+    fireEvent.keyDown(nextBtn, { key: "z" });
+    const restoredCard = getCardArticle("Idempotent HTTP Methods");
+    expect(
+      within(restoredCard).getByRole("region", { name: "Explanation" }),
+    ).toBeInTheDocument();
+    expect(document.activeElement).toBe(nextBtn);
+
+    // 3. Same-card Undo (mark Card 1 -> step back to Card 1 unrevealed -> press Z while Previous is focused)
+    // must NOT steal focus when the same mounted card transitions revealed: false -> true.
+    fireEvent.click(
+      within(restoredCard).getByRole("button", { name: "Got it" }),
+    );
+    const prevBtn = screen.getByRole("button", { name: "Previous" });
+    prevBtn.focus();
+    fireEvent.click(prevBtn);
+    expect(document.activeElement).toBe(prevBtn);
+    expect(
+      within(getCardArticle("Idempotent HTTP Methods")).getByRole("button", {
+        name: "Reveal explanation",
+      }),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(prevBtn, { key: "z" });
+    expect(
+      within(getCardArticle("Idempotent HTTP Methods")).getByRole("region", {
+        name: "Explanation",
+      }),
+    ).toBeInTheDocument();
+    expect(document.activeElement).toBe(prevBtn);
+
+    // 4. Stepping with Next keeps focus on Next and does not focus any card region.
+    nextBtn.focus();
+    fireEvent.click(nextBtn);
+    expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
+    expect(document.activeElement).toBe(nextBtn);
+
+    // 5. Global Space shortcut reveal moves focus cleanly into the active card's Explanation region.
+    nextBtn.blur();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+
+    const secondCard = getCardArticle("PostgreSQL MVCC");
+    const secondExplanation = within(secondCard).getByRole("region", {
+      name: "Explanation",
+    });
+    expect(document.activeElement).toBe(secondExplanation);
+    expect(secondCard).toContainElement(secondExplanation);
+    expect(secondExplanation).toHaveAccessibleDescription(
+      TEST_CARDS[1].explanation,
+    );
+  });
 });

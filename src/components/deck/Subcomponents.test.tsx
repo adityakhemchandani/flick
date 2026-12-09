@@ -392,4 +392,173 @@ describe("Extracted ConceptDeck sub-components", () => {
 
     scenarioArticle.removeEventListener("pointerdown", scenarioPointerDown);
   });
+
+  it("moves focus to the revealed explanation region on explicit reveal without stealing focus on initial render or prop updates", () => {
+    const onReveal = vi.fn();
+    const onMark = vi.fn();
+    const onBookmark = vi.fn();
+    const dragX = motionValue(0);
+
+    // Initial render with revealed={true} must NOT steal focus from an external element.
+    const externalButton = document.createElement("button");
+    document.body.appendChild(externalButton);
+    externalButton.focus();
+
+    try {
+      const { rerender, unmount } = render(
+        <ActiveStudyCard
+          card={TEST_CARDS[0]}
+          cardPosition={1}
+          totalFiltered={2}
+          revealed={true}
+          revealFocusSignal={0}
+          isBookmarked={false}
+          isMastered={false}
+          isReview={false}
+          dragX={dragX}
+          onReveal={onReveal}
+          onMark={onMark}
+          onBookmark={onBookmark}
+        />,
+      );
+
+      const initialRegion = screen.getByRole("region", { name: "Explanation" });
+      expect(initialRegion).toHaveAttribute("tabindex", "-1");
+      expect(initialRegion).toHaveAccessibleDescription(
+        TEST_CARDS[0].explanation,
+      );
+      expect(initialRegion).toHaveClass(
+        "focus-visible:outline-solid",
+        "focus-visible:outline-2",
+      );
+      expect(document.activeElement).toBe(externalButton);
+
+      // Switching cards while revealed={true} must NOT steal focus either.
+      rerender(
+        <ActiveStudyCard
+          card={TEST_CARDS[1]}
+          cardPosition={2}
+          totalFiltered={2}
+          revealed={true}
+          revealFocusSignal={0}
+          isBookmarked={false}
+          isMastered={false}
+          isReview={false}
+          dragX={dragX}
+          onReveal={onReveal}
+          onMark={onMark}
+          onBookmark={onBookmark}
+        />,
+      );
+      expect(document.activeElement).toBe(externalButton);
+      unmount();
+
+      // Starting unrevealed: activating "Reveal explanation" moves focus into the explanation region.
+      const { rerender: rerenderCard } = render(
+        <ActiveStudyCard
+          card={TEST_CARDS[0]}
+          cardPosition={1}
+          totalFiltered={2}
+          revealed={false}
+          isBookmarked={false}
+          isMastered={false}
+          isReview={false}
+          dragX={dragX}
+          onReveal={onReveal}
+          onMark={onMark}
+          onBookmark={onBookmark}
+        />,
+      );
+
+      const revealBtn = screen.getByRole("button", {
+        name: "Reveal explanation",
+      });
+      revealBtn.focus();
+      expect(document.activeElement).toBe(revealBtn);
+      fireEvent.click(revealBtn);
+
+      rerenderCard(
+        <ActiveStudyCard
+          card={TEST_CARDS[0]}
+          cardPosition={1}
+          totalFiltered={2}
+          revealed={true}
+          isBookmarked={false}
+          isMastered={false}
+          isReview={false}
+          dragX={dragX}
+          onReveal={onReveal}
+          onMark={onMark}
+          onBookmark={onBookmark}
+        />,
+      );
+
+      const article = screen.getByRole("article");
+      const explanationRegion = screen.getByRole("region", {
+        name: "Explanation",
+      });
+      expect(document.activeElement).toBe(explanationRegion);
+      expect(article).toContainElement(explanationRegion);
+      expect(document.activeElement).not.toBe(document.body);
+
+      // Unrevealing and re-revealing via prop alone (e.g., Undo) without a reveal signal must NOT steal focus.
+      rerenderCard(
+        <ActiveStudyCard
+          card={TEST_CARDS[0]}
+          cardPosition={1}
+          totalFiltered={2}
+          revealed={false}
+          revealFocusSignal={1}
+          isBookmarked={false}
+          isMastered={false}
+          isReview={false}
+          dragX={dragX}
+          onReveal={onReveal}
+          onMark={onMark}
+          onBookmark={onBookmark}
+        />,
+      );
+      externalButton.focus();
+      rerenderCard(
+        <ActiveStudyCard
+          card={TEST_CARDS[0]}
+          cardPosition={1}
+          totalFiltered={2}
+          revealed={true}
+          revealFocusSignal={1}
+          isBookmarked={false}
+          isMastered={false}
+          isReview={false}
+          dragX={dragX}
+          onReveal={onReveal}
+          onMark={onMark}
+          onBookmark={onBookmark}
+        />,
+      );
+      expect(document.activeElement).toBe(externalButton);
+
+      // Incrementing revealFocusSignal (e.g., global Space reveal) moves focus into the explanation region.
+      rerenderCard(
+        <ActiveStudyCard
+          card={TEST_CARDS[0]}
+          cardPosition={1}
+          totalFiltered={2}
+          revealed={true}
+          revealFocusSignal={2}
+          isBookmarked={false}
+          isMastered={false}
+          isReview={false}
+          dragX={dragX}
+          onReveal={onReveal}
+          onMark={onMark}
+          onBookmark={onBookmark}
+        />,
+      );
+      expect(document.activeElement).toBe(
+        screen.getByRole("region", { name: "Explanation" }),
+      );
+    } finally {
+      externalButton.remove();
+    }
+  });
 });
