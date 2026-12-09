@@ -47,6 +47,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     masteredCount,
     reviewCount,
     bookmarkedCount,
+    weakestTopic,
+    canStudyWeakestTopic,
     topics,
     filteredCards,
     safeIndex,
@@ -64,6 +66,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     handleStatusFilter,
     handleResetFilters,
     handleStudyReviewQueue,
+    handleStudyWeakestTopic,
     handleStudyAgain,
     handleJumpToCard,
     handleStep,
@@ -75,6 +78,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     isSearchOpen,
     onToggleSearch: handleToggleSearch,
   });
+
+  const actionableWeakestTopic = canStudyWeakestTopic ? weakestTopic : null;
 
   const handleSelectSearchCard = useCallback(
     (cardId: string) => {
@@ -104,10 +109,12 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
           selectedTopic={selectedTopic}
           selectedDifficulty={selectedDifficulty}
           statusFilter={statusFilter}
+          weakestTopic={actionableWeakestTopic}
           getTopicStats={getTopicStats}
           onTopicChange={handleTopicChange}
           onDifficultyChange={handleDifficultyChange}
           onStatusFilter={handleStatusFilter}
+          onStudyWeakestTopic={handleStudyWeakestTopic}
         />
 
         {/* Center: Mobile Filters + Prominent 3-Card Physical Stack */}
@@ -133,9 +140,11 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               <SessionSummaryCard
                 summary={sessionSummary}
                 reviewQueueCount={reviewCount}
+                weakestTopic={actionableWeakestTopic}
                 hasActiveFilters={hasActiveFilters}
                 canStudyAgain={filteredCards.length > 0}
                 onStudyReviewQueue={handleStudyReviewQueue}
+                onStudyWeakestTopic={handleStudyWeakestTopic}
                 onStudyAgain={handleStudyAgain}
                 onResetFilters={handleResetFilters}
               />

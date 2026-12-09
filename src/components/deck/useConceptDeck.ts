@@ -13,16 +13,10 @@ import {
 } from "@/lib/progress/storage";
 import { playSound } from "@/lib/sound";
 import type {
-  SessionCompleteReason,
-  SessionTriageMap,
-  StatusFilter,
-  UndoSnapshot,
+  SessionCompleteReason, SessionTriageMap, StatusFilter, UndoSnapshot,
 } from "./constants";
-import { computeProgressCounts, resolveRestoredUndo } from "./filterDeckCards";
-import {
-  buildSessionSummary,
-  resolveSessionTriageTransition,
-} from "./sessionSummary";
+import { resolveRestoredUndo } from "./filterDeckCards";
+import { buildSessionSummary, resolveSessionTriageTransition } from "./sessionSummary";
 import { useDeckFilters } from "./useDeckFilters";
 import { useDeckKeyboardShortcuts } from "./useDeckKeyboardShortcuts";
 
@@ -62,11 +56,14 @@ export function useConceptDeck(
   );
 
   const {
-    selectedTopic, selectedDifficulty, statusFilter, sessionOrderIds,
-    topics, filteredCards, hasActiveFilters, setSelectedTopic,
-    setSelectedDifficulty, setSessionOrderIds, lockSessionOrder,
-    resolveJump, toggleStatusFilter, applyFilters, clearFilters, getTopicStats,
+    sessionOrderIds, setSelectedTopic, setSelectedDifficulty, setSessionOrderIds,
+    lockSessionOrder, resolveJump, toggleStatusFilter, applyFilters, clearFilters,
+    ...filterState
   } = useDeckFilters(cards, progress);
+  const {
+    selectedTopic, selectedDifficulty, statusFilter, filteredCards,
+    weakestTopic, canStudyWeakestTopic,
+  } = filterState;
 
   const safeIndex =
     filteredCards.length === 0 ? 0 : currentIndex % filteredCards.length;
@@ -120,6 +117,14 @@ export function useConceptDeck(
     restartPass();
     playSound("tick");
   }, [applyFilters, restartPass]);
+
+  const handleStudyWeakestTopic = useCallback(() => {
+    if (!weakestTopic || !canStudyWeakestTopic) return;
+    // Reset difficulty and queue filters so every card in the weakest topic is immediately reachable.
+    applyFilters({ selectedTopic: weakestTopic, selectedDifficulty: "all", statusFilter: "all" });
+    restartPass();
+    playSound("tick");
+  }, [applyFilters, canStudyWeakestTopic, restartPass, weakestTopic]);
 
   const handleStudyAgain = useCallback(() => {
     restartPass();
@@ -265,9 +270,6 @@ export function useConceptDeck(
   const sessionSummary = sessionCompleteReason
     ? buildSessionSummary(sessionTriage, sessionCompleteReason)
     : null;
-  // Intersect persisted IDs with active cards so stale localStorage entries cannot inflate counts or badges.
-  const { masteredCount, reviewCount, bookmarkedCount } =
-    computeProgressCounts(cards, progress);
 
   useDeckKeyboardShortcuts({
     hasActiveCard: Boolean(activeCard) && !isSessionComplete,
@@ -285,16 +287,13 @@ export function useConceptDeck(
   const isBookmarked = Boolean(activeCard && progress.bookmarkedIds.includes(activeCard.id));
   const isMastered = Boolean(activeCard && progress.masteredIds.includes(activeCard.id));
   const isReview = Boolean(activeCard && progress.reviewIds.includes(activeCard.id));
-  const peekCount = Math.min(3, Math.max(0, filteredCards.length - 1));
 
   return {
-    selectedTopic, selectedDifficulty, statusFilter, revealed: effectiveRevealed,
-    undoSnapshot, dragX, nextCardScale, progress, masteredCount, reviewCount,
-    bookmarkedCount, topics, filteredCards, safeIndex, activeCard,
-    isBookmarked, isMastered, isReview, isSessionComplete, sessionSummary,
-    hasActiveFilters, peekCount, getTopicStats,
-    handleTopicChange, handleDifficultyChange, handleStatusFilter,
-    handleResetFilters, handleStudyReviewQueue, handleStudyAgain,
-    handleJumpToCard, handleStep, handleMark, handleBookmark, handleUndo, handleReveal,
+    ...filterState, revealed: effectiveRevealed, undoSnapshot, dragX, nextCardScale,
+    progress, safeIndex, activeCard, isBookmarked, isMastered, isReview,
+    isSessionComplete, sessionSummary, handleTopicChange, handleDifficultyChange,
+    handleStatusFilter, handleResetFilters, handleStudyReviewQueue,
+    handleStudyWeakestTopic, handleStudyAgain, handleJumpToCard, handleStep,
+    handleMark, handleBookmark, handleUndo, handleReveal,
   };
 }

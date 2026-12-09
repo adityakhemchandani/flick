@@ -596,9 +596,11 @@ describe("ConceptDeck", () => {
       }),
     );
 
-    // Server render uses EMPTY_PROGRESS -> static card-web ("Idempotent HTTP Methods") is rendered first
+    // Server render uses EMPTY_PROGRESS -> static card-web ("Idempotent HTTP Methods") and first-topic weakest CTA render
     const serverHtml = renderToString(<ConceptDeck cards={threeCards} />);
     expect(serverHtml).toContain("Idempotent HTTP Methods");
+    expect(serverHtml).toContain("Study weakest topic");
+    expect(serverHtml).toContain("Backend &amp; APIs");
 
     const container = document.createElement("div");
     container.innerHTML = serverHtml;
@@ -616,6 +618,12 @@ describe("ConceptDeck", () => {
       expect(consoleErrorSpy).not.toHaveBeenCalled();
       // Post-hydration client snapshot re-prioritizes review card ("CAP Theorem") to the top
       expect(within(container).getByText("CAP Theorem")).toBeInTheDocument();
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      expect(
+        within(desktop).getByRole("button", { name: "Study weakest topic" }),
+      ).toHaveAccessibleDescription(/Distributed Systems\s*0\/1/i);
     } finally {
       act(() => {
         root?.unmount();
@@ -623,5 +631,116 @@ describe("ConceptDeck", () => {
       container.remove();
       consoleErrorSpy.mockRestore();
     }
+  });
+
+  it("supports one-click Study Weakest Topic from DeckFiltersSidebar and SessionSummaryCard and hides it when solely selected or 100% mastered", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: ["card-cap"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    render(<ConceptDeck cards={threeCards} />);
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+
+    // Narrow to another topic + difficulty so Study weakest topic must reset both
+    fireEvent.click(within(desktop).getByRole("button", { name: /Backend & APIs/i }));
+    fireEvent.click(within(desktop).getByRole("button", { name: "Advanced" }));
+    expect(
+      screen.getByText("No cards match the current filter."),
+    ).toBeInTheDocument();
+
+    const sidebarWeakestBtn = within(desktop).getByRole("button", {
+      name: "Study weakest topic",
+    });
+    expect(sidebarWeakestBtn).toHaveAccessibleDescription(
+      /Distributed Systems\s*0\/1/i,
+    );
+
+    fireEvent.click(sidebarWeakestBtn);
+    expect(screen.getByText("CAP Theorem")).toBeInTheDocument();
+    expect(
+      within(desktop).getByRole("button", { name: /Distributed Systems/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(within(desktop).getByRole("button", { name: "All" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // Hidden while Distributed Systems is already solely selected
+    expect(
+      within(desktop).queryByRole("button", { name: "Study weakest topic" }),
+    ).not.toBeInTheDocument();
+
+    // Marking "Review again" keeps Distributed Systems as weakestTopic (0/1), yet SessionSummaryCard
+    // still hides "Study weakest" because Distributed Systems is already solely selected
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review again" }));
+    expect(
+      screen.getByRole("heading", { name: "Session complete" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Study weakest/i }),
+    ).not.toBeInTheDocument();
+
+    // Narrowing difficulty on the weakest topic re-exposes the CTA in both sidebar and summary,
+    // and clicking the summary CTA broadens difficulty back to "All"
+    fireEvent.click(within(desktop).getByRole("button", { name: "Advanced" }));
+    expect(
+      within(desktop).getByRole("button", { name: "Study weakest topic" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review again" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Study weakest: Distributed Systems",
+      }),
+    );
+    expect(within(desktop).getByRole("button", { name: "All" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // Master CAP Theorem -> Session complete; weakest topic shifts to Data & Storage (0/1)
+    fireEvent.click(screen.getByRole("button", { name: "Reveal explanation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Session complete" }),
+    ).toBeInTheDocument();
+    const summaryWeakestBtn = screen.getByRole("button", {
+      name: "Study weakest: Data & Storage",
+    });
+    fireEvent.click(summaryWeakestBtn);
+
+    expect(
+      screen.queryByRole("heading", { name: "Session complete" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
+    expect(
+      within(desktop).getByRole("button", { name: /Data & Storage/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(desktop).queryByRole("button", { name: "Study weakest topic" }),
+    ).not.toBeInTheDocument();
+
+    // Keyboard shortcuts immediately work on the newly focused weakest-topic pass -> Space reveals
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    expect(screen.getByText(TEST_CARDS[1].explanation)).toBeInTheDocument();
+    // Master PostgreSQL MVCC -> 100% mastered across all topics -> weakest CTA disappears everywhere
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Session complete" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Study weakest/i }),
+    ).not.toBeInTheDocument();
   });
 });

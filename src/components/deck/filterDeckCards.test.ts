@@ -4,6 +4,7 @@ import type { ProgressState } from "@/lib/progress/storage";
 import {
   computeProgressCounts,
   filterDeckCards,
+  findWeakestTopic,
   resolveDeckJump,
 } from "./filterDeckCards";
 
@@ -194,5 +195,115 @@ describe("resolveDeckJump", () => {
         "missing-card",
       ),
     ).toBeNull();
+  });
+});
+
+describe("findWeakestTopic", () => {
+  const multiCardDeck = [
+    ...ALL_CARDS,
+    { ...TEST_CARDS[0], id: "card-web-2", title: "HTTP Caching" },
+    { ...TEST_CARDS[1], id: "card-db-2", title: "B-Tree Indexes" },
+    { ...CAP_CARD, id: "card-cap-2", title: "Raft Consensus" },
+    { ...CAP_CARD, id: "card-cap-3", title: "Vector Clocks" },
+  ];
+
+  it("returns null for an empty deck or when every topic is 100% mastered", () => {
+    expect(findWeakestTopic([], EMPTY_PROGRESS)).toBeNull();
+
+    expect(
+      findWeakestTopic(ALL_CARDS, {
+        masteredIds: ALL_CARDS.map((card) => card.id),
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    ).toBeNull();
+  });
+
+  it("picks the topic with the strictly lowest mastered / total ratio rather than raw mastered or unmastered counts", () => {
+    // distributed-systems has MORE mastered cards (2 > 1) than backend-apis/data-storage,
+    // yet a strictly lower ratio: 2/5 (40%) vs 1/2 (50%).
+    const fiveCapDeck = [
+      ...multiCardDeck,
+      { ...CAP_CARD, id: "card-cap-4", title: "Paxos" },
+      { ...CAP_CARD, id: "card-cap-5", title: "Gossip Protocol" },
+    ];
+    expect(
+      findWeakestTopic(fiveCapDeck, {
+        masteredIds: ["card-web", "card-db", "card-cap", "card-cap-2"],
+        reviewIds: ["card-web-2"],
+        bookmarkedIds: [],
+      }),
+    ).toBe("distributed-systems");
+
+    // Conversely, a 0/1 (0%) topic with FEWER unmastered cards (1) beats a 1/3 (33.3%) topic with 2 unmastered cards.
+    const singleBackendDeck = [
+      TEST_CARDS[0],
+      CAP_CARD,
+      { ...CAP_CARD, id: "card-cap-2", title: "Raft Consensus" },
+      { ...CAP_CARD, id: "card-cap-3", title: "Vector Clocks" },
+    ];
+    expect(
+      findWeakestTopic(singleBackendDeck, {
+        masteredIds: ["card-cap"],
+        reviewIds: ["card-cap-2", "card-cap-3"],
+        bookmarkedIds: [],
+      }),
+    ).toBe("backend-apis");
+  });
+
+  it("breaks equal-ratio ties (including across unequal topic sizes) by highest active reviewIds count and ignores stale or duplicate IDs", () => {
+    // backend-apis: 1/2 (50%, 0 active review), data-storage: 1/2 (50%, 1 active review), distributed-systems: 3/3 (100%, skipped)
+    // Stale/duplicate review IDs must not inflate counts.
+    const progress: ProgressState = {
+      masteredIds: [
+        "card-web",
+        "card-web",
+        "card-db",
+        "card-cap",
+        "card-cap-2",
+        "card-cap-3",
+        "stale-mastered",
+      ],
+      reviewIds: [
+        "stale-review-1",
+        "stale-review-2",
+        "card-db-2",
+        "card-db-2",
+      ],
+      bookmarkedIds: [],
+    };
+
+    expect(findWeakestTopic(multiCardDeck, progress)).toBe("data-storage");
+
+    // Unequal topic sizes with identical ratio: backend-apis 1/2 (50%, 1 review) vs distributed-systems 2/4 (50%, 2 reviews)
+    const unequalTieDeck = [
+      ...multiCardDeck,
+      { ...CAP_CARD, id: "card-cap-4", title: "Paxos" },
+    ];
+    expect(
+      findWeakestTopic(unequalTieDeck, {
+        masteredIds: ["card-web", "card-db", "card-db-2", "card-cap", "card-cap-2"],
+        reviewIds: ["card-web-2", "card-cap-3", "card-cap-4"],
+        bookmarkedIds: [],
+      }),
+    ).toBe("distributed-systems");
+  });
+
+  it("breaks equal-ratio and equal-review ties by stable deck topic order", () => {
+    // All topics at 0% mastery with 0 reviewIds -> first topic in deck order wins
+    expect(findWeakestTopic(ALL_CARDS, EMPTY_PROGRESS)).toBe("backend-apis");
+
+    // Reversing deck order changes stable tie-breaker to first-seen topic
+    expect(
+      findWeakestTopic([...ALL_CARDS].reverse(), EMPTY_PROGRESS),
+    ).toBe("distributed-systems");
+
+    // Equal non-zero ratio (1/2 vs 1/2) and equal review count (1 vs 1) -> earlier topic wins
+    const tiedProgress: ProgressState = {
+      masteredIds: ["card-web", "card-db", "card-cap", "card-cap-2", "card-cap-3"],
+      reviewIds: ["card-web-2", "card-db-2"],
+      bookmarkedIds: [],
+    };
+    expect(findWeakestTopic(multiCardDeck, tiedProgress)).toBe("backend-apis");
   });
 });

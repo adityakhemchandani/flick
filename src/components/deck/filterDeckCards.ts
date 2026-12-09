@@ -147,6 +147,74 @@ export function computeProgressCounts(
 }
 
 /**
+ * Identifies the topic with the lowest `mastered / total` ratio, breaking ties by
+ * highest active `reviewIds` count in that topic and then stable deck topic order.
+ * Returns `null` when the deck is empty or every topic is 100% mastered.
+ */
+export function findWeakestTopic(
+  cards: readonly Card[],
+  progress: ProgressState,
+): Topic | null {
+  if (cards.length === 0) {
+    return null;
+  }
+
+  const masteredSet = new Set(progress.masteredIds);
+  const reviewSet = new Set(progress.reviewIds);
+  // Map preserves first-seen deck topic order for deterministic tie-breaking.
+  const topicMetrics = new Map<
+    Topic,
+    { mastered: number; review: number; total: number }
+  >();
+
+  for (const card of cards) {
+    const entry = topicMetrics.get(card.topic) ?? {
+      mastered: 0,
+      review: 0,
+      total: 0,
+    };
+    entry.total += 1;
+    if (masteredSet.has(card.id)) {
+      entry.mastered += 1;
+    }
+    if (reviewSet.has(card.id)) {
+      entry.review += 1;
+    }
+    topicMetrics.set(card.topic, entry);
+  }
+
+  let weakestTopic: Topic | null = null;
+  let weakestStats: { mastered: number; review: number; total: number } | null =
+    null;
+
+  for (const [topic, stats] of topicMetrics) {
+    if (stats.mastered >= stats.total) {
+      continue;
+    }
+
+    if (!weakestStats) {
+      weakestTopic = topic;
+      weakestStats = stats;
+      continue;
+    }
+
+    // Cross-multiply integer ratios to avoid floating-point rounding drift when comparing fractions.
+    const candidateCross = stats.mastered * weakestStats.total;
+    const currentCross = weakestStats.mastered * stats.total;
+
+    if (
+      candidateCross < currentCross ||
+      (candidateCross === currentCross && stats.review > weakestStats.review)
+    ) {
+      weakestTopic = topic;
+      weakestStats = stats;
+    }
+  }
+
+  return weakestTopic;
+}
+
+/**
  * Merges an undo triage snapshot with live bookmark IDs and clamps the restored index
  * against the resulting filtered deck length to prevent wrap-around when bookmarks shrink.
  */

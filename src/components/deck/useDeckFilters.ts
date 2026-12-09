@@ -5,7 +5,13 @@ import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
 import { applyCardOrder, orderCardsByPriority } from "@/lib/progress/priority";
 import type { ProgressState } from "@/lib/progress/storage";
 import type { StatusFilter, TopicStats } from "./constants";
-import { computeTopicStats, filterDeckCards, resolveDeckJump } from "./filterDeckCards";
+import {
+  computeProgressCounts,
+  computeTopicStats,
+  filterDeckCards,
+  findWeakestTopic,
+  resolveDeckJump,
+} from "./filterDeckCards";
 
 /**
  * Filter state snapshot applied atomically during resets, review queue switches, or undo.
@@ -46,10 +52,25 @@ export function useDeckFilters(
     statusFilter,
     progress,
   });
+  const peekCount = Math.min(3, Math.max(0, filteredCards.length - 1));
   const hasActiveFilters =
     selectedTopic !== "all" ||
     selectedDifficulty !== "all" ||
     statusFilter !== "all";
+  // Intersect persisted IDs with active cards so stale localStorage entries cannot inflate counts or badges.
+  const { masteredCount, reviewCount, bookmarkedCount } = computeProgressCounts(
+    cards,
+    progress,
+  );
+  const weakestTopic = findWeakestTopic(cards, progress);
+  // Only expose the one-click weakest-topic action when it would change or broaden the active filter view.
+  const canStudyWeakestTopic =
+    weakestTopic !== null &&
+    !(
+      selectedTopic === weakestTopic &&
+      selectedDifficulty === "all" &&
+      statusFilter === "all"
+    );
 
   const applyFilters = useCallback((patch: DeckFilterPatch) => {
     setSelectedTopic(patch.selectedTopic);
@@ -96,7 +117,13 @@ export function useDeckFilters(
     sessionOrderIds,
     topics,
     filteredCards,
+    peekCount,
     hasActiveFilters,
+    masteredCount,
+    reviewCount,
+    bookmarkedCount,
+    weakestTopic,
+    canStudyWeakestTopic,
     setSelectedTopic,
     setSelectedDifficulty,
     setSessionOrderIds,

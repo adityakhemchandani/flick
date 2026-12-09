@@ -1,3 +1,5 @@
+import { useId } from "react";
+import { Target } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { Difficulty, Topic } from "@/lib/cards/schema";
 import { cn } from "@/lib/utils";
@@ -21,10 +23,12 @@ export interface DeckFiltersSidebarProps {
   selectedTopic: Topic | "all";
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
+  weakestTopic: Topic | null;
   getTopicStats: (topic: Topic) => TopicStats;
   onTopicChange: (topic: Topic | "all") => void;
   onDifficultyChange: (difficulty: Difficulty | "all") => void;
   onStatusFilter: (next: StatusFilter) => void;
+  onStudyWeakestTopic: () => void;
 }
 
 /**
@@ -39,11 +43,27 @@ export function DeckFiltersSidebar({
   selectedTopic,
   selectedDifficulty,
   statusFilter,
+  weakestTopic,
   getTopicStats,
   onTopicChange,
   onDifficultyChange,
   onStatusFilter,
+  onStudyWeakestTopic,
 }: DeckFiltersSidebarProps) {
+  const weakestDescriptionId = useId();
+  // Guard at the component boundary as well so standalone renders also hide the CTA when solely selected.
+  const actionableWeakestTopic =
+    weakestTopic !== null &&
+    !(
+      selectedTopic === weakestTopic &&
+      selectedDifficulty === "all" &&
+      statusFilter === "all"
+    )
+      ? weakestTopic
+      : null;
+  const weakestStats = actionableWeakestTopic
+    ? getTopicStats(actionableWeakestTopic)
+    : null;
   return (
     <aside
       aria-label="Topics and filters"
@@ -94,6 +114,32 @@ export function DeckFiltersSidebar({
             );
           })}
         </nav>
+
+        {actionableWeakestTopic && weakestStats && (
+          <div className="mt-2.5 rounded-xl border border-border/80 bg-surface-muted/50 p-2.5">
+            <div
+              id={weakestDescriptionId}
+              className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground"
+            >
+              <span className="truncate font-medium text-foreground">
+                {TOPIC_LABELS[actionableWeakestTopic]}
+              </span>
+              <span className="shrink-0 font-mono">
+                {weakestStats.mastered}/{weakestStats.total}
+              </span>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onStudyWeakestTopic}
+              aria-describedby={weakestDescriptionId}
+              className="w-full justify-center"
+            >
+              <Target className="h-3.5 w-3.5" aria-hidden="true" />
+              Study weakest topic
+            </Button>
+          </div>
+        )}
 
         <div className="my-3 border-t border-border" />
 
