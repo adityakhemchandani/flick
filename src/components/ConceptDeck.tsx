@@ -40,6 +40,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     selectedDifficulty,
     statusFilter,
     revealed,
+    revealFocusSignal,
     undoSnapshot,
     dragX,
     nextCardScale,
@@ -194,6 +195,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                     cardPosition={safeIndex + 1}
                     totalFiltered={filteredCards.length}
                     revealed={revealed}
+                    revealFocusSignal={revealFocusSignal}
                     isBookmarked={isBookmarked}
                     isMastered={isMastered}
                     isReview={isReview}
