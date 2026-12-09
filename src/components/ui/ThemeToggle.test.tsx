@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -65,9 +66,11 @@ describe("ThemeToggle", () => {
 
     try {
       render(<ThemeToggle />);
-      expect(
-        screen.getByRole("button", { name: "Switch to dark mode" }),
-      ).toBeInTheDocument();
+      const fallbackBtn = screen.getByRole("button", {
+        name: "Switch to dark mode",
+      });
+      expect(fallbackBtn).toBeInTheDocument();
+      expect(fallbackBtn).toHaveAttribute("title", "Switch to dark mode");
       expect(document.documentElement.classList.contains("dark")).toBe(false);
       expect(warnSpy).toHaveBeenCalled();
     } finally {
@@ -103,17 +106,19 @@ describe("ThemeToggle", () => {
           fireEvent.click(
             screen.getByRole("button", { name: "Switch to dark mode" }),
           );
-          expect(
-            screen.getByRole("button", { name: "Switch to light mode" }),
-          ).toBeInTheDocument();
+          const quotaDarkBtn = screen.getByRole("button", {
+            name: "Switch to light mode",
+          });
+          expect(quotaDarkBtn).toBeInTheDocument();
+          expect(quotaDarkBtn).toHaveAttribute("title", "Switch to light mode");
           expect(document.documentElement.classList.contains("dark")).toBe(true);
 
-          fireEvent.click(
-            screen.getByRole("button", { name: "Switch to light mode" }),
-          );
-          expect(
-            screen.getByRole("button", { name: "Switch to dark mode" }),
-          ).toBeInTheDocument();
+          fireEvent.click(quotaDarkBtn);
+          const quotaLightBtn = screen.getByRole("button", {
+            name: "Switch to dark mode",
+          });
+          expect(quotaLightBtn).toBeInTheDocument();
+          expect(quotaLightBtn).toHaveAttribute("title", "Switch to dark mode");
           expect(document.documentElement.classList.contains("dark")).toBe(
             false,
           );
@@ -152,17 +157,19 @@ describe("ThemeToggle", () => {
           fireEvent.click(
             screen.getByRole("button", { name: "Switch to dark mode" }),
           );
-          expect(
-            screen.getByRole("button", { name: "Switch to light mode" }),
-          ).toBeInTheDocument();
+          const quotaDarkBtn = screen.getByRole("button", {
+            name: "Switch to light mode",
+          });
+          expect(quotaDarkBtn).toBeInTheDocument();
+          expect(quotaDarkBtn).toHaveAttribute("title", "Switch to light mode");
           expect(document.documentElement.classList.contains("dark")).toBe(true);
 
-          fireEvent.click(
-            screen.getByRole("button", { name: "Switch to light mode" }),
-          );
-          expect(
-            screen.getByRole("button", { name: "Switch to dark mode" }),
-          ).toBeInTheDocument();
+          fireEvent.click(quotaDarkBtn);
+          const quotaLightBtn = screen.getByRole("button", {
+            name: "Switch to dark mode",
+          });
+          expect(quotaLightBtn).toBeInTheDocument();
+          expect(quotaLightBtn).toHaveAttribute("title", "Switch to dark mode");
           expect(document.documentElement.classList.contains("dark")).toBe(
             false,
           );
@@ -251,19 +258,27 @@ describe("ThemeToggle", () => {
         { value: storedDarkThrowingWrite, configurable: true, writable: true },
         () => {
           render(<ThemeToggle />);
-          expect(
-            screen.getByRole("button", { name: "Switch to light mode" }),
-          ).toBeInTheDocument();
+          const hydratedDarkBtn = screen.getByRole("button", {
+            name: "Switch to light mode",
+          });
+          expect(hydratedDarkBtn).toBeInTheDocument();
+          expect(hydratedDarkBtn).toHaveAttribute(
+            "title",
+            "Switch to light mode",
+          );
           expect(document.documentElement.classList.contains("dark")).toBe(
             true,
           );
 
-          fireEvent.click(
-            screen.getByRole("button", { name: "Switch to light mode" }),
+          fireEvent.click(hydratedDarkBtn);
+          const toggledLightBtn = screen.getByRole("button", {
+            name: "Switch to dark mode",
+          });
+          expect(toggledLightBtn).toBeInTheDocument();
+          expect(toggledLightBtn).toHaveAttribute(
+            "title",
+            "Switch to dark mode",
           );
-          expect(
-            screen.getByRole("button", { name: "Switch to dark mode" }),
-          ).toBeInTheDocument();
           expect(document.documentElement.classList.contains("dark")).toBe(
             false,
           );
@@ -274,10 +289,37 @@ describe("ThemeToggle", () => {
     }
   });
 
-  it("renders deterministic SSR aria-label and title matching light mode before client hydration", () => {
+  it("renders deterministic SSR aria-label and title matching light mode and hydrates dark mode cleanly without mismatch", () => {
     window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
     const html = renderToString(<ThemeToggle />);
     expect(html).toContain('aria-label="Switch to dark mode"');
     expect(html).toContain('title="Switch to dark mode"');
+
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.appendChild(container);
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ThemeToggle />);
+      });
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+      const hydratedBtn = within(container).getByRole("button", {
+        name: "Switch to light mode",
+      });
+      expect(hydratedBtn).toHaveAttribute("title", "Switch to light mode");
+      expect(document.documentElement.classList.contains("dark")).toBe(true);
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
   });
 });
