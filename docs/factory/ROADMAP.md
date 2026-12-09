@@ -6,10 +6,12 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 1. **Habit Loop & Queue Isolation Features (Issues #53, #54)**
    - *Why*: Add a local-first daily study streak & daily goal counter (`#53`) and an `Unseen` queue filter (`#54`) so learners can track daily momentum and isolate unstudied concept cards.
-2. **Open Accessibility & UX Polish Queue (Issues #39, #41, #42)**
-   - *Why*: Respect `prefers-reduced-motion` + add `ThemeToggle` tooltip (`#39`), surface per-topic mastery counts & active-filter reset (`#41`), and preserve card-reveal keyboard focus (`#42`).
+2. **Open Accessibility & UX Polish Queue (Issues #39, #41, #57)**
+   - *Why*: Respect `prefers-reduced-motion` + add `ThemeToggle` tooltip (`#39`), surface per-topic mastery counts & active-filter reset (`#41`), and bring `Study Weakest Topic` parity to `DeckMobileFilters` (`#57`).
 
 ## Shipped Log
+
+- **Preserve Card-Reveal Keyboard Focus (Issue #42 / PR #58)**: Added a monotonic `revealFocusSignal` counter in `src/components/deck/useConceptDeck.ts` (incrementing strictly on explicit `handleReveal` unrevealed-to-revealed transitions, never on mount, stepping, or `Undo`) wired through `src/components/ConceptDeck.tsx`, wrapped the revealed explanation in `src/components/deck/ActiveStudyCard.tsx` with a semantic `<section tabIndex={-1} aria-label="Explanation" aria-describedby={explanationId}>` and `:focus-visible`-only outline styling (`focus({ preventScroll: true })`, `<Eye aria-hidden="true" />`, clearing stale pending focus on unreveal/card switch), and expanded unit, hook, and RTL coverage (`Subcomponents.test.tsx`, `useConceptDeck.test.ts`, `ConceptDeck.test.tsx`).
 
 - **Fix `QuickSearchPalette` Empty-Results Combobox ARIA State (Issue #50 / PR #56)**: Derived `hasResults = results.length > 0` in `src/components/deck/QuickSearchPalette.tsx` to bind `<input role="combobox">` `aria-expanded={hasResults}` and `aria-controls={hasResults ? listboxId : undefined}` directly to the mounted `<ul role="listbox">` (keeping `aria-activedescendant` omitted when empty), and expanded RTL coverage in `src/components/deck/QuickSearchPalette.test.tsx` for empty queries, empty-deck initialization, `ArrowDown`/`ArrowUp`/`Enter` no-ops, and ARIA restoration on `Clear search` or matching queries.
 
