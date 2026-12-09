@@ -135,6 +135,29 @@ describe("Extracted ConceptDeck sub-components", () => {
       screen.queryByRole("button", { name: "Study weakest topic" }),
     ).not.toBeInTheDocument();
 
+    // Visible again when weakestTopic is selected alongside a non-"all" difficulty or statusFilter
+    rerender(
+      <DeckFiltersSidebar
+        topics={["backend-apis", "data-storage"]}
+        totalCards={4}
+        masteredCount={1}
+        reviewCount={1}
+        bookmarkedCount={0}
+        selectedTopic="data-storage"
+        selectedDifficulty="all"
+        statusFilter="review"
+        weakestTopic="data-storage"
+        getTopicStats={() => ({ mastered: 0, total: 2 })}
+        onTopicChange={noop}
+        onDifficultyChange={noop}
+        onStatusFilter={noop}
+        onStudyWeakestTopic={onStudyWeakestTopic}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Study weakest topic" }),
+    ).toBeInTheDocument();
+
     rerender(
       <SessionSummaryCard
         summary={{
@@ -157,8 +180,35 @@ describe("Extracted ConceptDeck sub-components", () => {
     const summaryWeakestBtn = screen.getByRole("button", {
       name: "Study weakest: Distributed Systems",
     });
+    expect(summaryWeakestBtn).toHaveClass("bg-accent");
     fireEvent.click(summaryWeakestBtn);
     expect(onStudyWeakestTopic).toHaveBeenCalledTimes(1);
+
+    // Demotes weakest CTA to secondary when reviewQueueCount > 0 (review queue CTA takes primary)
+    rerender(
+      <SessionSummaryCard
+        summary={{
+          masteredCount: 1,
+          reviewCount: 1,
+          totalTriaged: 2,
+          reason: "deck-pass",
+        }}
+        reviewQueueCount={1}
+        weakestTopic="distributed-systems"
+        hasActiveFilters={false}
+        canStudyAgain={true}
+        onStudyReviewQueue={noop}
+        onStudyWeakestTopic={onStudyWeakestTopic}
+        onStudyAgain={noop}
+        onResetFilters={noop}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Study review queue (1)" }),
+    ).toHaveClass("bg-accent");
+    expect(
+      screen.getByRole("button", { name: "Study weakest: Distributed Systems" }),
+    ).not.toHaveClass("bg-accent");
 
     rerender(
       <SessionSummaryCard

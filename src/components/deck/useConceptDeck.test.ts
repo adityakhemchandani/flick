@@ -797,7 +797,7 @@ describe("useConceptDeck", () => {
       expect(result.current.revealed).toBe(true);
       expect(playSoundSpy).not.toHaveBeenCalled();
 
-      // Narrowing difficulty on the weakest topic makes canStudyWeakestTopic true again and resets difficulty on click
+      // Narrowing difficulty OR queue status on the weakest topic makes canStudyWeakestTopic true again and resets both on click
       act(() => {
         result.current.handleDifficultyChange("beginner");
       });
@@ -810,6 +810,23 @@ describe("useConceptDeck", () => {
       expect(result.current.selectedTopic).toBe("distributed-systems");
       expect(result.current.selectedDifficulty).toBe("all");
       expect(result.current.activeCard?.id).toBe("card-cap");
+      expect(playSoundSpy).toHaveBeenCalledWith("tick");
+
+      playSoundSpy.mockClear();
+      act(() => {
+        result.current.handleStatusFilter("bookmarked");
+      });
+      expect(result.current.selectedTopic).toBe("distributed-systems");
+      expect(result.current.selectedDifficulty).toBe("all");
+      expect(result.current.statusFilter).toBe("bookmarked");
+      expect(result.current.canStudyWeakestTopic).toBe(true);
+
+      act(() => {
+        result.current.handleStudyWeakestTopic();
+      });
+      expect(result.current.selectedTopic).toBe("distributed-systems");
+      expect(result.current.statusFilter).toBe("all");
+      expect(result.current.canStudyWeakestTopic).toBe(false);
       expect(playSoundSpy).toHaveBeenCalledWith("tick");
 
       // Mastering all remaining cards makes weakestTopic null and canStudyWeakestTopic false
