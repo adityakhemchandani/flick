@@ -696,11 +696,17 @@ describe("ConceptDeck", () => {
       within(mobile).queryByRole("button", { name: /Study weakest/i }),
     ).not.toBeInTheDocument();
 
-    // Narrow via mobile filter to another topic + difficulty, then trigger Study weakest from DeckMobileFilters
+    // Narrow via mobile filter to another topic + difficulty + queue status, then trigger Study weakest from DeckMobileFilters
     fireEvent.click(
       within(mobile).getByRole("button", { name: "Backend & APIs" }),
     );
     fireEvent.click(within(mobile).getByRole("button", { name: "Advanced" }));
+    fireEvent.click(
+      within(mobile).getByRole("button", { name: "Bookmarked (0)" }),
+    );
+    expect(
+      within(mobile).getByRole("button", { name: "Bookmarked (0)" }),
+    ).toHaveAttribute("aria-pressed", "true");
     expect(
       screen.getByText("No cards match the current filter."),
     ).toBeInTheDocument();
@@ -718,6 +724,12 @@ describe("ConceptDeck", () => {
       within(mobile).getByRole("button", { name: "All levels" }),
     ).toHaveAttribute("aria-pressed", "true");
     expect(
+      within(mobile).getByRole("button", { name: "Bookmarked (0)" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(
+      within(mobile).getByRole("button", { name: "Needs review (1)" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(
       within(mobile).queryByRole("button", { name: /Study weakest/i }),
     ).not.toBeInTheDocument();
 
@@ -732,8 +744,8 @@ describe("ConceptDeck", () => {
       screen.queryByRole("button", { name: /Study weakest/i }),
     ).not.toBeInTheDocument();
 
-    // Narrowing difficulty on the weakest topic re-exposes the CTA across sidebar, mobile filters, and summary,
-    // and clicking the summary CTA broadens difficulty back to "All"
+    // Narrowing difficulty on the weakest topic re-exposes the CTA across sidebar, mobile filters, and summary;
+    // clicking the mobile filter CTA while SessionSummaryCard is mounted dismisses summary and resets difficulty
     fireEvent.click(within(desktop).getByRole("button", { name: "Advanced" }));
     expect(
       within(desktop).getByRole("button", { name: "Study weakest topic" }),
@@ -748,11 +760,19 @@ describe("ConceptDeck", () => {
     const summaryAfterReview = screen.getByRole("article", {
       name: "Session complete",
     });
-    fireEvent.click(
+    expect(
       within(summaryAfterReview).getByRole("button", {
         name: "Study weakest: Distributed Systems",
       }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(mobile).getByRole("button", {
+        name: "Study weakest: Distributed Systems",
+      }),
     );
+    expect(
+      screen.queryByRole("heading", { name: "Session complete" }),
+    ).not.toBeInTheDocument();
     expect(within(desktop).getByRole("button", { name: "All" })).toHaveAttribute(
       "aria-pressed",
       "true",
