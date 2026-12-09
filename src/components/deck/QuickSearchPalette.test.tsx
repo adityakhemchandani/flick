@@ -38,6 +38,7 @@ describe("QuickSearchPalette", () => {
     expect(document.activeElement).toBe(input);
 
     const listbox = screen.getByRole("listbox", { name: "Matching concepts" });
+    expect(input).toHaveAttribute("aria-expanded", "true");
     expect(input).toHaveAttribute("aria-controls", listbox.id);
 
     const options = screen.getAllByRole("option");
@@ -175,5 +176,97 @@ describe("QuickSearchPalette", () => {
     // Close button invokes onClose
     fireEvent.click(screen.getByRole("button", { name: "Close search" }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("sets aria-expanded=false and clears aria-controls and aria-activedescendant when results are empty, then restores them", () => {
+    const onSelectCard = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <QuickSearchPalette
+        cards={THREE_CARDS}
+        progress={EMPTY_PROGRESS}
+        onSelectCard={onSelectCard}
+        onClose={onClose}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Search concepts" });
+    const initialListbox = screen.getByRole("listbox", {
+      name: "Matching concepts",
+    });
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(input).toHaveAttribute("aria-controls", initialListbox.id);
+    expect(input).toHaveAttribute("aria-activedescendant");
+
+    // Non-matching query unmounts the listbox and collapses combobox ARIA state
+    fireEvent.change(input, { target: { value: "nonexistent-concept" } });
+    expect(
+      screen.queryByRole("listbox", { name: "Matching concepts" }),
+    ).not.toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).not.toHaveAttribute("aria-controls");
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+
+    // Keyboard navigation/selection on empty results must be a safe no-op
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelectCard).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).not.toHaveAttribute("aria-controls");
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+
+    // Restoring matching results via Clear search re-mounts the listbox and restores ARIA state
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    const clearedListbox = screen.getByRole("listbox", {
+      name: "Matching concepts",
+    });
+    const clearedOptions = screen.getAllByRole("option");
+    expect(clearedOptions).toHaveLength(THREE_CARDS.length);
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(input).toHaveAttribute("aria-controls", clearedListbox.id);
+    expect(input).toHaveAttribute(
+      "aria-activedescendant",
+      clearedOptions[0].id,
+    );
+
+    // Narrowing to a non-matching query then typing a matching query also restores ARIA state
+    fireEvent.change(input, { target: { value: "zzzznotfound" } });
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).not.toHaveAttribute("aria-controls");
+
+    fireEvent.change(input, { target: { value: "CAP" } });
+    const restoredListbox = screen.getByRole("listbox", {
+      name: "Matching concepts",
+    });
+    const restoredOptions = screen.getAllByRole("option");
+    expect(restoredOptions).toHaveLength(1);
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(input).toHaveAttribute("aria-controls", restoredListbox.id);
+    expect(input).toHaveAttribute(
+      "aria-activedescendant",
+      restoredOptions[0].id,
+    );
+  });
+
+  it("renders collapsed combobox ARIA state when initialized with an empty deck", () => {
+    render(
+      <QuickSearchPalette
+        cards={[]}
+        progress={EMPTY_PROGRESS}
+        onSelectCard={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Search concepts" });
+    expect(
+      screen.queryByRole("listbox", { name: "Matching concepts" }),
+    ).not.toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).not.toHaveAttribute("aria-controls");
+    expect(input).not.toHaveAttribute("aria-activedescendant");
   });
 });

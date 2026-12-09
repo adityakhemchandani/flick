@@ -6,10 +6,12 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 1. **Habit Loop & Queue Isolation Features (Issues #53, #54)**
    - *Why*: Add a local-first daily study streak & daily goal counter (`#53`) and an `Unseen` queue filter (`#54`) so learners can track daily momentum and isolate unstudied concept cards.
-2. **Open Bug & Accessibility / UX Polish Queue (Issues #50, #39, #41, #42)**
-   - *Why*: Fix `QuickSearchPalette` empty-results combobox ARIA attributes (`#50`), respect `prefers-reduced-motion` + add `ThemeToggle` tooltip (`#39`), surface per-topic mastery counts & active-filter reset (`#41`), and preserve card-reveal keyboard focus (`#42`).
+2. **Open Accessibility & UX Polish Queue (Issues #39, #41, #42)**
+   - *Why*: Respect `prefers-reduced-motion` + add `ThemeToggle` tooltip (`#39`), surface per-topic mastery counts & active-filter reset (`#41`), and preserve card-reveal keyboard focus (`#42`).
 
 ## Shipped Log
+
+- **Fix `QuickSearchPalette` Empty-Results Combobox ARIA State (Issue #50 / PR #56)**: Derived `hasResults = results.length > 0` in `src/components/deck/QuickSearchPalette.tsx` to bind `<input role="combobox">` `aria-expanded={hasResults}` and `aria-controls={hasResults ? listboxId : undefined}` directly to the mounted `<ul role="listbox">` (keeping `aria-activedescendant` omitted when empty), and expanded RTL coverage in `src/components/deck/QuickSearchPalette.test.tsx` for empty queries, empty-deck initialization, `ArrowDown`/`ArrowUp`/`Enter` no-ops, and ARIA restoration on `Clear search` or matching queries.
 
 - **One-Click Study Weakest Topic Action (Issue #51 / PR #55)**: Added pure `findWeakestTopic` selector in `src/components/deck/filterDeckCards.ts` (lowest `mastered / total` ratio via exact integer cross-multiplication, tie-breaking by highest active `reviewIds` count then stable deck topic order, ignoring stale/duplicate persisted IDs and returning `null` when empty or 100% mastered), derived `weakestTopic` and `canStudyWeakestTopic` plus `handleStudyWeakestTopic` (focusing the weakest topic, resetting difficulty and status filters to `"all"`, calling `restartPass()` to unlock `sessionOrderIds`, and playing `"tick"` SFX) across `src/components/deck/useDeckFilters.ts` and `src/components/deck/useConceptDeck.ts`, exposed accessible `Button` CTAs in `src/components/deck/DeckFiltersSidebar.tsx` (`aria-describedby` topic + ratio) and `src/components/deck/SessionSummaryCard.tsx` (`src/components/ConceptDeck.tsx`) with deterministic `EMPTY_PROGRESS` SSR hydration, and added unit, hook, subcomponent, SSR, and RTL coverage (`filterDeckCards.test.ts`, `useConceptDeck.test.ts`, `Subcomponents.test.tsx`, `ConceptDeck.test.tsx`).
 
