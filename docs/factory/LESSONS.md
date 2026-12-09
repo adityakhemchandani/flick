@@ -91,3 +91,7 @@ Enforced by the **Manager** agent across every **Product → Builder → Tester 
 22. **Use Integer Cross-Multiplication & Active-Card Set Intersection for Progress Ratios**
     - *Origin*: Comparing per-topic mastery ratios across unequal denominators (e.g., `findWeakestTopic` in `Issue #51 / PR #55`) via floating-point division risks IEEE-754 rounding drift on equal fractions (breaking tie-break determinism), while raw `progress.masteredIds.length` can include stale or duplicate persisted IDs.
     - *Rule*: Compare rational progress ratios (`a / b` vs. `c / d` with positive denominators) via integer cross-multiplication (`a * d` vs. `c * b`), count persisted `masteredIds`/`reviewIds`/`bookmarkedIds` by intersecting `new Set(...)` against active `cards`, and verify SSR hydration renders deterministically from `EMPTY_PROGRESS` before client store hydration.
+
+23. **Bind Combobox `aria-expanded` and `aria-controls` Only to a Mounted Listbox**
+    - *Origin*: `QuickSearchPalette` hardcoded `aria-expanded={true}` and `aria-controls={listboxId}` on `<input role="combobox">` even when `results.length === 0` unmounted `<ul role="listbox">` (`Issue #50 / PR #56`).
+    - *Rule*: When a combobox popup (`role="listbox"`) unmounts on empty results, bind `aria-expanded={hasResults}`, `aria-controls={hasResults ? listboxId : undefined}`, and `aria-activedescendant` strictly to the mounted state, and assert both collapsed and restored ARIA attributes in RTL tests.
