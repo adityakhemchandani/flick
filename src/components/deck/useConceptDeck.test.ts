@@ -850,35 +850,72 @@ describe("useConceptDeck", () => {
     }
   });
 
-  it("increments revealFocusSignal only on explicit unrevealed -> revealed transitions, never on repeat reveal, stepping, or undo", () => {
-    const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+  it("increments revealFocusSignal only on explicit unrevealed -> revealed transitions, never on empty decks, repeat reveal, stepping, bookmarking, filtering, or undo", () => {
+    const playSoundSpy = vi.spyOn(sfxModule, "playSound");
 
-    expect(result.current.revealFocusSignal).toBe(0);
+    try {
+      const { result: emptyResult } = renderHook(() => useConceptDeck([]));
+      act(() => emptyResult.current.handleReveal());
+      expect(emptyResult.current.revealed).toBe(false);
+      expect(emptyResult.current.revealFocusSignal).toBe(0);
+      expect(playSoundSpy).not.toHaveBeenCalled();
 
-    // Explicit reveal increments signal once.
-    act(() => result.current.handleReveal());
-    expect(result.current.revealed).toBe(true);
-    expect(result.current.revealFocusSignal).toBe(1);
+      const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
 
-    // Repeat handleReveal while already revealed is a no-op.
-    act(() => result.current.handleReveal());
-    expect(result.current.revealFocusSignal).toBe(1);
+      expect(result.current.revealFocusSignal).toBe(0);
 
-    // Triage, step, and undo never increment revealFocusSignal.
-    act(() => result.current.handleMark("mastered"));
-    expect(result.current.revealFocusSignal).toBe(1);
+      // Explicit reveal increments signal once and plays flip sound once.
+      act(() => result.current.handleReveal());
+      expect(result.current.revealed).toBe(true);
+      expect(result.current.revealFocusSignal).toBe(1);
+      expect(playSoundSpy).toHaveBeenCalledTimes(1);
+      expect(playSoundSpy).toHaveBeenCalledWith("flip");
 
-    act(() => result.current.handleStep(-1));
-    expect(result.current.revealFocusSignal).toBe(1);
+      // Repeat handleReveal while already revealed is a no-op (no extra signal or flip sound).
+      playSoundSpy.mockClear();
+      act(() => result.current.handleReveal());
+      expect(result.current.revealFocusSignal).toBe(1);
+      expect(playSoundSpy).not.toHaveBeenCalled();
 
-    act(() => result.current.handleUndo());
-    expect(result.current.revealed).toBe(true);
-    expect(result.current.revealFocusSignal).toBe(1);
+      // Bookmarking, triage, step, undo, jump, and filter changes never increment revealFocusSignal.
+      act(() => result.current.handleBookmark());
+      expect(result.current.revealFocusSignal).toBe(1);
 
-    // Revealing again after stepping to an unrevealed card increments to 2.
-    act(() => result.current.handleStep(1));
-    expect(result.current.revealed).toBe(false);
-    act(() => result.current.handleReveal());
-    expect(result.current.revealFocusSignal).toBe(2);
+      act(() => result.current.handleMark("mastered"));
+      expect(result.current.revealFocusSignal).toBe(1);
+
+      act(() => result.current.handleStep(-1));
+      expect(result.current.revealFocusSignal).toBe(1);
+
+      act(() => result.current.handleUndo());
+      expect(result.current.revealed).toBe(true);
+      expect(result.current.revealFocusSignal).toBe(1);
+
+      act(() => result.current.handleJumpToCard(TEST_CARDS[1].id));
+      expect(result.current.revealed).toBe(false);
+      expect(result.current.revealFocusSignal).toBe(1);
+
+      act(() => result.current.handleTopicChange("data-storage"));
+      expect(result.current.revealFocusSignal).toBe(1);
+
+      act(() => result.current.handleResetFilters());
+      expect(result.current.revealFocusSignal).toBe(1);
+
+      // Empty filtered view ignores handleReveal without incrementing revealFocusSignal.
+      act(() => result.current.handleStatusFilter("review"));
+      expect(result.current.activeCard).toBeUndefined();
+      playSoundSpy.mockClear();
+      act(() => result.current.handleReveal());
+      expect(result.current.revealFocusSignal).toBe(1);
+      expect(playSoundSpy).not.toHaveBeenCalled();
+
+      // Revealing again after returning to an active unrevealed card increments to 2.
+      act(() => result.current.handleResetFilters());
+      expect(result.current.revealed).toBe(false);
+      act(() => result.current.handleReveal());
+      expect(result.current.revealFocusSignal).toBe(2);
+    } finally {
+      playSoundSpy.mockRestore();
+    }
   });
 });

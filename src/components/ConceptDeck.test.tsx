@@ -751,13 +751,23 @@ describe("ConceptDeck", () => {
     // Initial render must not steal focus.
     expect(document.activeElement).toBe(document.body);
 
-    // 1. Activating a focused "Reveal explanation" button moves focus into the card's Explanation region instead of document.body.
+    // 1. Activating a focused "Reveal explanation" button via keyboard (Space/Enter keydown -> click)
+    // is not hijacked by the global window Space listener and transfers focus into the card's Explanation region.
     const firstCard = getCardArticle("Idempotent HTTP Methods");
     const revealBtn = within(firstCard).getByRole("button", {
       name: "Reveal explanation",
     });
     revealBtn.focus();
     expect(document.activeElement).toBe(revealBtn);
+    expect(fireEvent.keyDown(revealBtn, { code: "Space", key: " " })).toBe(
+      true,
+    );
+    expect(
+      within(firstCard).queryByRole("region", { name: "Explanation" }),
+    ).not.toBeInTheDocument();
+    expect(fireEvent.keyDown(revealBtn, { code: "Enter", key: "Enter" })).toBe(
+      true,
+    );
     fireEvent.click(revealBtn);
 
     const firstExplanation = within(firstCard).getByRole("region", {
@@ -808,9 +818,15 @@ describe("ConceptDeck", () => {
     ).toBeInTheDocument();
     expect(document.activeElement).toBe(prevBtn);
 
-    // 4. Stepping with Next keeps focus on Next and does not focus any card region.
+    // 4. Stepping with Next or ArrowRight keeps focus on Next and does not focus any card region.
     nextBtn.focus();
     fireEvent.click(nextBtn);
+    expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
+    expect(document.activeElement).toBe(nextBtn);
+    fireEvent.keyDown(nextBtn, { key: "ArrowRight" });
+    expect(screen.getByText("CAP Theorem")).toBeInTheDocument();
+    expect(document.activeElement).toBe(nextBtn);
+    fireEvent.keyDown(nextBtn, { key: "ArrowLeft" });
     expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
     expect(document.activeElement).toBe(nextBtn);
 
@@ -828,5 +844,32 @@ describe("ConceptDeck", () => {
     expect(secondExplanation).toHaveAccessibleDescription(
       TEST_CARDS[1].explanation,
     );
+
+    // 6. While Explanation holds focus, Space is not preventDefault-blocked (allowing page scroll),
+    // B bookmarks in place without losing focus, Quick Search ("/") restores focus on Escape, and "1" triages.
+    expect(
+      fireEvent.keyDown(secondExplanation, { code: "Space", key: " " }),
+    ).toBe(true);
+    expect(document.activeElement).toBe(secondExplanation);
+
+    fireEvent.keyDown(secondExplanation, { key: "b" });
+    expect(
+      within(secondCard).getByRole("button", { name: "Remove bookmark" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(document.activeElement).toBe(secondExplanation);
+
+    fireEvent.keyDown(secondExplanation, { key: "/" });
+    const searchDialog = screen.getByRole("dialog", {
+      name: "Quick search concepts",
+    });
+    expect(searchDialog).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Quick search concepts" }),
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(secondExplanation);
+
+    fireEvent.keyDown(secondExplanation, { key: "1" });
+    expect(screen.getByText("CAP Theorem")).toBeInTheDocument();
   });
 });

@@ -423,13 +423,22 @@ describe("Extracted ConceptDeck sub-components", () => {
       );
 
       const initialRegion = screen.getByRole("region", { name: "Explanation" });
+      const initialParagraph = screen.getByText(TEST_CARDS[0].explanation);
       expect(initialRegion).toHaveAttribute("tabindex", "-1");
+      expect(initialRegion).toHaveAttribute("aria-label", "Explanation");
+      expect(initialRegion).toHaveAttribute(
+        "aria-describedby",
+        initialParagraph.id,
+      );
       expect(initialRegion).toHaveAccessibleDescription(
         TEST_CARDS[0].explanation,
       );
       expect(initialRegion).toHaveClass(
+        "focus:outline-none",
         "focus-visible:outline-solid",
         "focus-visible:outline-2",
+        "focus-visible:outline-offset-4",
+        "focus-visible:outline-foreground",
       );
       expect(document.activeElement).toBe(externalButton);
 
@@ -453,7 +462,7 @@ describe("Extracted ConceptDeck sub-components", () => {
       expect(document.activeElement).toBe(externalButton);
       unmount();
 
-      // Starting unrevealed: activating "Reveal explanation" moves focus into the explanation region.
+      // Starting unrevealed: activating "Reveal explanation" moves focus into the explanation region with preventScroll.
       const { rerender: rerenderCard } = render(
         <ActiveStudyCard
           card={TEST_CARDS[0]}
@@ -473,25 +482,37 @@ describe("Extracted ConceptDeck sub-components", () => {
       const revealBtn = screen.getByRole("button", {
         name: "Reveal explanation",
       });
+      expect(revealBtn.querySelector("svg")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
       revealBtn.focus();
       expect(document.activeElement).toBe(revealBtn);
-      fireEvent.click(revealBtn);
 
-      rerenderCard(
-        <ActiveStudyCard
-          card={TEST_CARDS[0]}
-          cardPosition={1}
-          totalFiltered={2}
-          revealed={true}
-          isBookmarked={false}
-          isMastered={false}
-          isReview={false}
-          dragX={dragX}
-          onReveal={onReveal}
-          onMark={onMark}
-          onBookmark={onBookmark}
-        />,
-      );
+      const focusSpy = vi.spyOn(HTMLElement.prototype, "focus");
+      try {
+        fireEvent.click(revealBtn);
+
+        rerenderCard(
+          <ActiveStudyCard
+            card={TEST_CARDS[0]}
+            cardPosition={1}
+            totalFiltered={2}
+            revealed={true}
+            isBookmarked={false}
+            isMastered={false}
+            isReview={false}
+            dragX={dragX}
+            onReveal={onReveal}
+            onMark={onMark}
+            onBookmark={onBookmark}
+          />,
+        );
+
+        expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+      } finally {
+        focusSpy.mockRestore();
+      }
 
       const article = screen.getByRole("article");
       const explanationRegion = screen.getByRole("region", {
@@ -519,6 +540,46 @@ describe("Extracted ConceptDeck sub-components", () => {
         />,
       );
       externalButton.focus();
+
+      // Clicking "Reveal explanation" when a concurrent card switch occurs must discard pending focus and never leak onto TEST_CARDS[1].
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reveal explanation" }),
+      );
+      rerenderCard(
+        <ActiveStudyCard
+          card={TEST_CARDS[1]}
+          cardPosition={2}
+          totalFiltered={2}
+          revealed={true}
+          revealFocusSignal={1}
+          isBookmarked={false}
+          isMastered={false}
+          isReview={false}
+          dragX={dragX}
+          onReveal={onReveal}
+          onMark={onMark}
+          onBookmark={onBookmark}
+        />,
+      );
+      expect(document.activeElement).toBe(externalButton);
+
+      // Returning to unrevealed and re-revealing via prop alone still does NOT steal focus.
+      rerenderCard(
+        <ActiveStudyCard
+          card={TEST_CARDS[0]}
+          cardPosition={1}
+          totalFiltered={2}
+          revealed={false}
+          revealFocusSignal={1}
+          isBookmarked={false}
+          isMastered={false}
+          isReview={false}
+          dragX={dragX}
+          onReveal={onReveal}
+          onMark={onMark}
+          onBookmark={onBookmark}
+        />,
+      );
       rerenderCard(
         <ActiveStudyCard
           card={TEST_CARDS[0]}
