@@ -1,10 +1,18 @@
 "use client";
 
-import { Check, CheckCircle2, Play, RotateCcw, Sparkles } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Target,
+} from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import type { SessionSummary } from "./constants";
+import type { Topic } from "@/lib/cards/schema";
+import { TOPIC_LABELS, type SessionSummary } from "./constants";
 
 /**
  * Props for the session completion summary card rendered when a deck pass
@@ -13,9 +21,11 @@ import type { SessionSummary } from "./constants";
 export interface SessionSummaryCardProps {
   summary: SessionSummary;
   reviewQueueCount: number;
+  weakestTopic: Topic | null;
   hasActiveFilters: boolean;
   canStudyAgain: boolean;
   onStudyReviewQueue: () => void;
+  onStudyWeakestTopic: () => void;
   onStudyAgain: () => void;
   onResetFilters: () => void;
 }
@@ -27,9 +37,11 @@ export interface SessionSummaryCardProps {
 export function SessionSummaryCard({
   summary,
   reviewQueueCount,
+  weakestTopic,
   hasActiveFilters,
   canStudyAgain,
   onStudyReviewQueue,
+  onStudyWeakestTopic,
   onStudyAgain,
   onResetFilters,
 }: SessionSummaryCardProps) {
@@ -121,9 +133,22 @@ export function SessionSummaryCard({
           </Button>
         )}
 
-        {canStudyAgain && (
+        {weakestTopic && (
           <Button
             variant={reviewQueueCount > 0 ? "secondary" : "primary"}
+            size="md"
+            onClick={onStudyWeakestTopic}
+          >
+            <Target className="h-4 w-4" aria-hidden="true" />
+            Study weakest: {TOPIC_LABELS[weakestTopic]}
+          </Button>
+        )}
+
+        {canStudyAgain && (
+          <Button
+            variant={
+              reviewQueueCount > 0 || weakestTopic ? "secondary" : "primary"
+            }
             size="md"
             onClick={onStudyAgain}
           >
@@ -135,7 +160,9 @@ export function SessionSummaryCard({
         {hasActiveFilters && (
           <Button
             variant={
-              reviewQueueCount === 0 && !canStudyAgain ? "primary" : "secondary"
+              reviewQueueCount === 0 && !weakestTopic && !canStudyAgain
+                ? "primary"
+                : "secondary"
             }
             size="md"
             onClick={onResetFilters}

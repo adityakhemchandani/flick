@@ -6,6 +6,7 @@ import { DeckFiltersSidebar } from "@/components/deck/DeckFiltersSidebar";
 import { DeckHeader } from "@/components/deck/DeckHeader";
 import { DeckMobileFilters } from "@/components/deck/DeckMobileFilters";
 import { DeckShortcutsSidebar } from "@/components/deck/DeckShortcutsSidebar";
+import { SessionSummaryCard } from "@/components/deck/SessionSummaryCard";
 import { TEST_CARDS } from "@/components/deck/testFixtures";
 
 describe("Extracted ConceptDeck sub-components", () => {
@@ -55,6 +56,7 @@ describe("Extracted ConceptDeck sub-components", () => {
     const onTopicChange = vi.fn();
     const onDifficultyChange = vi.fn();
     const onStatusFilter = vi.fn();
+    const onStudyWeakestTopic = vi.fn();
     const sharedProps = {
       topics: ["backend-apis", "data-storage"] as const,
       totalCards: 10,
@@ -73,7 +75,9 @@ describe("Extracted ConceptDeck sub-components", () => {
         <DeckFiltersSidebar
           {...sharedProps}
           masteredCount={4}
+          weakestTopic="data-storage"
           getTopicStats={() => ({ mastered: 2, total: 5 })}
+          onStudyWeakestTopic={onStudyWeakestTopic}
         />
         <DeckMobileFilters {...sharedProps} />
       </>,
@@ -85,6 +89,13 @@ describe("Extracted ConceptDeck sub-components", () => {
     fireEvent.click(within(desktop).getByRole("button", { name: /All topics/i }));
     expect(onTopicChange).toHaveBeenCalledWith("all");
 
+    const weakestBtn = within(desktop).getByRole("button", {
+      name: "Study weakest topic",
+    });
+    expect(weakestBtn).toHaveAccessibleDescription(/Data & Storage\s*2\/5/i);
+    fireEvent.click(weakestBtn);
+    expect(onStudyWeakestTopic).toHaveBeenCalledTimes(1);
+
     const mobile = screen.getByRole("region", { name: "Deck filters" });
     fireEvent.click(
       within(mobile).getByRole("button", { name: "All levels" }),
@@ -95,6 +106,82 @@ describe("Extracted ConceptDeck sub-components", () => {
       within(mobile).getByRole("button", { name: "Bookmarked (2)" }),
     );
     expect(onStatusFilter).toHaveBeenCalledWith("bookmarked");
+  });
+
+  it("hides Study weakest topic in DeckFiltersSidebar when solely selected or null, and wires SessionSummaryCard weakest CTA", () => {
+    const onStudyWeakestTopic = vi.fn();
+    const noop = vi.fn();
+
+    const { rerender } = render(
+      <DeckFiltersSidebar
+        topics={["backend-apis", "data-storage"]}
+        totalCards={4}
+        masteredCount={1}
+        reviewCount={0}
+        bookmarkedCount={0}
+        selectedTopic="data-storage"
+        selectedDifficulty="all"
+        statusFilter="all"
+        weakestTopic="data-storage"
+        getTopicStats={() => ({ mastered: 0, total: 2 })}
+        onTopicChange={noop}
+        onDifficultyChange={noop}
+        onStatusFilter={noop}
+        onStudyWeakestTopic={onStudyWeakestTopic}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Study weakest topic" }),
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <SessionSummaryCard
+        summary={{
+          masteredCount: 2,
+          reviewCount: 0,
+          totalTriaged: 2,
+          reason: "deck-pass",
+        }}
+        reviewQueueCount={0}
+        weakestTopic="distributed-systems"
+        hasActiveFilters={true}
+        canStudyAgain={true}
+        onStudyReviewQueue={noop}
+        onStudyWeakestTopic={onStudyWeakestTopic}
+        onStudyAgain={noop}
+        onResetFilters={noop}
+      />,
+    );
+
+    const summaryWeakestBtn = screen.getByRole("button", {
+      name: "Study weakest: Distributed Systems",
+    });
+    fireEvent.click(summaryWeakestBtn);
+    expect(onStudyWeakestTopic).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <SessionSummaryCard
+        summary={{
+          masteredCount: 2,
+          reviewCount: 0,
+          totalTriaged: 2,
+          reason: "deck-pass",
+        }}
+        reviewQueueCount={0}
+        weakestTopic={null}
+        hasActiveFilters={false}
+        canStudyAgain={true}
+        onStudyReviewQueue={noop}
+        onStudyWeakestTopic={onStudyWeakestTopic}
+        onStudyAgain={noop}
+        onResetFilters={noop}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /Study weakest/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("renders ActiveStudyCard status badges, attribution, and triage callbacks when revealed", () => {

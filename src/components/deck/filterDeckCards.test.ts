@@ -4,6 +4,7 @@ import type { ProgressState } from "@/lib/progress/storage";
 import {
   computeProgressCounts,
   filterDeckCards,
+  findWeakestTopic,
   resolveDeckJump,
 } from "./filterDeckCards";
 
@@ -194,5 +195,83 @@ describe("resolveDeckJump", () => {
         "missing-card",
       ),
     ).toBeNull();
+  });
+});
+
+describe("findWeakestTopic", () => {
+  const multiCardDeck = [
+    ...ALL_CARDS,
+    { ...TEST_CARDS[0], id: "card-web-2", title: "HTTP Caching" },
+    { ...TEST_CARDS[1], id: "card-db-2", title: "B-Tree Indexes" },
+    { ...CAP_CARD, id: "card-cap-2", title: "Raft Consensus" },
+    { ...CAP_CARD, id: "card-cap-3", title: "Vector Clocks" },
+  ];
+
+  it("returns null for an empty deck or when every topic is 100% mastered", () => {
+    expect(findWeakestTopic([], EMPTY_PROGRESS)).toBeNull();
+
+    expect(
+      findWeakestTopic(ALL_CARDS, {
+        masteredIds: ALL_CARDS.map((card) => card.id),
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    ).toBeNull();
+  });
+
+  it("picks the topic with the strictly lowest mastered / total ratio across unequal topic sizes", () => {
+    // backend-apis: 1/2 (50%), data-storage: 1/2 (50%), distributed-systems: 1/3 (33.3%)
+    const progress: ProgressState = {
+      masteredIds: ["card-web", "card-db", "card-cap"],
+      reviewIds: ["card-web-2"],
+      bookmarkedIds: [],
+    };
+
+    expect(findWeakestTopic(multiCardDeck, progress)).toBe(
+      "distributed-systems",
+    );
+  });
+
+  it("breaks equal-ratio ties by highest active reviewIds count and ignores stale or duplicate IDs", () => {
+    // backend-apis: 1/2 (50%, 1 active review), data-storage: 1/2 (50%, 0 review), distributed-systems: 3/3 (100%, skipped)
+    // Stale/duplicate review IDs must not inflate counts.
+    const progress: ProgressState = {
+      masteredIds: [
+        "card-web",
+        "card-web",
+        "card-db",
+        "card-cap",
+        "card-cap-2",
+        "card-cap-3",
+        "stale-mastered",
+      ],
+      reviewIds: [
+        "stale-review-1",
+        "stale-review-2",
+        "card-db-2",
+        "card-db-2",
+      ],
+      bookmarkedIds: [],
+    };
+
+    expect(findWeakestTopic(multiCardDeck, progress)).toBe("data-storage");
+  });
+
+  it("breaks equal-ratio and equal-review ties by stable deck topic order", () => {
+    // All topics at 0% mastery with 0 reviewIds -> first topic in deck order wins
+    expect(findWeakestTopic(ALL_CARDS, EMPTY_PROGRESS)).toBe("backend-apis");
+
+    // Reversing deck order changes stable tie-breaker to first-seen topic
+    expect(
+      findWeakestTopic([...ALL_CARDS].reverse(), EMPTY_PROGRESS),
+    ).toBe("distributed-systems");
+
+    // Equal non-zero ratio (1/2 vs 1/2) and equal review count (1 vs 1) -> earlier topic wins
+    const tiedProgress: ProgressState = {
+      masteredIds: ["card-web", "card-db", "card-cap", "card-cap-2", "card-cap-3"],
+      reviewIds: ["card-web-2", "card-db-2"],
+      bookmarkedIds: [],
+    };
+    expect(findWeakestTopic(multiCardDeck, tiedProgress)).toBe("backend-apis");
   });
 });

@@ -6,6 +6,7 @@ import {
   PROGRESS_STORAGE_KEY,
   resetProgressCache,
 } from "@/lib/progress/storage";
+import * as sfxModule from "@/lib/sound/sfx";
 
 describe("useConceptDeck", () => {
   beforeEach(() => {
@@ -736,5 +737,99 @@ describe("useConceptDeck", () => {
       "card-web",
       "card-cap",
     ]);
+  });
+
+  it("focuses weakestTopic via handleStudyWeakestTopic, resets filters/session, plays tick, and no-ops when solely selected or fully mastered", () => {
+    const playSoundSpy = vi.spyOn(sfxModule, "playSound");
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: ["card-cap"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    try {
+      const { result } = renderHook(() => useConceptDeck(threeCards));
+
+      // backend-apis is 1/1; data-storage (0/1, 0 review) vs distributed-systems (0/1, 1 review) -> distributed-systems
+      expect(result.current.weakestTopic).toBe("distributed-systems");
+      expect(result.current.canStudyWeakestTopic).toBe(true);
+
+      // Narrow to another topic + difficulty, complete its 1-card pass, and dirty dragX
+      act(() => {
+        result.current.handleTopicChange("backend-apis");
+        result.current.handleDifficultyChange("beginner");
+      });
+      act(() => {
+        result.current.handleMark("mastered");
+        result.current.dragX.set(60);
+      });
+      expect(result.current.isSessionComplete).toBe(true);
+
+      playSoundSpy.mockClear();
+      act(() => {
+        result.current.handleStudyWeakestTopic();
+      });
+
+      expect(result.current.selectedTopic).toBe("distributed-systems");
+      expect(result.current.selectedDifficulty).toBe("all");
+      expect(result.current.statusFilter).toBe("all");
+      expect(result.current.isSessionComplete).toBe(false);
+      expect(result.current.safeIndex).toBe(0);
+      expect(result.current.revealed).toBe(false);
+      expect(result.current.dragX.get()).toBe(0);
+      expect(result.current.activeCard?.id).toBe("card-cap");
+      expect(result.current.canStudyWeakestTopic).toBe(false);
+      expect(playSoundSpy).toHaveBeenCalledWith("tick");
+
+      // Already solely selected -> handleStudyWeakestTopic is a no-op (no tick, preserves revealed state)
+      playSoundSpy.mockClear();
+      act(() => {
+        result.current.handleReveal();
+      });
+      playSoundSpy.mockClear();
+      act(() => {
+        result.current.handleStudyWeakestTopic();
+      });
+      expect(result.current.revealed).toBe(true);
+      expect(playSoundSpy).not.toHaveBeenCalled();
+
+      // Narrowing difficulty on the weakest topic makes canStudyWeakestTopic true again and resets difficulty on click
+      act(() => {
+        result.current.handleDifficultyChange("beginner");
+      });
+      expect(result.current.filteredCards).toHaveLength(0);
+      expect(result.current.canStudyWeakestTopic).toBe(true);
+
+      act(() => {
+        result.current.handleStudyWeakestTopic();
+      });
+      expect(result.current.selectedTopic).toBe("distributed-systems");
+      expect(result.current.selectedDifficulty).toBe("all");
+      expect(result.current.activeCard?.id).toBe("card-cap");
+      expect(playSoundSpy).toHaveBeenCalledWith("tick");
+
+      // Mastering all remaining cards makes weakestTopic null and canStudyWeakestTopic false
+      act(() => {
+        result.current.handleMark("mastered");
+        result.current.handleTopicChange("data-storage");
+      });
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      expect(result.current.weakestTopic).toBeNull();
+      expect(result.current.canStudyWeakestTopic).toBe(false);
+
+      playSoundSpy.mockClear();
+      act(() => {
+        result.current.handleStudyWeakestTopic();
+      });
+      expect(playSoundSpy).not.toHaveBeenCalled();
+    } finally {
+      playSoundSpy.mockRestore();
+    }
   });
 });
