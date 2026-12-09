@@ -208,7 +208,35 @@ describe("QuickSearchPalette", () => {
     expect(input).not.toHaveAttribute("aria-controls");
     expect(input).not.toHaveAttribute("aria-activedescendant");
 
-    // Restoring matching results re-mounts the listbox and restores combobox ARIA attributes
+    // Keyboard navigation/selection on empty results must be a safe no-op
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelectCard).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).not.toHaveAttribute("aria-controls");
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+
+    // Restoring matching results via Clear search re-mounts the listbox and restores ARIA state
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    const clearedListbox = screen.getByRole("listbox", {
+      name: "Matching concepts",
+    });
+    const clearedOptions = screen.getAllByRole("option");
+    expect(clearedOptions).toHaveLength(THREE_CARDS.length);
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(input).toHaveAttribute("aria-controls", clearedListbox.id);
+    expect(input).toHaveAttribute(
+      "aria-activedescendant",
+      clearedOptions[0].id,
+    );
+
+    // Narrowing to a non-matching query then typing a matching query also restores ARIA state
+    fireEvent.change(input, { target: { value: "zzzznotfound" } });
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).not.toHaveAttribute("aria-controls");
+
     fireEvent.change(input, { target: { value: "CAP" } });
     const restoredListbox = screen.getByRole("listbox", {
       name: "Matching concepts",
