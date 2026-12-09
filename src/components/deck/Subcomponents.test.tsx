@@ -65,9 +65,11 @@ describe("Extracted ConceptDeck sub-components", () => {
       selectedTopic: "backend-apis" as const,
       selectedDifficulty: "intermediate" as const,
       statusFilter: "review" as const,
+      weakestTopic: "data-storage" as const,
       onTopicChange,
       onDifficultyChange,
       onStatusFilter,
+      onStudyWeakestTopic,
     };
 
     render(
@@ -75,9 +77,7 @@ describe("Extracted ConceptDeck sub-components", () => {
         <DeckFiltersSidebar
           {...sharedProps}
           masteredCount={4}
-          weakestTopic="data-storage"
           getTopicStats={() => ({ mastered: 2, total: 5 })}
-          onStudyWeakestTopic={onStudyWeakestTopic}
         />
         <DeckMobileFilters {...sharedProps} />
       </>,
@@ -97,6 +97,17 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(onStudyWeakestTopic).toHaveBeenCalledTimes(1);
 
     const mobile = screen.getByRole("region", { name: "Deck filters" });
+    const mobileWeakestBtn = within(mobile).getByRole("button", {
+      name: "Study weakest: Data & Storage",
+    });
+    expect(mobileWeakestBtn).toHaveClass("max-w-full");
+    expect(mobileWeakestBtn.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    fireEvent.click(mobileWeakestBtn);
+    expect(onStudyWeakestTopic).toHaveBeenCalledTimes(2);
+
     fireEvent.click(
       within(mobile).getByRole("button", { name: "All levels" }),
     );
@@ -232,6 +243,81 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(
       screen.queryByRole("button", { name: /Study weakest/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it("applies actionable weakest-topic boundary guards in DeckMobileFilters", () => {
+    const onStudyWeakestTopic = vi.fn();
+    const noop = vi.fn();
+
+    const baseProps = {
+      topics: ["backend-apis", "data-storage"] as const,
+      totalCards: 4,
+      reviewCount: 1,
+      bookmarkedCount: 0,
+      onTopicChange: noop,
+      onDifficultyChange: noop,
+      onStatusFilter: noop,
+      onStudyWeakestTopic,
+    };
+
+    // Hidden when weakestTopic is solely selected with "all" difficulty and status
+    const { rerender } = render(
+      <DeckMobileFilters
+        {...baseProps}
+        selectedTopic="data-storage"
+        selectedDifficulty="all"
+        statusFilter="all"
+        weakestTopic="data-storage"
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: /Study weakest/i }),
+    ).not.toBeInTheDocument();
+
+    // Hidden when weakestTopic is null (e.g. 100% mastered or empty deck)
+    rerender(
+      <DeckMobileFilters
+        {...baseProps}
+        selectedTopic="all"
+        selectedDifficulty="all"
+        statusFilter="all"
+        weakestTopic={null}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: /Study weakest/i }),
+    ).not.toBeInTheDocument();
+
+    // Visible when weakestTopic is selected alongside a non-"all" difficulty
+    rerender(
+      <DeckMobileFilters
+        {...baseProps}
+        selectedTopic="data-storage"
+        selectedDifficulty="advanced"
+        statusFilter="all"
+        weakestTopic="data-storage"
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Study weakest: Data & Storage" }),
+    ).toBeInTheDocument();
+
+    // Visible when weakestTopic is selected alongside a non-"all" status filter
+    rerender(
+      <DeckMobileFilters
+        {...baseProps}
+        selectedTopic="data-storage"
+        selectedDifficulty="all"
+        statusFilter="review"
+        weakestTopic="data-storage"
+      />,
+    );
+    const mobileWeakestBtn = screen.getByRole("button", {
+      name: "Study weakest: Data & Storage",
+    });
+    expect(mobileWeakestBtn).not.toHaveAttribute("aria-pressed");
+    fireEvent.click(mobileWeakestBtn);
+    expect(onStudyWeakestTopic).toHaveBeenCalledTimes(1);
   });
 
   it("renders ActiveStudyCard status badges, attribution, and triage callbacks when revealed", () => {

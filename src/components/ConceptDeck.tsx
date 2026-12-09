@@ -130,9 +130,11 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             selectedTopic={selectedTopic}
             selectedDifficulty={selectedDifficulty}
             statusFilter={statusFilter}
+            weakestTopic={actionableWeakestTopic}
             onTopicChange={handleTopicChange}
             onDifficultyChange={handleDifficultyChange}
             onStatusFilter={handleStatusFilter}
+            onStudyWeakestTopic={handleStudyWeakestTopic}
           />
 
           {/* Prominent 3-Card Physical Stack */}
