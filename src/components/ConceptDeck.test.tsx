@@ -1,7 +1,23 @@
+import type { ComponentProps } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { motionConfigSpy } = vi.hoisted(() => ({
+  motionConfigSpy: vi.fn(),
+}));
+
+vi.mock("motion/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("motion/react")>();
+  return {
+    ...actual,
+    MotionConfig: (props: ComponentProps<typeof actual.MotionConfig>) => {
+      motionConfigSpy(props);
+      return <actual.MotionConfig {...props} />;
+    },
+  };
+});
 import { ConceptDeck } from "@/components/ConceptDeck";
 import {
   CAP_CARD,
@@ -12,11 +28,15 @@ import {
   PROGRESS_STORAGE_KEY,
   resetProgressCache,
 } from "@/lib/progress/storage";
+import { resetThemeCache } from "@/lib/theme/storage";
 
 describe("ConceptDeck", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    document.documentElement.classList.remove("dark");
     resetProgressCache();
+    resetThemeCache();
+    motionConfigSpy.mockClear();
   });
 
   it("renders source link, license attribution, and concrete example on reveal", () => {
@@ -950,5 +970,26 @@ describe("ConceptDeck", () => {
 
     fireEvent.keyDown(secondExplanation, { key: "1" });
     expect(screen.getByText("CAP Theorem")).toBeInTheDocument();
+  });
+
+  it("wraps ConceptDeck in MotionConfig reducedMotion='user' and exposes ThemeToggle tooltip", () => {
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    expect(motionConfigSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ reducedMotion: "user" }),
+    );
+    expect(screen.getByText("Idempotent HTTP Methods")).toBeInTheDocument();
+
+    // Header ThemeToggle exposes matching tooltip title and aria-label.
+    const themeBtn = screen.getByRole("button", {
+      name: "Switch to dark mode",
+    });
+    expect(themeBtn).toHaveAttribute("title", "Switch to dark mode");
+
+    fireEvent.click(themeBtn);
+    const toLightBtn = screen.getByRole("button", {
+      name: "Switch to light mode",
+    });
+    expect(toLightBtn).toHaveAttribute("title", "Switch to light mode");
   });
 });

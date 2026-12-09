@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { THEME_STORAGE_KEY, resetThemeCache } from "@/lib/theme/storage";
@@ -36,6 +37,7 @@ describe("ThemeToggle", () => {
     const toDarkBtn = screen.getByRole("button", {
       name: "Switch to dark mode",
     });
+    expect(toDarkBtn).toHaveAttribute("title", "Switch to dark mode");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
 
     fireEvent.click(toDarkBtn);
@@ -43,13 +45,16 @@ describe("ThemeToggle", () => {
       name: "Switch to light mode",
     });
     expect(toLightBtn).toBeInTheDocument();
+    expect(toLightBtn).toHaveAttribute("title", "Switch to light mode");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
 
     fireEvent.click(toLightBtn);
-    expect(
-      screen.getByRole("button", { name: "Switch to dark mode" }),
-    ).toBeInTheDocument();
+    const backToDarkBtn = screen.getByRole("button", {
+      name: "Switch to dark mode",
+    });
+    expect(backToDarkBtn).toBeInTheDocument();
+    expect(backToDarkBtn).toHaveAttribute("title", "Switch to dark mode");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
@@ -186,9 +191,11 @@ describe("ThemeToggle", () => {
       );
     });
 
-    expect(
-      screen.getByRole("button", { name: "Switch to light mode" }),
-    ).toBeInTheDocument();
+    const darkStorageBtn = screen.getByRole("button", {
+      name: "Switch to light mode",
+    });
+    expect(darkStorageBtn).toBeInTheDocument();
+    expect(darkStorageBtn).toHaveAttribute("title", "Switch to light mode");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
 
     // Unrelated storage events leave theme unchanged.
@@ -200,9 +207,11 @@ describe("ThemeToggle", () => {
         }),
       );
     });
-    expect(
-      screen.getByRole("button", { name: "Switch to light mode" }),
-    ).toBeInTheDocument();
+    const unchangedDarkBtn = screen.getByRole("button", {
+      name: "Switch to light mode",
+    });
+    expect(unchangedDarkBtn).toBeInTheDocument();
+    expect(unchangedDarkBtn).toHaveAttribute("title", "Switch to light mode");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
 
     // Clearing storage in another tab (`key === null`) resets to system preference ("light").
@@ -210,9 +219,11 @@ describe("ThemeToggle", () => {
       window.localStorage.clear();
       window.dispatchEvent(new StorageEvent("storage", { key: null }));
     });
-    expect(
-      screen.getByRole("button", { name: "Switch to dark mode" }),
-    ).toBeInTheDocument();
+    const resetLightBtn = screen.getByRole("button", {
+      name: "Switch to dark mode",
+    });
+    expect(resetLightBtn).toBeInTheDocument();
+    expect(resetLightBtn).toHaveAttribute("title", "Switch to dark mode");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 
@@ -261,5 +272,12 @@ describe("ThemeToggle", () => {
     } finally {
       warnSpy.mockRestore();
     }
+  });
+
+  it("renders deterministic SSR aria-label and title matching light mode before client hydration", () => {
+    window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
+    const html = renderToString(<ThemeToggle />);
+    expect(html).toContain('aria-label="Switch to dark mode"');
+    expect(html).toContain('title="Switch to dark mode"');
   });
 });
