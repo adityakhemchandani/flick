@@ -1,3 +1,4 @@
+import { Target } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { Difficulty, Topic } from "@/lib/cards/schema";
 import {
@@ -18,9 +19,11 @@ export interface DeckMobileFiltersProps {
   selectedTopic: Topic | "all";
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
+  weakestTopic: Topic | null;
   onTopicChange: (topic: Topic | "all") => void;
   onDifficultyChange: (difficulty: Difficulty | "all") => void;
   onStatusFilter: (next: StatusFilter) => void;
+  onStudyWeakestTopic: () => void;
 }
 
 /**
@@ -34,10 +37,23 @@ export function DeckMobileFilters({
   selectedTopic,
   selectedDifficulty,
   statusFilter,
+  weakestTopic,
   onTopicChange,
   onDifficultyChange,
   onStatusFilter,
+  onStudyWeakestTopic,
 }: DeckMobileFiltersProps) {
+  // Guard at the component boundary as well so standalone renders also hide the CTA when solely selected.
+  const actionableWeakestTopic =
+    weakestTopic !== null &&
+    !(
+      selectedTopic === weakestTopic &&
+      selectedDifficulty === "all" &&
+      statusFilter === "all"
+    )
+      ? weakestTopic
+      : null;
+
   return (
     <section
       aria-label="Deck filters"
@@ -67,6 +83,22 @@ export function DeckMobileFilters({
         ))}
       </div>
 
+      {actionableWeakestTopic && (
+        <div className="flex items-center">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onStudyWeakestTopic}
+            className="max-w-full"
+          >
+            <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              {`Study weakest: ${TOPIC_LABELS[actionableWeakestTopic]}`}
+            </span>
+          </Button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1">
           <Button
@@ -90,7 +122,7 @@ export function DeckMobileFilters({
           ))}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
             variant={statusFilter === "review" ? "warning" : "secondary"}
             size="sm"
