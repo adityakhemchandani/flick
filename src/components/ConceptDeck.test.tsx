@@ -1,7 +1,31 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { motionConfigSpy } = vi.hoisted(() => ({
+  motionConfigSpy: vi.fn(),
+}));
+
+vi.mock("motion/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("motion/react")>();
+  return {
+    ...actual,
+    MotionConfig: (props: ComponentProps<typeof actual.MotionConfig>) => {
+      motionConfigSpy(props);
+      return <actual.MotionConfig {...props} />;
+    },
+  };
+});
+import { visualElementStore } from "motion/react";
 import { ConceptDeck } from "@/components/ConceptDeck";
 import {
   CAP_CARD,
@@ -12,11 +36,78 @@ import {
   PROGRESS_STORAGE_KEY,
   resetProgressCache,
 } from "@/lib/progress/storage";
+import { resetThemeCache } from "@/lib/theme/storage";
 
 describe("ConceptDeck", () => {
+  const originalMatchMedia = window.matchMedia;
+  let prefersReducedMotion = false;
+  const reducedMotionListeners = new Set<EventListenerOrEventListenerObject>();
+
+  const setReducedMotionPreference = (enabled: boolean) => {
+    prefersReducedMotion = enabled;
+    const changeEvent = new Event("change");
+    for (const listener of reducedMotionListeners) {
+      if (typeof listener === "function") {
+        listener(changeEvent);
+      } else {
+        listener.handleEvent(changeEvent);
+      }
+    }
+  };
+
+  beforeAll(() => {
+    // Provide a live prefers-reduced-motion MediaQueryList before motion/react initializes its singleton listener.
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: (query: string) => {
+        const isReducedMotionQuery = query.includes("prefers-reduced-motion");
+        return {
+          get matches() {
+            return isReducedMotionQuery ? prefersReducedMotion : false;
+          },
+          media: query,
+          onchange: null,
+          addListener: () => {},
+          removeListener: () => {},
+          addEventListener: (
+            type: string,
+            listener: EventListenerOrEventListenerObject,
+          ) => {
+            if (isReducedMotionQuery && type === "change") {
+              reducedMotionListeners.add(listener);
+            }
+          },
+          removeEventListener: (
+            type: string,
+            listener: EventListenerOrEventListenerObject,
+          ) => {
+            if (isReducedMotionQuery && type === "change") {
+              reducedMotionListeners.delete(listener);
+            }
+          },
+          dispatchEvent: () => true,
+        };
+      },
+    });
+  });
+
+  afterAll(() => {
+    reducedMotionListeners.clear();
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: originalMatchMedia,
+    });
+  });
+
   beforeEach(() => {
     window.localStorage.clear();
+    document.documentElement.classList.remove("dark");
+    setReducedMotionPreference(false);
     resetProgressCache();
+    resetThemeCache();
+    motionConfigSpy.mockClear();
   });
 
   it("renders source link, license attribution, and concrete example on reveal", () => {
@@ -950,5 +1041,75 @@ describe("ConceptDeck", () => {
 
     fireEvent.keyDown(secondExplanation, { key: "1" });
     expect(screen.getByText("CAP Theorem")).toBeInTheDocument();
+  });
+
+  it("wraps ConceptDeck in MotionConfig reducedMotion='user' and exposes ThemeToggle tooltip", () => {
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    expect(motionConfigSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ reducedMotion: "user" }),
+    );
+    const activeCard = getCardArticle("Idempotent HTTP Methods");
+    expect(visualElementStore.get(activeCard)?.shouldReduceMotion).toBe(false);
+
+    // Header ThemeToggle exposes matching tooltip title and aria-label.
+    const themeBtn = screen.getByRole("button", {
+      name: "Switch to dark mode",
+    });
+    expect(themeBtn).toHaveAttribute("title", "Switch to dark mode");
+
+    fireEvent.click(themeBtn);
+    const toLightBtn = screen.getByRole("button", {
+      name: "Switch to light mode",
+    });
+    expect(toLightBtn).toHaveAttribute("title", "Switch to light mode");
+  });
+
+  it("enables VisualElement reduced-motion mode and preserves full study flow when prefers-reduced-motion: reduce is active", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      setReducedMotionPreference(true);
+      render(<ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />);
+
+      expect(motionConfigSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ reducedMotion: "user" }),
+      );
+      const firstCard = getCardArticle("Idempotent HTTP Methods");
+      expect(visualElementStore.get(firstCard)?.shouldReduceMotion).toBe(true);
+
+      // Stepping to the next card mounts a reduced-motion VisualElement and settles positional transform to "none".
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      const reducedNextCard = getCardArticle("PostgreSQL MVCC");
+      expect(visualElementStore.get(reducedNextCard)?.shouldReduceMotion).toBe(
+        true,
+      );
+      await waitFor(() => {
+        expect(reducedNextCard.style.transform).toBe("none");
+      });
+
+      // Reveal, triage, and Undo continue working cleanly under reduced motion.
+      fireEvent.click(
+        within(reducedNextCard).getByRole("button", {
+          name: "Reveal explanation",
+        }),
+      );
+      expect(
+        within(reducedNextCard).getByRole("region", { name: "Explanation" }),
+      ).toBeInTheDocument();
+
+      fireEvent.click(
+        within(reducedNextCard).getByRole("button", { name: "Got it" }),
+      );
+      const thirdCard = getCardArticle("CAP Theorem");
+      expect(visualElementStore.get(thirdCard)?.shouldReduceMotion).toBe(true);
+      await waitFor(() => {
+        expect(thirdCard.style.transform).toBe("none");
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+      expect(getCardArticle("PostgreSQL MVCC")).toBeInTheDocument();
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });

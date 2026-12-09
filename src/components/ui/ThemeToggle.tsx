@@ -31,12 +31,17 @@ export function ThemeToggle() {
     saveTheme(theme === "dark" ? "light" : "dark");
   };
 
+  // Derive a single label so aria-label and native hover title stay identical (including deterministic SSR "Switch to dark mode").
+  const toggleLabel =
+    theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+
   return (
     <Button
       variant="ghost"
       size="sm"
       onClick={handleToggle}
-      aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+      aria-label={toggleLabel}
+      title={toggleLabel}
       className="h-8 w-8 p-0"
     >
       {theme === "dark" ? (
