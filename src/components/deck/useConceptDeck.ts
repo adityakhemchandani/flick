@@ -4,12 +4,8 @@ import { useCallback, useState, useSyncExternalStore } from "react";
 import { useMotionValue, useTransform } from "motion/react";
 import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
 import {
-  getProgressSnapshot,
-  getServerProgressSnapshot,
-  markCardStatus,
-  saveProgress,
-  subscribeProgress,
-  toggleBookmark,
+  getProgressSnapshot, getServerProgressSnapshot, markCardStatus,
+  saveProgress, subscribeProgress, toggleBookmark,
 } from "@/lib/progress/storage";
 import { playSound } from "@/lib/sound";
 import type {
@@ -19,6 +15,7 @@ import { resolveRestoredUndo } from "./filterDeckCards";
 import { buildSessionSummary, resolveSessionTriageTransition } from "./sessionSummary";
 import { useDeckFilters } from "./useDeckFilters";
 import { useDeckKeyboardShortcuts } from "./useDeckKeyboardShortcuts";
+import { useStudyStreak } from "./useStudyStreak";
 
 /**
  * Optional quick-search overlay controls wired into the deck's global keyboard shortcuts.
@@ -51,10 +48,9 @@ export function useConceptDeck(
   // useSyncExternalStore keeps SSR hydration deterministic and avoids React 19
   // set-state-in-effect warnings when reading persisted localStorage progress.
   const progress = useSyncExternalStore(
-    subscribeProgress,
-    getProgressSnapshot,
-    getServerProgressSnapshot,
+    subscribeProgress, getProgressSnapshot, getServerProgressSnapshot,
   );
+  const { dailyStreak, recordTriage, restoreStreak } = useStudyStreak();
 
   const {
     sessionOrderIds, setSelectedTopic, setSelectedDifficulty, setSessionOrderIds,
@@ -168,11 +164,13 @@ export function useConceptDeck(
     (status: "mastered" | "review") => {
       if (!activeCard) return;
       playSound(status === "mastered" ? "master" : "review");
-      // Snapshot triage sets, session order, and filter context (excluding bookmarkedIds) so Undo
-      // restores triage and summary state without erasing later bookmark toggles.
+      const previousStreak = recordTriage();
+      // Snapshot triage sets, streak state, session order, and filter context (excluding
+      // bookmarkedIds) so Undo restores triage and summary state without erasing later bookmarks.
       setUndoSnapshot({
         masteredIds: progress.masteredIds,
         reviewIds: progress.reviewIds,
+        previousStreak,
         sessionTriage,
         sessionOrderIds,
         index: safeIndex,
@@ -184,35 +182,26 @@ export function useConceptDeck(
       lockSessionOrder();
 
       const transition = resolveSessionTriageTransition(
-        filteredCards,
-        activeCard.id,
-        safeIndex,
-        statusFilter,
-        status,
-        sessionTriage,
+        filteredCards, activeCard.id, safeIndex, statusFilter, status, sessionTriage,
       );
       setSessionTriage(transition.nextSessionTriage);
       saveProgress(markCardStatus(progress, activeCard.id, status));
 
       if (transition.completeReason) {
         setSessionCompleteReason(transition.completeReason);
-        resetCardView(
-          transition.removedFromReviewQueue ? transition.nextIndexAfterRemoval : 0,
-        );
+        resetCardView(transition.removedFromReviewQueue ? transition.nextIndexAfterRemoval : 0);
         return;
       }
-
       if (transition.removedFromReviewQueue) {
         // Mastering a card inside the review queue removes it immediately; clamp index in place.
         resetCardView(transition.nextIndexAfterRemoval);
         return;
       }
-
       handleStep(1);
     },
     [
       activeCard, effectiveRevealed, filteredCards, handleStep, lockSessionOrder, progress,
-      resetCardView, safeIndex, selectedDifficulty, selectedTopic, sessionOrderIds,
+      recordTriage, resetCardView, safeIndex, selectedDifficulty, selectedTopic, sessionOrderIds,
       sessionTriage, statusFilter,
     ],
   );
@@ -239,12 +228,11 @@ export function useConceptDeck(
     playSound("tick");
     // Merge snapshot triage sets with live bookmarkedIds and clamp index for shrunk bookmark filters.
     const { restoredProgress, clampedIndex } = resolveRestoredUndo(
-      cards,
-      undoSnapshot,
-      progress.bookmarkedIds,
+      cards, undoSnapshot, progress.bookmarkedIds,
     );
 
     saveProgress(restoredProgress);
+    restoreStreak(undoSnapshot.previousStreak);
     applyFilters({
       selectedTopic: undoSnapshot.selectedTopic,
       selectedDifficulty: undoSnapshot.selectedDifficulty,
@@ -257,7 +245,7 @@ export function useConceptDeck(
     setSessionCompleteReason(null);
     setUndoSnapshot(null);
     dragX.set(0);
-  }, [applyFilters, cards, dragX, progress.bookmarkedIds, setSessionOrderIds, undoSnapshot]);
+  }, [applyFilters, cards, dragX, progress.bookmarkedIds, restoreStreak, setSessionOrderIds, undoSnapshot]);
 
   const handleReveal = useCallback(() => {
     if (!activeCard || effectiveRevealed) return;
@@ -291,7 +279,7 @@ export function useConceptDeck(
 
   return {
     ...filterState, revealed: effectiveRevealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
-    progress, safeIndex, activeCard, isBookmarked, isMastered, isReview,
+    progress, dailyStreak, safeIndex, activeCard, isBookmarked, isMastered, isReview,
     isSessionComplete, sessionSummary, handleTopicChange, handleDifficultyChange,
     handleStatusFilter, handleResetFilters, handleStudyReviewQueue,
     handleStudyWeakestTopic, handleStudyAgain, handleJumpToCard, handleStep,

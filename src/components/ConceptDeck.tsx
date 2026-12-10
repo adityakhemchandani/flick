@@ -45,6 +45,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     dragX,
     nextCardScale,
     progress,
+    dailyStreak,
     masteredCount,
     reviewCount,
     bookmarkedCount,
@@ -97,6 +98,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
         <DeckHeader
           masteredCount={masteredCount}
           totalCount={cards.length}
+          dailyStreak={dailyStreak}
           isSearchOpen={isSearchOpen}
           onOpenSearch={handleOpenSearch}
         />
@@ -144,6 +146,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               {sessionSummary ? (
                 <SessionSummaryCard
                   summary={sessionSummary}
+                  dailyStreak={dailyStreak}
                   reviewQueueCount={reviewCount}
                   weakestTopic={actionableWeakestTopic}
                   hasActiveFilters={hasActiveFilters}

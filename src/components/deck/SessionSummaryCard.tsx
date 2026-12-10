@@ -3,6 +3,7 @@
 import {
   Check,
   CheckCircle2,
+  Flame,
   Play,
   RotateCcw,
   Sparkles,
@@ -12,6 +13,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import type { Topic } from "@/lib/cards/schema";
+import type { DailyStreakSummary } from "@/lib/streak/storage";
 import { TOPIC_LABELS, type SessionSummary } from "./constants";
 
 /**
@@ -20,6 +22,7 @@ import { TOPIC_LABELS, type SessionSummary } from "./constants";
  */
 export interface SessionSummaryCardProps {
   summary: SessionSummary;
+  dailyStreak?: DailyStreakSummary;
   reviewQueueCount: number;
   weakestTopic: Topic | null;
   hasActiveFilters: boolean;
@@ -36,6 +39,7 @@ export interface SessionSummaryCardProps {
  */
 export function SessionSummaryCard({
   summary,
+  dailyStreak,
   reviewQueueCount,
   weakestTopic,
   hasActiveFilters,
@@ -120,6 +124,36 @@ export function SessionSummaryCard({
           label="Session mastery"
         />
       </div>
+
+      {dailyStreak && (
+        <div className="space-y-2 rounded-xl border border-border bg-surface-muted/40 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+              <Flame
+                className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400"
+                aria-hidden="true"
+              />
+              Daily goal
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {dailyStreak.streakDays > 0 && (
+                <Badge variant={dailyStreak.isGoalComplete ? "success" : "warning"}>
+                  {dailyStreak.streakDays}-day streak
+                </Badge>
+              )}
+              <span className="font-mono text-muted-foreground tabular-nums">
+                Today: {dailyStreak.todayCount}/{dailyStreak.goalCards}
+              </span>
+            </div>
+          </div>
+          {/* Clamp progressbar valuenow to goalCards while keeping overflow counts visible in text. */}
+          <ProgressBar
+            value={Math.min(dailyStreak.todayCount, dailyStreak.goalCards)}
+            max={dailyStreak.goalCards}
+            label="Daily study goal"
+          />
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2.5 pt-1">
         {reviewQueueCount > 0 && (

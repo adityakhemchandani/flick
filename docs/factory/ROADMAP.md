@@ -4,12 +4,16 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Next Up (Prioritized by Product)
 
-1. **Habit Loop & Queue Isolation Features (Issues #53, #54)**
-   - *Why*: Add a local-first daily study streak & daily goal counter (`#53`) and an `Unseen` queue filter (`#54`) so learners can track daily momentum and isolate unstudied concept cards.
+1. **Unseen Queue Isolation Filter (Issue #54)**
+   - *Why*: Add an `Unseen` queue filter (`#54`) so learners can isolate unstudied concept cards alongside `Needs review` and `Bookmarked`.
 2. **Topic Mastery Counts & Active-Filter Reset Polish (Issue #41)**
    - *Why*: Surface per-topic mastery counts across desktop/mobile topic filters and add a one-click active-filter reset (`#41`).
+3. **`QuickSearchResultItem` Screen-Reader Status Labels (Issue #61)**
+   - *Why*: Expose explicit screen-reader status labels on `QuickSearchResultItem` entries so assistive-technology users hear mastery/review/bookmarked card state inside the command palette (`#61`).
 
 ## Shipped Log
+
+- **Daily Study Streak & Daily Goal Counter (Issue #53 / PR #62)**: Added local-first daily study streak and 5-card daily goal tracking (`DAILY_GOAL_CARDS = 5`) via Zod-validated (`LocalDateSchema`, `StreakStateSchema`) `flick.streak.v1` `localStorage` persistence in `src/lib/streak/calendar.ts` and `src/lib/streak/storage.ts` (using local `YYYY-MM-DD` dates, DST-safe `Date.UTC` day math, and deterministic `EMPTY_STREAK` SSR early-return before `new Date()`), extracted `src/components/deck/useStudyStreak.ts` to keep `src/components/deck/useConceptDeck.ts` within the 300-line soft cap while wiring `handleMark` recording and 1-step `UndoSnapshot.previousStreak` restoration, surfaced accessible `Badge` and `ProgressBar` daily goal/streak indicators in `src/components/deck/DeckHeader.tsx` (`375px`-safe compact mobile pill + desktop label) and `src/components/deck/SessionSummaryCard.tsx`, and added unit, hook, SSR hydration, and RTL coverage (`src/lib/streak/storage.test.ts`, `useConceptDeck.test.ts`, `Subcomponents.test.tsx`, `ConceptDeck.test.tsx`).
 
 - **Respect `prefers-reduced-motion` in `ConceptDeck` & Add `ThemeToggle` Tooltip (Issue #39 / PR #60)**: Wrapped `ConceptDeck` (`src/components/ConceptDeck.tsx`) in `<MotionConfig reducedMotion="user">` from `motion/react` so card mount/exit and stack motion animations honor OS `prefers-reduced-motion: reduce`, derived a shared `toggleLabel` (`"Switch to light mode"` / `"Switch to dark mode"`) for both `aria-label` and `title` on `ThemeToggle` (`src/components/ui/ThemeToggle.tsx`) preserving deterministic `"Switch to dark mode"` SSR hydration, and expanded RTL + SSR hydration coverage in `src/components/ui/ThemeToggle.test.tsx` and `src/components/ConceptDeck.test.tsx` (`VisualElement.shouldReduceMotion` and full reduced-motion study flow).
 

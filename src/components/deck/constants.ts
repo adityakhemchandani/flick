@@ -1,5 +1,6 @@
 import type { Difficulty, Topic } from "@/lib/cards/schema";
 import type { ProgressState } from "@/lib/progress/storage";
+import type { StreakState } from "@/lib/streak/storage";
 
 /**
  * Human-readable labels for each concept card topic.
@@ -67,12 +68,13 @@ export interface SessionSummary {
 
 /**
  * Triage state captured before a mark action so 1-step undo restores
- * mastered/review progress, session triage counts, card position, reveal state,
- * and the exact filter context without overwriting bookmark toggles made after the triage.
+ * mastered/review progress, daily streak state, session triage counts, card position,
+ * reveal state, and the exact filter context without overwriting later bookmark toggles.
  */
 export interface UndoSnapshot {
   masteredIds: ProgressState["masteredIds"];
   reviewIds: ProgressState["reviewIds"];
+  previousStreak: StreakState;
   sessionTriage: SessionTriageMap;
   sessionOrderIds: readonly string[] | null;
   index: number;
