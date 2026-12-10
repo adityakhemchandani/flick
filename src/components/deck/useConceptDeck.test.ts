@@ -6,12 +6,19 @@ import {
   PROGRESS_STORAGE_KEY,
   resetProgressCache,
 } from "@/lib/progress/storage";
+import {
+  DAILY_GOAL_CARDS,
+  STREAK_STORAGE_KEY,
+  getLocalDateString,
+  resetStreakCache,
+} from "@/lib/streak/storage";
 import * as sfxModule from "@/lib/sound/sfx";
 
 describe("useConceptDeck", () => {
   beforeEach(() => {
     window.localStorage.clear();
     resetProgressCache();
+    resetStreakCache();
   });
 
   it("derives topics, peekCount, and per-topic mastery stats from cards and progress", () => {
@@ -286,12 +293,16 @@ describe("useConceptDeck", () => {
         result.current.handleMark("mastered");
       });
       expect(result.current.progress.masteredIds).toEqual(["card-web"]);
+      expect(result.current.dailyStreak.todayCount).toBe(1);
+      expect(result.current.dailyStreak.streakDays).toBe(1);
 
       act(() => {
         result.current.handleUndo();
       });
       expect(result.current.progress.masteredIds).toEqual([]);
       expect(result.current.progress.bookmarkedIds).toEqual(["card-web"]);
+      expect(result.current.dailyStreak.todayCount).toBe(0);
+      expect(result.current.dailyStreak.streakDays).toBe(0);
     } finally {
       if (originalDescriptor) {
         Object.defineProperty(window, "localStorage", originalDescriptor);
@@ -917,5 +928,61 @@ describe("useConceptDeck", () => {
     } finally {
       playSoundSpy.mockRestore();
     }
+  });
+
+  it("records daily study streak on handleMark, reverts it cleanly on handleUndo, and continues yesterday's streak", () => {
+    const yesterdayDate = new Date();
+    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+    const yesterdayStr = getLocalDateString(yesterdayDate);
+    window.localStorage.setItem(
+      STREAK_STORAGE_KEY,
+      JSON.stringify({
+        lastActiveDate: yesterdayStr,
+        todayCount: 5,
+        streakDays: 3,
+      }),
+    );
+
+    const { result } = renderHook(() => useConceptDeck([...TEST_CARDS, CAP_CARD]));
+
+    // Before today's first triage: yesterday's 3-day streak is preserved with todayCount = 0.
+    expect(result.current.dailyStreak).toEqual({
+      todayCount: 0,
+      goalCards: DAILY_GOAL_CARDS,
+      streakDays: 3,
+      isGoalComplete: false,
+      studiedToday: false,
+    });
+
+    // Triaging card 1 advances streakDays to 4 and todayCount to 1.
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.dailyStreak).toEqual({
+      todayCount: 1,
+      goalCards: DAILY_GOAL_CARDS,
+      streakDays: 4,
+      isGoalComplete: false,
+      studiedToday: true,
+    });
+
+    // 1-step Undo restores yesterday's streak snapshot (3-day streak, 0 today).
+    act(() => result.current.handleUndo());
+    expect(result.current.dailyStreak).toEqual({
+      todayCount: 0,
+      goalCards: DAILY_GOAL_CARDS,
+      streakDays: 3,
+      isGoalComplete: false,
+      studiedToday: false,
+    });
+
+    // Re-triaging two cards increments todayCount to 2 while keeping streakDays at 4.
+    act(() => result.current.handleMark("review"));
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.dailyStreak).toEqual({
+      todayCount: 2,
+      goalCards: DAILY_GOAL_CARDS,
+      streakDays: 4,
+      isGoalComplete: false,
+      studiedToday: true,
+    });
   });
 });

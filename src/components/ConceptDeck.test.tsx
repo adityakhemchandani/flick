@@ -36,6 +36,11 @@ import {
   PROGRESS_STORAGE_KEY,
   resetProgressCache,
 } from "@/lib/progress/storage";
+import {
+  STREAK_STORAGE_KEY,
+  getLocalDateString,
+  resetStreakCache,
+} from "@/lib/streak/storage";
 import { resetThemeCache } from "@/lib/theme/storage";
 
 describe("ConceptDeck", () => {
@@ -106,6 +111,7 @@ describe("ConceptDeck", () => {
     document.documentElement.classList.remove("dark");
     setReducedMotionPreference(false);
     resetProgressCache();
+    resetStreakCache();
     resetThemeCache();
     motionConfigSpy.mockClear();
   });
@@ -1110,6 +1116,90 @@ describe("ConceptDeck", () => {
       expect(getCardArticle("PostgreSQL MVCC")).toBeInTheDocument();
     } finally {
       warnSpy.mockRestore();
+    }
+  });
+
+  it("updates daily goal and streak indicator in DeckHeader and SessionSummaryCard across triage, Undo, and SSR hydration", () => {
+    const todayStr = getLocalDateString();
+    window.localStorage.setItem(
+      STREAK_STORAGE_KEY,
+      JSON.stringify({
+        lastActiveDate: todayStr,
+        todayCount: 3,
+        streakDays: 2,
+      }),
+    );
+
+    // SSR renders deterministic EMPTY_STREAK (0/5, no streak) and hydrates cleanly with zero console errors.
+    const serverHtml = renderToString(<ConceptDeck cards={TEST_CARDS} />);
+    expect(serverHtml).toContain("Daily goal: 0 of 5 cards today");
+    expect(serverHtml).not.toContain("2-day streak");
+
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={TEST_CARDS} />);
+      });
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+      expect(
+        within(container).getByLabelText(
+          "Daily goal: 3 of 5 cards today, 2-day streak",
+        ),
+      ).toBeInTheDocument();
+
+      // Triaging card 1 increments today's count to 4/5; Undo reverts back to 3/5.
+      fireEvent.click(
+        within(container).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(
+        within(container).getByRole("button", { name: "Got it" }),
+      );
+      expect(
+        within(container).getByLabelText(
+          "Daily goal: 4 of 5 cards today, 2-day streak",
+        ),
+      ).toBeInTheDocument();
+
+      fireEvent.click(within(container).getByRole("button", { name: "Undo" }));
+      expect(
+        within(container).getByLabelText(
+          "Daily goal: 3 of 5 cards today, 2-day streak",
+        ),
+      ).toBeInTheDocument();
+
+      // Completing the 2-card pass brings today's count to 5/5 (goal complete) and renders it in SessionSummaryCard.
+      const httpCard = getCardArticle("Idempotent HTTP Methods");
+      fireEvent.click(within(httpCard).getByRole("button", { name: "Got it" }));
+
+      const mvccCard = getCardArticle("PostgreSQL MVCC");
+      fireEvent.click(
+        within(mvccCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(mvccCard).getByRole("button", { name: "Got it" }));
+
+      expect(
+        within(container).getByLabelText(
+          "Daily goal: 5 of 5 cards today, 2-day streak (goal complete)",
+        ),
+      ).toBeInTheDocument();
+      expect(within(container).getByText("Today: 5/5")).toBeInTheDocument();
+      expect(
+        within(container).getByRole("progressbar", { name: "Daily study goal" }),
+      ).toHaveAttribute("aria-valuenow", "5");
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
     }
   });
 });

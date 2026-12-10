@@ -708,4 +708,104 @@ describe("Extracted ConceptDeck sub-components", () => {
       externalButton.remove();
     }
   });
+
+  it("renders DeckHeader daily streak badge states and SessionSummaryCard daily goal progress", () => {
+    const noop = vi.fn();
+    const { rerender } = render(
+      <DeckHeader
+        masteredCount={2}
+        totalCount={50}
+        dailyStreak={{
+          todayCount: 0,
+          goalCards: 5,
+          streakDays: 0,
+          isGoalComplete: false,
+          studiedToday: false,
+        }}
+      />,
+    );
+
+    const idleBadge = screen.getByLabelText("Daily goal: 0 of 5 cards today");
+    expect(idleBadge).toHaveAttribute("title", "Daily goal: 0 of 5 cards today");
+    expect(idleBadge).toHaveClass("whitespace-nowrap", "bg-transparent");
+    expect(within(idleBadge).getByText("0/5")).toBeInTheDocument();
+    expect(within(idleBadge).queryByText(/streak/i)).not.toBeInTheDocument();
+
+    // Preserved active streak before today's first triage renders warning badge with mobile & desktop labels
+    rerender(
+      <DeckHeader
+        masteredCount={2}
+        totalCount={50}
+        dailyStreak={{
+          todayCount: 0,
+          goalCards: 5,
+          streakDays: 3,
+          isGoalComplete: false,
+          studiedToday: false,
+        }}
+      />,
+    );
+
+    const preservedBadge = screen.getByLabelText(
+      "Daily goal: 0 of 5 cards today, 3-day streak",
+    );
+    expect(preservedBadge).toHaveClass("bg-amber-500/10");
+    expect(within(preservedBadge).getByText("3d")).toHaveClass("sm:hidden");
+    expect(within(preservedBadge).getByText("3-day streak")).toHaveClass(
+      "hidden",
+      "sm:inline",
+    );
+
+    // Goal-complete state switches to success badge and SessionSummaryCard clamps progressbar valuenow
+    rerender(
+      <>
+        <DeckHeader
+          masteredCount={8}
+          totalCount={50}
+          dailyStreak={{
+            todayCount: 6,
+            goalCards: 5,
+            streakDays: 4,
+            isGoalComplete: true,
+            studiedToday: true,
+          }}
+        />
+        <SessionSummaryCard
+          summary={{
+            masteredCount: 2,
+            reviewCount: 0,
+            totalTriaged: 2,
+            reason: "deck-pass",
+          }}
+          dailyStreak={{
+            todayCount: 6,
+            goalCards: 5,
+            streakDays: 4,
+            isGoalComplete: true,
+            studiedToday: true,
+          }}
+          reviewQueueCount={0}
+          weakestTopic={null}
+          hasActiveFilters={false}
+          canStudyAgain={true}
+          onStudyReviewQueue={noop}
+          onStudyWeakestTopic={noop}
+          onStudyAgain={noop}
+          onResetFilters={noop}
+        />
+      </>,
+    );
+
+    const completeBadge = screen.getByLabelText(
+      "Daily goal: 6 of 5 cards today, 4-day streak (goal complete)",
+    );
+    expect(completeBadge).toHaveClass("bg-emerald-500/10");
+
+    expect(screen.getByText("Today: 6/5")).toBeInTheDocument();
+    const dailyBar = screen.getByRole("progressbar", {
+      name: "Daily study goal",
+    });
+    expect(dailyBar).toHaveAttribute("aria-valuenow", "5");
+    expect(dailyBar).toHaveAttribute("aria-valuemax", "5");
+  });
 });
