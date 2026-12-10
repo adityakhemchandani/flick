@@ -1144,4 +1144,72 @@ describe("useConceptDeck", () => {
     expect(result.current.statusFilter).toBe("all");
     expect(result.current.filteredCards).toHaveLength(3);
   });
+
+  it("preserves non-zero index progression on mid-queue unseen triage/Undo and handles Quick Search jumps from unseen", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const { result } = renderHook(() => useConceptDeck(threeCards));
+
+    act(() => {
+      result.current.handleStatusFilter("unseen");
+    });
+    expect(result.current.filteredCards.map((card) => card.id)).toEqual([
+      "card-web",
+      "card-db",
+      "card-cap",
+    ]);
+
+    // Step to middle card (index 1: card-db) and mark it mastered; index stays 1 (card-cap) without skipping.
+    act(() => {
+      result.current.handleStep(1);
+    });
+    expect(result.current.safeIndex).toBe(1);
+    expect(result.current.activeCard?.id).toBe("card-db");
+
+    act(() => {
+      result.current.handleReveal();
+    });
+    act(() => {
+      result.current.handleMark("mastered");
+    });
+    expect(result.current.unseenCount).toBe(2);
+    expect(result.current.safeIndex).toBe(1);
+    expect(result.current.activeCard?.id).toBe("card-cap");
+    expect(result.current.revealed).toBe(false);
+
+    // 1-step Undo restores card-db revealed at index 1 inside the unseen queue.
+    act(() => {
+      result.current.handleUndo();
+    });
+    expect(result.current.statusFilter).toBe("unseen");
+    expect(result.current.unseenCount).toBe(3);
+    expect(result.current.safeIndex).toBe(1);
+    expect(result.current.activeCard?.id).toBe("card-db");
+    expect(result.current.revealed).toBe(true);
+
+    // Mark card-web mastered via index 0, then test Quick Search jump to unseen vs seen card.
+    act(() => {
+      result.current.handleJumpToCard("card-web");
+    });
+    expect(result.current.statusFilter).toBe("unseen");
+    expect(result.current.activeCard?.id).toBe("card-web");
+
+    act(() => {
+      result.current.handleMark("mastered");
+    });
+    expect(result.current.statusFilter).toBe("unseen");
+
+    // Jumping to an unseen card keeps statusFilter === "unseen".
+    act(() => {
+      result.current.handleJumpToCard("card-cap");
+    });
+    expect(result.current.statusFilter).toBe("unseen");
+    expect(result.current.activeCard?.id).toBe("card-cap");
+
+    // Jumping to an already-seen card resets statusFilter back to "all".
+    act(() => {
+      result.current.handleJumpToCard("card-web");
+    });
+    expect(result.current.statusFilter).toBe("all");
+    expect(result.current.activeCard?.id).toBe("card-web");
+  });
 });

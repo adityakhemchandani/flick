@@ -251,6 +251,62 @@ describe("resolveDeckJump", () => {
       ),
     ).toBeNull();
   });
+
+  it("preserves unseen filter when jumping to an unseen card and resets filters for seen cards or cleared unseen sessions", () => {
+    const unseenFiltered = [ALL_CARDS[1]];
+
+    expect(
+      resolveDeckJump(
+        ALL_CARDS,
+        unseenFiltered,
+        {
+          selectedTopic: "all",
+          selectedDifficulty: "all",
+          statusFilter: "unseen",
+          progress,
+        },
+        false,
+        "card-db",
+      ),
+    ).toEqual({ index: 0, resetFilters: false });
+
+    // Jumping to an already-mastered card while in Unseen resets filters to fresh priority order
+    expect(
+      resolveDeckJump(
+        ALL_CARDS,
+        unseenFiltered,
+        {
+          selectedTopic: "all",
+          selectedDifficulty: "all",
+          statusFilter: "unseen",
+          progress,
+        },
+        false,
+        "card-web",
+      ),
+    ).toEqual({ index: 2, resetFilters: true });
+
+    // Jumping from an "unseen-cleared" summary (0 unseen cards left) resets filters cleanly
+    const allSeenProgress: ProgressState = {
+      masteredIds: ["card-web", "card-db"],
+      reviewIds: ["card-cap"],
+      bookmarkedIds: [],
+    };
+    expect(
+      resolveDeckJump(
+        ALL_CARDS,
+        [],
+        {
+          selectedTopic: "all",
+          selectedDifficulty: "all",
+          statusFilter: "unseen",
+          progress: allSeenProgress,
+        },
+        true,
+        "card-cap",
+      ),
+    ).toEqual({ index: 0, resetFilters: true });
+  });
 });
 
 describe("findWeakestTopic", () => {

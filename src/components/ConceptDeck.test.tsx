@@ -1321,4 +1321,65 @@ describe("ConceptDeck", () => {
       consoleErrorSpy.mockRestore();
     }
   });
+
+  it("handles empty Unseen (0) filter state safely and resets filters from both empty state and 100%-mastered Unseen queue cleared summary", () => {
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+    fireEvent.click(within(mobile).getByRole("button", { name: "Unseen (1)" }));
+    expect(
+      screen.getByRole("heading", { name: "PostgreSQL MVCC" }),
+    ).toBeInTheDocument();
+
+    // Mastering the sole remaining unseen card makes the deck 100% mastered (no review queue or weakest topic).
+    const mvccCard = getCardArticle("PostgreSQL MVCC");
+    fireEvent.click(
+      within(mvccCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(within(mvccCard).getByRole("button", { name: "Got it" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Unseen queue cleared" }),
+    ).toBeInTheDocument();
+    const summaryResetBtn = screen.getByRole("button", {
+      name: "Reset filters",
+    });
+    fireEvent.click(summaryResetBtn);
+
+    expect(
+      screen.queryByRole("heading", { name: "Unseen queue cleared" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(mobile).getByRole("button", { name: "Unseen (0)" }),
+    ).toHaveAttribute("aria-pressed", "false");
+
+    // Selecting Unseen (0) directly shows the empty filter state and guards keyboard shortcuts.
+    fireEvent.click(within(mobile).getByRole("button", { name: "Unseen (0)" }));
+    expect(
+      screen.getByText("No cards match the current filter."),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: " " });
+    fireEvent.keyDown(window, { key: "1" });
+    expect(
+      screen.getByText("No cards match the current filter."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(
+      screen.queryByText("No cards match the current filter."),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Idempotent HTTP Methods" }),
+    ).toBeInTheDocument();
+  });
 });
