@@ -58,10 +58,8 @@ export function useDeckFilters(
     selectedDifficulty !== "all" ||
     statusFilter !== "all";
   // Intersect persisted IDs with active cards so stale localStorage entries cannot inflate counts or badges.
-  const { masteredCount, reviewCount, bookmarkedCount } = computeProgressCounts(
-    cards,
-    progress,
-  );
+  const { masteredCount, reviewCount, bookmarkedCount, unseenCount } =
+    computeProgressCounts(cards, progress);
   const weakestTopic = findWeakestTopic(cards, progress);
   // Only expose the one-click weakest-topic action when it would change or broaden the active filter view.
   const canStudyWeakestTopic =
@@ -122,6 +120,7 @@ export function useDeckFilters(
     masteredCount,
     reviewCount,
     bookmarkedCount,
+    unseenCount,
     weakestTopic,
     canStudyWeakestTopic,
     setSelectedTopic,

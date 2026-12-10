@@ -189,11 +189,12 @@ export function useConceptDeck(
 
       if (transition.completeReason) {
         setSessionCompleteReason(transition.completeReason);
-        resetCardView(transition.removedFromReviewQueue ? transition.nextIndexAfterRemoval : 0);
+        resetCardView(transition.removedFromQueue ? transition.nextIndexAfterRemoval : 0);
         return;
       }
-      if (transition.removedFromReviewQueue) {
-        // Mastering a card inside the review queue removes it immediately; clamp index in place.
+      if (transition.removedFromQueue) {
+        // Triaging a card out of the active queue (mastering in review, or any triage in unseen)
+        // removes it immediately; clamp index in place so the next card is not skipped.
         resetCardView(transition.nextIndexAfterRemoval);
         return;
       }

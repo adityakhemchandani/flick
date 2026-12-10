@@ -87,6 +87,45 @@ describe("filterDeckCards", () => {
     ).toEqual(["card-cap"]);
   });
 
+  it("filters by unseen queue (neither mastered nor review), including bookmarked-only cards, combined with topic/difficulty", () => {
+    const progress: ProgressState = {
+      masteredIds: ["card-web"],
+      reviewIds: [],
+      bookmarkedIds: ["card-db"],
+    };
+
+    expect(
+      filterDeckCards(ALL_CARDS, {
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "unseen",
+        progress,
+      }).map((card) => card.id),
+    ).toEqual(["card-db", "card-cap"]);
+
+    expect(
+      filterDeckCards(ALL_CARDS, {
+        selectedTopic: "distributed-systems",
+        selectedDifficulty: "advanced",
+        statusFilter: "unseen",
+        progress,
+      }).map((card) => card.id),
+    ).toEqual(["card-cap"]);
+
+    expect(
+      filterDeckCards(ALL_CARDS, {
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "unseen",
+        progress: {
+          masteredIds: ["card-web", "card-db"],
+          reviewIds: ["card-cap"],
+          bookmarkedIds: ["card-db"],
+        },
+      }),
+    ).toEqual([]);
+  });
+
   it("returns an empty array when given no cards", () => {
     expect(
       filterDeckCards([], {
@@ -100,7 +139,7 @@ describe("filterDeckCards", () => {
 });
 
 describe("computeProgressCounts", () => {
-  it("intersects persisted progress IDs with active cards and ignores stale or duplicate entries", () => {
+  it("intersects persisted progress IDs with active cards and ignores stale, duplicate, or overlapping entries", () => {
     const progress: ProgressState = {
       masteredIds: ["card-web", "card-web", "stale-1", "stale-2"],
       reviewIds: ["stale-review", "card-db"],
@@ -111,12 +150,28 @@ describe("computeProgressCounts", () => {
       masteredCount: 1,
       reviewCount: 1,
       bookmarkedCount: 2,
+      unseenCount: 0,
+    });
+
+    // Bookmarked-only cards remain unseen; overlapping mastered + review IDs are only subtracted once.
+    expect(
+      computeProgressCounts(ALL_CARDS, {
+        masteredIds: ["card-web", "stale-mastered"],
+        reviewIds: ["card-web", "stale-review"],
+        bookmarkedIds: ["card-db", "card-cap"],
+      }),
+    ).toEqual({
+      masteredCount: 1,
+      reviewCount: 1,
+      bookmarkedCount: 2,
+      unseenCount: 2,
     });
 
     expect(computeProgressCounts([], progress)).toEqual({
       masteredCount: 0,
       reviewCount: 0,
       bookmarkedCount: 0,
+      unseenCount: 0,
     });
   });
 });
@@ -195,6 +250,62 @@ describe("resolveDeckJump", () => {
         "missing-card",
       ),
     ).toBeNull();
+  });
+
+  it("preserves unseen filter when jumping to an unseen card and resets filters for seen cards or cleared unseen sessions", () => {
+    const unseenFiltered = [ALL_CARDS[1]];
+
+    expect(
+      resolveDeckJump(
+        ALL_CARDS,
+        unseenFiltered,
+        {
+          selectedTopic: "all",
+          selectedDifficulty: "all",
+          statusFilter: "unseen",
+          progress,
+        },
+        false,
+        "card-db",
+      ),
+    ).toEqual({ index: 0, resetFilters: false });
+
+    // Jumping to an already-mastered card while in Unseen resets filters to fresh priority order
+    expect(
+      resolveDeckJump(
+        ALL_CARDS,
+        unseenFiltered,
+        {
+          selectedTopic: "all",
+          selectedDifficulty: "all",
+          statusFilter: "unseen",
+          progress,
+        },
+        false,
+        "card-web",
+      ),
+    ).toEqual({ index: 2, resetFilters: true });
+
+    // Jumping from an "unseen-cleared" summary (0 unseen cards left) resets filters cleanly
+    const allSeenProgress: ProgressState = {
+      masteredIds: ["card-web", "card-db"],
+      reviewIds: ["card-cap"],
+      bookmarkedIds: [],
+    };
+    expect(
+      resolveDeckJump(
+        ALL_CARDS,
+        [],
+        {
+          selectedTopic: "all",
+          selectedDifficulty: "all",
+          statusFilter: "unseen",
+          progress: allSeenProgress,
+        },
+        true,
+        "card-cap",
+      ),
+    ).toEqual({ index: 0, resetFilters: true });
   });
 });
 

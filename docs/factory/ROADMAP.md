@@ -4,14 +4,16 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Next Up (Prioritized by Product)
 
-1. **Unseen Queue Isolation Filter (Issue #54)**
-   - *Why*: Add an `Unseen` queue filter (`#54`) so learners can isolate unstudied concept cards alongside `Needs review` and `Bookmarked`.
-2. **Topic Mastery Counts & Active-Filter Reset Polish (Issue #41)**
+1. **Topic Mastery Counts & Active-Filter Reset Polish (Issue #41)**
    - *Why*: Surface per-topic mastery counts across desktop/mobile topic filters and add a one-click active-filter reset (`#41`).
-3. **`QuickSearchResultItem` Screen-Reader Status Labels (Issue #61)**
+2. **`QuickSearchResultItem` Screen-Reader Status Labels (Issue #61)**
    - *Why*: Expose explicit screen-reader status labels on `QuickSearchResultItem` entries so assistive-technology users hear mastery/review/bookmarked card state inside the command palette (`#61`).
+3. **Confirmed Reset Progress Action (Issue #63)**
+   - *Why*: Give learners a safe, two-step confirmed reset action to clear local study mastery/review progress and start a fresh deck pass cleanly (`#63`).
 
 ## Shipped Log
+
+- **Unseen Queue Isolation Filter (Issue #54 / PR #64)**: Extended `StatusFilter` with `"unseen"` and `SessionCompleteReason` with `"unseen-cleared"` (`src/components/deck/constants.ts`), updated `filterDeckCards` and `computeProgressCounts` (`src/components/deck/filterDeckCards.ts`) to isolate strictly unstudied cards (`!masteredIds && !reviewIds`, preserving bookmarked-only unseen cards) and derive `unseenCount` via unique active seen-card set union (`cards.length - activeSeen.size`), surfaced accessible `aria-pressed` `Unseen` queue toggles across `src/components/deck/DeckFiltersSidebar.tsx` and `src/components/deck/DeckMobileFilters.tsx` (`375px` `flex-wrap`-safe, deterministic `EMPTY_PROGRESS` SSR hydration) wired through `useDeckFilters.ts` and `ConceptDeck.tsx`, generalized in-place queue removal (`removedFromQueue`) in `resolveSessionTriageTransition` (`src/components/deck/sessionSummary.ts`), `useConceptDeck.ts`, and `SessionSummaryCard.tsx` (`"Unseen queue cleared"`) so mid-queue triage advances without skipping and restores cleanly on 1-step `Undo`, and expanded unit, hook, SSR hydration, and RTL coverage to 186 tests across 22 files (`filterDeckCards.test.ts`, `sessionSummary.test.ts`, `Subcomponents.test.tsx`, `useConceptDeck.test.ts`, `ConceptDeck.test.tsx` — commits `4949fd4`, `e10ef54`) plus `1280x800`/`375x812` UI smoke verification.
 
 - **Daily Study Streak & Daily Goal Counter (Issue #53 / PR #62)**: Added local-first daily study streak and 5-card daily goal tracking (`DAILY_GOAL_CARDS = 5`) via Zod-validated (`LocalDateSchema`, `StreakStateSchema`) `flick.streak.v1` `localStorage` persistence in `src/lib/streak/calendar.ts` and `src/lib/streak/storage.ts` (using local `YYYY-MM-DD` dates, DST-safe `Date.UTC` day math, and deterministic `EMPTY_STREAK` SSR early-return before `new Date()`), extracted `src/components/deck/useStudyStreak.ts` to keep `src/components/deck/useConceptDeck.ts` within the 300-line soft cap while wiring `handleMark` recording and 1-step `UndoSnapshot.previousStreak` restoration, surfaced accessible `Badge` and `ProgressBar` daily goal/streak indicators in `src/components/deck/DeckHeader.tsx` (`375px`-safe compact mobile pill + desktop label) and `src/components/deck/SessionSummaryCard.tsx`, and added unit, hook, SSR hydration, and RTL coverage (`src/lib/streak/storage.test.ts`, `useConceptDeck.test.ts`, `Subcomponents.test.tsx`, `ConceptDeck.test.tsx`).
 

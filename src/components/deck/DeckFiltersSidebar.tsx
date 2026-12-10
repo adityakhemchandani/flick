@@ -20,6 +20,7 @@ export interface DeckFiltersSidebarProps {
   masteredCount: number;
   reviewCount: number;
   bookmarkedCount: number;
+  unseenCount: number;
   selectedTopic: Topic | "all";
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
@@ -40,6 +41,7 @@ export function DeckFiltersSidebar({
   masteredCount,
   reviewCount,
   bookmarkedCount,
+  unseenCount,
   selectedTopic,
   selectedDifficulty,
   statusFilter,
@@ -176,6 +178,16 @@ export function DeckFiltersSidebar({
           Queue
         </h2>
         <div className="flex flex-col gap-1.5">
+          <Button
+            variant={statusFilter === "unseen" ? "primary" : "secondary"}
+            size="sm"
+            onClick={() => onStatusFilter("unseen")}
+            aria-pressed={statusFilter === "unseen"}
+            className="justify-between"
+          >
+            <span>Unseen</span>
+            <span className="font-mono text-[11px]">{unseenCount}</span>
+          </Button>
           <Button
             variant={statusFilter === "review" ? "warning" : "secondary"}
             size="sm"

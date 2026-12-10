@@ -12,7 +12,7 @@ import type {
 export interface SessionTriageTransition {
   nextSessionTriage: SessionTriageMap;
   completeReason: SessionCompleteReason | null;
-  removedFromReviewQueue: boolean;
+  removedFromQueue: boolean;
   nextIndexAfterRemoval: number;
 }
 
@@ -31,8 +31,8 @@ export function hasCompletedDeckPass(
 }
 
 /**
- * Computes the next session triage map and whether the current pass or review queue
- * has been completed by triaging `activeCardId`.
+ * Computes the next session triage map and whether the current pass or active queue
+ * (`review` or `unseen`) has been completed by triaging `activeCardId`.
  */
 export function resolveSessionTriageTransition(
   filteredCards: readonly Card[],
@@ -47,7 +47,11 @@ export function resolveSessionTriageTransition(
     [activeCardId]: status,
   };
 
-  if (statusFilter === "review" && status === "mastered") {
+  const removedFromReviewQueue =
+    statusFilter === "review" && status === "mastered";
+  const removedFromUnseenQueue = statusFilter === "unseen";
+
+  if (removedFromReviewQueue || removedFromUnseenQueue) {
     const remainingCards = filteredCards.filter(
       (card) => card.id !== activeCardId,
     );
@@ -55,11 +59,13 @@ export function resolveSessionTriageTransition(
     const nextIndexAfterRemoval =
       nextLength <= 0 ? 0 : Math.min(safeIndex, nextLength - 1);
 
-    // Clearing the final card in the Needs review filter completes the review queue;
-    // if remaining review cards were all triaged earlier in this pass, complete the pass.
+    // Clearing the final card in Needs review or Unseen completes that queue;
+    // if remaining cards were all triaged earlier in this pass, complete the pass.
     const completeReason: SessionCompleteReason | null =
       nextLength <= 0
-        ? "review-cleared"
+        ? removedFromUnseenQueue
+          ? "unseen-cleared"
+          : "review-cleared"
         : hasCompletedDeckPass(remainingCards, nextSessionTriage)
           ? "deck-pass"
           : null;
@@ -67,7 +73,7 @@ export function resolveSessionTriageTransition(
     return {
       nextSessionTriage,
       completeReason,
-      removedFromReviewQueue: true,
+      removedFromQueue: true,
       nextIndexAfterRemoval,
     };
   }
@@ -77,7 +83,7 @@ export function resolveSessionTriageTransition(
     completeReason: hasCompletedDeckPass(filteredCards, nextSessionTriage)
       ? "deck-pass"
       : null,
-    removedFromReviewQueue: false,
+    removedFromQueue: false,
     nextIndexAfterRemoval: 0,
   };
 }

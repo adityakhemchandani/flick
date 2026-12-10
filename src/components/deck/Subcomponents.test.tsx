@@ -62,6 +62,7 @@ describe("Extracted ConceptDeck sub-components", () => {
       totalCards: 10,
       reviewCount: 3,
       bookmarkedCount: 2,
+      unseenCount: 4,
       selectedTopic: "backend-apis" as const,
       selectedDifficulty: "intermediate" as const,
       statusFilter: "review" as const,
@@ -117,6 +118,20 @@ describe("Extracted ConceptDeck sub-components", () => {
       within(mobile).getByRole("button", { name: "Bookmarked (2)" }),
     );
     expect(onStatusFilter).toHaveBeenCalledWith("bookmarked");
+
+    const desktopUnseenBtn = within(desktop).getByRole("button", {
+      name: /Unseen\s*4/i,
+    });
+    expect(desktopUnseenBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(desktopUnseenBtn);
+    expect(onStatusFilter).toHaveBeenCalledWith("unseen");
+
+    const mobileUnseenBtn = within(mobile).getByRole("button", {
+      name: "Unseen (4)",
+    });
+    expect(mobileUnseenBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(mobileUnseenBtn);
+    expect(onStatusFilter).toHaveBeenLastCalledWith("unseen");
   });
 
   it("hides Study weakest topic in DeckFiltersSidebar when solely selected or null, and wires SessionSummaryCard weakest CTA", () => {
@@ -130,6 +145,7 @@ describe("Extracted ConceptDeck sub-components", () => {
         masteredCount={1}
         reviewCount={0}
         bookmarkedCount={0}
+        unseenCount={3}
         selectedTopic="data-storage"
         selectedDifficulty="all"
         statusFilter="all"
@@ -154,6 +170,7 @@ describe("Extracted ConceptDeck sub-components", () => {
         masteredCount={1}
         reviewCount={1}
         bookmarkedCount={0}
+        unseenCount={2}
         selectedTopic="data-storage"
         selectedDifficulty="all"
         statusFilter="review"
@@ -254,6 +271,7 @@ describe("Extracted ConceptDeck sub-components", () => {
       totalCards: 4,
       reviewCount: 1,
       bookmarkedCount: 0,
+      unseenCount: 2,
       onTopicChange: noop,
       onDifficultyChange: noop,
       onStatusFilter: noop,
@@ -873,5 +891,89 @@ describe("Extracted ConceptDeck sub-components", () => {
     });
     expect(dailyBar).toHaveAttribute("aria-valuenow", "5");
     expect(dailyBar).toHaveAttribute("aria-valuemax", "5");
+  });
+
+  it("renders active Unseen filter toggle states and unseen-cleared SessionSummaryCard heading", () => {
+    const noop = vi.fn();
+    render(
+      <>
+        <DeckFiltersSidebar
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={2}
+          reviewCount={1}
+          bookmarkedCount={1}
+          unseenCount={2}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="unseen"
+          weakestTopic={null}
+          getTopicStats={() => ({ mastered: 2, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+        />
+        <DeckMobileFilters
+          topics={["backend-apis"]}
+          totalCards={5}
+          reviewCount={1}
+          bookmarkedCount={1}
+          unseenCount={2}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="unseen"
+          weakestTopic={null}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+        />
+        <SessionSummaryCard
+          summary={{
+            masteredCount: 1,
+            reviewCount: 1,
+            totalTriaged: 2,
+            reason: "unseen-cleared",
+          }}
+          reviewQueueCount={1}
+          weakestTopic={null}
+          hasActiveFilters={true}
+          canStudyAgain={false}
+          onStudyReviewQueue={noop}
+          onStudyWeakestTopic={noop}
+          onStudyAgain={noop}
+          onResetFilters={noop}
+        />
+      </>,
+    );
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    expect(
+      within(desktop).getByRole("button", { name: /Unseen\s*2/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+    const mobileUnseenBtn = within(mobile).getByRole("button", {
+      name: "Unseen (2)",
+    });
+    expect(mobileUnseenBtn).toHaveAttribute("aria-pressed", "true");
+    expect(mobileUnseenBtn.parentElement).toHaveClass("flex-wrap");
+
+    expect(screen.getByText("Queue cleared")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Unseen queue cleared" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Study again" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Study review queue (1)" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reset filters" }),
+    ).toBeInTheDocument();
   });
 });

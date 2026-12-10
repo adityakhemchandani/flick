@@ -55,7 +55,7 @@ describe("sessionSummary helpers", () => {
       {},
     );
     expect(clearedReview.completeReason).toBe("review-cleared");
-    expect(clearedReview.removedFromReviewQueue).toBe(true);
+    expect(clearedReview.removedFromQueue).toBe(true);
     expect(clearedReview.nextIndexAfterRemoval).toBe(0);
 
     // Review queue with 2 cards: card 1 marked review, then card 2 mastered -> pass complete
@@ -68,7 +68,7 @@ describe("sessionSummary helpers", () => {
       { "card-web": "review" },
     );
     expect(reviewPassComplete.completeReason).toBe("deck-pass");
-    expect(reviewPassComplete.removedFromReviewQueue).toBe(true);
+    expect(reviewPassComplete.removedFromQueue).toBe(true);
     expect(reviewPassComplete.nextIndexAfterRemoval).toBe(0);
 
     // Review queue with 2 untriaged cards: mastering tail index clamps nextIndexAfterRemoval without completing
@@ -81,8 +81,75 @@ describe("sessionSummary helpers", () => {
       {},
     );
     expect(partialReviewMaster.completeReason).toBeNull();
-    expect(partialReviewMaster.removedFromReviewQueue).toBe(true);
+    expect(partialReviewMaster.removedFromQueue).toBe(true);
     expect(partialReviewMaster.nextIndexAfterRemoval).toBe(0);
+  });
+
+  it("removes triaged cards from the unseen queue on both mastered and review marks and completes with unseen-cleared", () => {
+    // Unseen queue with 2 cards: triaging index 0 as review keeps index 0 so card 2 is not skipped
+    const unseenReviewFirst = resolveSessionTriageTransition(
+      TEST_CARDS,
+      "card-web",
+      0,
+      "unseen",
+      "review",
+      {},
+    );
+    expect(unseenReviewFirst.completeReason).toBeNull();
+    expect(unseenReviewFirst.removedFromQueue).toBe(true);
+    expect(unseenReviewFirst.nextIndexAfterRemoval).toBe(0);
+    expect(unseenReviewFirst.nextSessionTriage).toEqual({
+      "card-web": "review",
+    });
+
+    // Unseen queue with 2 cards: triaging tail index 1 as mastered clamps index back to 0
+    const unseenMasterTail = resolveSessionTriageTransition(
+      TEST_CARDS,
+      "card-db",
+      1,
+      "unseen",
+      "mastered",
+      {},
+    );
+    expect(unseenMasterTail.completeReason).toBeNull();
+    expect(unseenMasterTail.removedFromQueue).toBe(true);
+    expect(unseenMasterTail.nextIndexAfterRemoval).toBe(0);
+
+    // Clearing the final unseen card via either mastered or review completes with "unseen-cleared"
+    const clearedUnseenMaster = resolveSessionTriageTransition(
+      [TEST_CARDS[1]],
+      "card-db",
+      0,
+      "unseen",
+      "mastered",
+      unseenReviewFirst.nextSessionTriage,
+    );
+    expect(clearedUnseenMaster.completeReason).toBe("unseen-cleared");
+    expect(clearedUnseenMaster.removedFromQueue).toBe(true);
+    expect(clearedUnseenMaster.nextIndexAfterRemoval).toBe(0);
+    expect(
+      buildSessionSummary(
+        clearedUnseenMaster.nextSessionTriage,
+        "unseen-cleared",
+      ),
+    ).toEqual({
+      masteredCount: 1,
+      reviewCount: 1,
+      totalTriaged: 2,
+      reason: "unseen-cleared",
+    });
+
+    const clearedUnseenReview = resolveSessionTriageTransition(
+      [TEST_CARDS[0]],
+      "card-web",
+      0,
+      "unseen",
+      "review",
+      {},
+    );
+    expect(clearedUnseenReview.completeReason).toBe("unseen-cleared");
+    expect(clearedUnseenReview.removedFromQueue).toBe(true);
+    expect(clearedUnseenReview.nextIndexAfterRemoval).toBe(0);
   });
 
   it("overwrites outcome when re-triaging the same card without double-counting", () => {
