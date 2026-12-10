@@ -1202,4 +1202,123 @@ describe("ConceptDeck", () => {
       consoleErrorSpy.mockRestore();
     }
   });
+
+  it("hydrates Unseen queue count deterministically from SSR, isolates unseen cards without skipping, completes to Unseen queue cleared, and restores on Undo", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: [],
+        bookmarkedIds: ["card-db"],
+      }),
+    );
+
+    // SSR renders deterministic EMPTY_PROGRESS counts (Unseen = 3) and hydrates cleanly to Unseen = 2.
+    const serverHtml = renderToString(<ConceptDeck cards={threeCards} />);
+
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+
+    expect(
+      within(container).getByRole("button", { name: /Unseen\s*3/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(container).getByRole("button", { name: "Unseen (3)" }),
+    ).toBeInTheDocument();
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={threeCards} />);
+      });
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+
+      const desktopUnseenBtn = within(desktop).getByRole("button", {
+        name: /Unseen\s*2/i,
+      });
+      const mobileUnseenBtn = within(mobile).getByRole("button", {
+        name: "Unseen (2)",
+      });
+      expect(desktopUnseenBtn).toHaveAttribute("aria-pressed", "false");
+      expect(mobileUnseenBtn).toHaveAttribute("aria-pressed", "false");
+
+      // Activating Unseen isolates the 2 unstudied cards: PostgreSQL MVCC and CAP Theorem.
+      fireEvent.click(desktopUnseenBtn);
+      expect(desktopUnseenBtn).toHaveAttribute("aria-pressed", "true");
+      expect(mobileUnseenBtn).toHaveAttribute("aria-pressed", "true");
+      expect(
+        within(container).getByRole("heading", { name: "PostgreSQL MVCC" }),
+      ).toBeInTheDocument();
+
+      // Triaging card 1 ("Review again") removes it from Unseen and lands directly on card 2 without skipping.
+      const mvccCard = getCardArticle("PostgreSQL MVCC");
+      fireEvent.click(
+        within(mvccCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(
+        within(mvccCard).getByRole("button", { name: "Review again" }),
+      );
+      expect(
+        within(container).getByRole("heading", { name: "CAP Theorem" }),
+      ).toBeInTheDocument();
+      expect(
+        within(mobile).getByRole("button", { name: "Unseen (1)" }),
+      ).toHaveAttribute("aria-pressed", "true");
+
+      // Triaging the final unseen card ("Got it") transitions to Unseen queue cleared summary.
+      const capCard = getCardArticle("CAP Theorem");
+      fireEvent.click(
+        within(capCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(capCard).getByRole("button", { name: "Got it" }));
+      expect(
+        within(container).getByRole("heading", { name: "Unseen queue cleared" }),
+      ).toBeInTheDocument();
+      expect(within(container).getByText("Queue cleared")).toBeInTheDocument();
+      expect(
+        within(container).getByRole("button", {
+          name: "Study review queue (1)",
+        }),
+      ).toBeInTheDocument();
+      expect(
+        within(container).queryByRole("button", { name: "Study again" }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(mobile).getByRole("button", { name: "Unseen (0)" }),
+      ).toHaveAttribute("aria-pressed", "true");
+
+      // 1-step Undo dismisses summary and restores CAP Theorem inside the Unseen queue.
+      fireEvent.click(within(container).getByRole("button", { name: "Undo" }));
+      expect(
+        within(container).queryByRole("heading", {
+          name: "Unseen queue cleared",
+        }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(container).getByRole("heading", { name: "CAP Theorem" }),
+      ).toBeInTheDocument();
+      expect(
+        within(mobile).getByRole("button", { name: "Unseen (1)" }),
+      ).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
+  });
 });

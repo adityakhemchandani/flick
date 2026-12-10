@@ -16,6 +16,7 @@ export interface DeckMobileFiltersProps {
   totalCards: number;
   reviewCount: number;
   bookmarkedCount: number;
+  unseenCount: number;
   selectedTopic: Topic | "all";
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
@@ -34,6 +35,7 @@ export function DeckMobileFilters({
   totalCards,
   reviewCount,
   bookmarkedCount,
+  unseenCount,
   selectedTopic,
   selectedDifficulty,
   statusFilter,
@@ -123,6 +125,14 @@ export function DeckMobileFilters({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            variant={statusFilter === "unseen" ? "primary" : "secondary"}
+            size="sm"
+            onClick={() => onStatusFilter("unseen")}
+            aria-pressed={statusFilter === "unseen"}
+          >
+            Unseen ({unseenCount})
+          </Button>
           <Button
             variant={statusFilter === "review" ? "warning" : "secondary"}
             size="sm"

@@ -49,6 +49,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     masteredCount,
     reviewCount,
     bookmarkedCount,
+    unseenCount,
     weakestTopic,
     canStudyWeakestTopic,
     topics,
@@ -111,6 +112,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             masteredCount={masteredCount}
             reviewCount={reviewCount}
             bookmarkedCount={bookmarkedCount}
+            unseenCount={unseenCount}
             selectedTopic={selectedTopic}
             selectedDifficulty={selectedDifficulty}
             statusFilter={statusFilter}
@@ -131,6 +133,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               totalCards={cards.length}
               reviewCount={reviewCount}
               bookmarkedCount={bookmarkedCount}
+              unseenCount={unseenCount}
               selectedTopic={selectedTopic}
               selectedDifficulty={selectedDifficulty}
               statusFilter={statusFilter}

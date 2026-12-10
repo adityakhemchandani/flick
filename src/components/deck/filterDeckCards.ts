@@ -28,10 +28,11 @@ export interface DeckProgressCounts {
   masteredCount: number;
   reviewCount: number;
   bookmarkedCount: number;
+  unseenCount: number;
 }
 
 /**
- * Filters concept cards by active topic, difficulty, and review/bookmark queue status.
+ * Filters concept cards by active topic, difficulty, and unseen/review/bookmark queue status.
  */
 export function filterDeckCards(
   cards: readonly Card[],
@@ -49,6 +50,13 @@ export function filterDeckCards(
     if (
       selectedDifficulty !== "all" &&
       card.difficulty !== selectedDifficulty
+    ) {
+      return false;
+    }
+    if (
+      statusFilter === "unseen" &&
+      (progress.masteredIds.includes(card.id) ||
+        progress.reviewIds.includes(card.id))
     ) {
       return false;
     }
@@ -129,20 +137,28 @@ export function computeProgressCounts(
   progress: ProgressState,
 ): DeckProgressCounts {
   const activeCardIds = new Set(cards.map((card) => card.id));
-  const countActiveIds = (ids: readonly string[]) => {
+  const collectActiveIds = (ids: readonly string[]) => {
     const matched = new Set<string>();
     for (const id of ids) {
       if (activeCardIds.has(id)) {
         matched.add(id);
       }
     }
-    return matched.size;
+    return matched;
   };
 
+  const activeMastered = collectActiveIds(progress.masteredIds);
+  const activeReview = collectActiveIds(progress.reviewIds);
+  const activeBookmarked = collectActiveIds(progress.bookmarkedIds);
+  // Union mastered and review IDs before subtracting so any overlapping persisted
+  // entries are never double-subtracted from the active deck count.
+  const activeSeen = new Set([...activeMastered, ...activeReview]);
+
   return {
-    masteredCount: countActiveIds(progress.masteredIds),
-    reviewCount: countActiveIds(progress.reviewIds),
-    bookmarkedCount: countActiveIds(progress.bookmarkedIds),
+    masteredCount: activeMastered.size,
+    reviewCount: activeReview.size,
+    bookmarkedCount: activeBookmarked.size,
+    unseenCount: cards.length - activeSeen.size,
   };
 }
 

@@ -42,9 +42,9 @@ export const SWIPE_OFFSET_THRESHOLD = 100;
 export const SWIPE_VELOCITY_THRESHOLD = 450;
 
 /**
- * Active queue filter limiting the deck to all cards, review queue, or bookmarks.
+ * Active queue filter limiting the deck to all cards, unseen cards, review queue, or bookmarks.
  */
-export type StatusFilter = "all" | "review" | "bookmarked";
+export type StatusFilter = "all" | "unseen" | "review" | "bookmarked";
 
 /**
  * Per-card triage outcomes recorded during the active study session pass.
@@ -54,7 +54,10 @@ export type SessionTriageMap = Record<string, "mastered" | "review">;
 /**
  * Reason the current study session pass completed.
  */
-export type SessionCompleteReason = "deck-pass" | "review-cleared";
+export type SessionCompleteReason =
+  | "deck-pass"
+  | "review-cleared"
+  | "unseen-cleared";
 
 /**
  * Aggregated triage counts and completion reason for the active session pass.

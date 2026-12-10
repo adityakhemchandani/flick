@@ -18,7 +18,7 @@ import { TOPIC_LABELS, type SessionSummary } from "./constants";
 
 /**
  * Props for the session completion summary card rendered when a deck pass
- * finishes or the Needs review queue is cleared.
+ * finishes or the Needs review / Unseen queue is cleared.
  */
 export interface SessionSummaryCardProps {
   summary: SessionSummary;
@@ -50,7 +50,14 @@ export function SessionSummaryCard({
   onResetFilters,
 }: SessionSummaryCardProps) {
   const { masteredCount, reviewCount, totalTriaged, reason } = summary;
-  const isReviewCleared = reason === "review-cleared";
+  const isQueueCleared =
+    reason === "review-cleared" || reason === "unseen-cleared";
+  const headingText =
+    reason === "review-cleared"
+      ? "Review queue cleared"
+      : reason === "unseen-cleared"
+        ? "Unseen queue cleared"
+        : "Session complete";
   const cardLabel = totalTriaged === 1 ? "card" : "cards";
 
   return (
@@ -61,12 +68,12 @@ export function SessionSummaryCard({
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="success">
-            {isReviewCleared ? (
+            {isQueueCleared ? (
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
             ) : (
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            {isReviewCleared ? "Queue cleared" : "Pass complete"}
+            {isQueueCleared ? "Queue cleared" : "Pass complete"}
           </Badge>
         </div>
 
@@ -75,7 +82,7 @@ export function SessionSummaryCard({
             id="session-summary-heading"
             className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl"
           >
-            {isReviewCleared ? "Review queue cleared" : "Session complete"}
+            {headingText}
           </h2>
           <p className="text-sm text-muted-foreground">
             You triaged {totalTriaged} {cardLabel} in this session.
