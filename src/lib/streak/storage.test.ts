@@ -180,6 +180,47 @@ describe("streak calendar helpers", () => {
       streakDays: 1,
     });
   });
+
+  it("tracks default system-clock transitions across local midnight boundaries without UTC drift", () => {
+    vi.useFakeTimers();
+    try {
+      // 23:59:59 local time on May 10 (already May 11 in UTC for negative UTC offsets)
+      vi.setSystemTime(new Date(2026, 4, 10, 23, 59, 59));
+      expect(getLocalDateString()).toBe("2026-05-10");
+
+      const lateNight = recordDailyTriage(EMPTY_STREAK);
+      expect(lateNight).toEqual({
+        lastActiveDate: "2026-05-10",
+        todayCount: 1,
+        streakDays: 1,
+      });
+      expect(resolveDailyStreak(lateNight)).toMatchObject({
+        todayCount: 1,
+        streakDays: 1,
+        studiedToday: true,
+      });
+
+      // 2 seconds later -> 00:00:01 local time on May 11
+      vi.setSystemTime(new Date(2026, 4, 11, 0, 0, 1));
+      expect(getLocalDateString()).toBe("2026-05-11");
+      expect(resolveDailyStreak(lateNight)).toEqual({
+        todayCount: 0,
+        goalCards: 5,
+        streakDays: 1,
+        isGoalComplete: false,
+        studiedToday: false,
+      });
+
+      const earlyMorning = recordDailyTriage(lateNight);
+      expect(earlyMorning).toEqual({
+        lastActiveDate: "2026-05-11",
+        todayCount: 1,
+        streakDays: 2,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("streak storage", () => {
@@ -243,7 +284,27 @@ describe("streak storage", () => {
         }),
       );
       expect(loadStreak()).toEqual(EMPTY_STREAK);
-      expect(warnSpy).toHaveBeenCalledTimes(4);
+
+      window.localStorage.setItem(
+        STREAK_STORAGE_KEY,
+        JSON.stringify({
+          lastActiveDate: "2026-05-10",
+          todayCount: 2,
+          streakDays: 0,
+        }),
+      );
+      expect(loadStreak()).toEqual(EMPTY_STREAK);
+
+      window.localStorage.setItem(
+        STREAK_STORAGE_KEY,
+        JSON.stringify({
+          lastActiveDate: "2026-05-10",
+          todayCount: 1.5,
+          streakDays: -1,
+        }),
+      );
+      expect(loadStreak()).toEqual(EMPTY_STREAK);
+      expect(warnSpy).toHaveBeenCalledTimes(6);
     } finally {
       warnSpy.mockRestore();
     }

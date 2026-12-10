@@ -985,4 +985,80 @@ describe("useConceptDeck", () => {
       studiedToday: true,
     });
   });
+
+  it("resets stale (>1-day gap) streaks on triage, restores resolved zero streak on Undo, and toggles goal completion at 5 cards", () => {
+    const threeDaysAgo = new Date();
+    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+    window.localStorage.setItem(
+      STREAK_STORAGE_KEY,
+      JSON.stringify({
+        lastActiveDate: getLocalDateString(threeDaysAgo),
+        todayCount: 5,
+        streakDays: 9,
+      }),
+    );
+
+    const { result, unmount } = renderHook(() =>
+      useConceptDeck([...TEST_CARDS, CAP_CARD]),
+    );
+
+    // Stale >1-day streak resolves to 0 before today's first triage.
+    expect(result.current.dailyStreak).toEqual({
+      todayCount: 0,
+      goalCards: DAILY_GOAL_CARDS,
+      streakDays: 0,
+      isGoalComplete: false,
+      studiedToday: false,
+    });
+
+    // First triage starts a fresh 1-day streak; Undo reverts to the stale snapshot (0 effective streak).
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.dailyStreak).toMatchObject({
+      todayCount: 1,
+      streakDays: 1,
+      studiedToday: true,
+    });
+
+    act(() => result.current.handleUndo());
+    expect(result.current.dailyStreak).toEqual({
+      todayCount: 0,
+      goalCards: DAILY_GOAL_CARDS,
+      streakDays: 0,
+      isGoalComplete: false,
+      studiedToday: false,
+    });
+    unmount();
+
+    // Goal boundary: 4/5 -> handleMark -> 5/5 (isGoalComplete: true) -> handleUndo -> 4/5 (false)
+    resetStreakCache();
+    window.localStorage.setItem(
+      STREAK_STORAGE_KEY,
+      JSON.stringify({
+        lastActiveDate: getLocalDateString(),
+        todayCount: 4,
+        streakDays: 2,
+      }),
+    );
+
+    const goalHook = renderHook(() => useConceptDeck([...TEST_CARDS, CAP_CARD]));
+    expect(goalHook.result.current.dailyStreak.isGoalComplete).toBe(false);
+
+    act(() => goalHook.result.current.handleMark("mastered"));
+    expect(goalHook.result.current.dailyStreak).toEqual({
+      todayCount: 5,
+      goalCards: DAILY_GOAL_CARDS,
+      streakDays: 2,
+      isGoalComplete: true,
+      studiedToday: true,
+    });
+
+    act(() => goalHook.result.current.handleUndo());
+    expect(goalHook.result.current.dailyStreak).toEqual({
+      todayCount: 4,
+      goalCards: DAILY_GOAL_CARDS,
+      streakDays: 2,
+      isGoalComplete: false,
+      studiedToday: true,
+    });
+  });
 });

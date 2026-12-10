@@ -756,6 +756,72 @@ describe("Extracted ConceptDeck sub-components", () => {
       "sm:inline",
     );
 
+    // Partial daily progress in SessionSummaryCard renders warning streak badge and exact progressbar value
+    rerender(
+      <SessionSummaryCard
+        summary={{
+          masteredCount: 1,
+          reviewCount: 1,
+          totalTriaged: 2,
+          reason: "deck-pass",
+        }}
+        dailyStreak={{
+          todayCount: 2,
+          goalCards: 5,
+          streakDays: 1,
+          isGoalComplete: false,
+          studiedToday: true,
+        }}
+        reviewQueueCount={1}
+        weakestTopic={null}
+        hasActiveFilters={false}
+        canStudyAgain={true}
+        onStudyReviewQueue={noop}
+        onStudyWeakestTopic={noop}
+        onStudyAgain={noop}
+        onResetFilters={noop}
+      />,
+    );
+
+    expect(screen.getByText("Today: 2/5")).toBeInTheDocument();
+    const partialStreakBadge = screen.getByText("1-day streak");
+    expect(partialStreakBadge).toHaveClass("bg-amber-500/10");
+    expect(
+      screen.getByRole("progressbar", { name: "Daily study goal" }),
+    ).toHaveAttribute("aria-valuenow", "2");
+
+    // Zero-streak summary state omits the streak badge while keeping Today: 0/5 progressbar at 0
+    rerender(
+      <SessionSummaryCard
+        summary={{
+          masteredCount: 1,
+          reviewCount: 0,
+          totalTriaged: 1,
+          reason: "deck-pass",
+        }}
+        dailyStreak={{
+          todayCount: 0,
+          goalCards: 5,
+          streakDays: 0,
+          isGoalComplete: false,
+          studiedToday: false,
+        }}
+        reviewQueueCount={0}
+        weakestTopic={null}
+        hasActiveFilters={false}
+        canStudyAgain={true}
+        onStudyReviewQueue={noop}
+        onStudyWeakestTopic={noop}
+        onStudyAgain={noop}
+        onResetFilters={noop}
+      />,
+    );
+    expect(screen.queryByText(/-day streak/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Today: 0/5")).toBeInTheDocument();
+    expect(
+      screen.getByRole("progressbar", { name: "Daily study goal" }),
+    ).toHaveAttribute("aria-valuenow", "0");
+
     // Goal-complete state switches to success badge and SessionSummaryCard clamps progressbar valuenow
     rerender(
       <>
