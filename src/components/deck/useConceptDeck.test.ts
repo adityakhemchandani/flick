@@ -3,15 +3,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CAP_CARD, TEST_CARDS } from "@/components/deck/testFixtures";
 import { useConceptDeck } from "@/components/deck/useConceptDeck";
 import {
+  EMPTY_PROGRESS,
   PROGRESS_STORAGE_KEY,
   resetProgressCache,
 } from "@/lib/progress/storage";
+import {
+  SOUND_STORAGE_KEY,
+  resetSoundPreferenceCache,
+} from "@/lib/sound/storage";
 import {
   DAILY_GOAL_CARDS,
   STREAK_STORAGE_KEY,
   getLocalDateString,
   resetStreakCache,
 } from "@/lib/streak/storage";
+import { THEME_STORAGE_KEY, resetThemeCache } from "@/lib/theme/storage";
 import * as sfxModule from "@/lib/sound/sfx";
 
 describe("useConceptDeck", () => {
@@ -19,6 +25,8 @@ describe("useConceptDeck", () => {
     window.localStorage.clear();
     resetProgressCache();
     resetStreakCache();
+    resetSoundPreferenceCache();
+    resetThemeCache();
   });
 
   it("derives topics, peekCount, and per-topic mastery stats from cards and progress", () => {
@@ -1211,5 +1219,98 @@ describe("useConceptDeck", () => {
     });
     expect(result.current.statusFilter).toBe("all");
     expect(result.current.activeCard?.id).toBe("card-web");
+  });
+
+  it("resets card progress to EMPTY_PROGRESS, clears undo/session/filters, plays tick, and preserves streak/sound/theme via handleResetProgress", () => {
+    const todayStr = getLocalDateString();
+    const initialStreak = JSON.stringify({
+      lastActiveDate: todayStr,
+      todayCount: 3,
+      streakDays: 4,
+    });
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: ["card-db"],
+        bookmarkedIds: ["card-cap"],
+      }),
+    );
+    window.localStorage.setItem(STREAK_STORAGE_KEY, initialStreak);
+    window.localStorage.setItem(SOUND_STORAGE_KEY, "enabled");
+    window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
+
+    const playSoundSpy = vi.spyOn(sfxModule, "playSound");
+    try {
+      const threeCards = [...TEST_CARDS, CAP_CARD];
+      const { result } = renderHook(() => useConceptDeck(threeCards));
+
+      expect(result.current.hasProgress).toBe(true);
+      expect(result.current.masteredCount).toBe(1);
+      expect(result.current.reviewCount).toBe(1);
+      expect(result.current.bookmarkedCount).toBe(1);
+
+      // Narrow filters, dirty dragX, reveal, and triage so undoSnapshot, sessionOrderIds, and sessionCompleteReason are populated.
+      act(() => {
+        result.current.handleTopicChange("data-storage");
+      });
+      act(() => {
+        result.current.handleReveal();
+        result.current.dragX.set(90);
+      });
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+
+      expect(result.current.undoSnapshot).not.toBeNull();
+      expect(result.current.isSessionComplete).toBe(true);
+      const streakBeforeReset = window.localStorage.getItem(STREAK_STORAGE_KEY);
+      expect(result.current.dailyStreak.todayCount).toBe(4);
+      expect(result.current.dailyStreak.streakDays).toBe(4);
+
+      playSoundSpy.mockClear();
+
+      act(() => {
+        result.current.handleResetProgress();
+      });
+
+      expect(result.current.progress).toEqual(EMPTY_PROGRESS);
+      expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBe(
+        JSON.stringify(EMPTY_PROGRESS),
+      );
+      expect(result.current.hasProgress).toBe(false);
+      expect(result.current.masteredCount).toBe(0);
+      expect(result.current.reviewCount).toBe(0);
+      expect(result.current.bookmarkedCount).toBe(0);
+      expect(result.current.unseenCount).toBe(3);
+      expect(result.current.undoSnapshot).toBeNull();
+      expect(result.current.isSessionComplete).toBe(false);
+      expect(result.current.sessionSummary).toBeNull();
+      expect(result.current.selectedTopic).toBe("all");
+      expect(result.current.selectedDifficulty).toBe("all");
+      expect(result.current.statusFilter).toBe("all");
+      expect(result.current.safeIndex).toBe(0);
+      expect(result.current.revealed).toBe(false);
+      expect(result.current.dragX.get()).toBe(0);
+      expect(result.current.activeCard?.id).toBe("card-web");
+      expect(playSoundSpy).toHaveBeenCalledWith("tick");
+
+      // Streak, sound, and theme preferences remain intact.
+      expect(window.localStorage.getItem(STREAK_STORAGE_KEY)).toBe(
+        streakBeforeReset,
+      );
+      expect(result.current.dailyStreak.todayCount).toBe(4);
+      expect(result.current.dailyStreak.streakDays).toBe(4);
+      expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBe("enabled");
+      expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+
+      // Calling handleUndo after reset cannot resurrect pre-reset progress.
+      act(() => {
+        result.current.handleUndo();
+      });
+      expect(result.current.progress).toEqual(EMPTY_PROGRESS);
+    } finally {
+      playSoundSpy.mockRestore();
+    }
   });
 });

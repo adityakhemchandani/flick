@@ -6,6 +6,7 @@ import { DeckFiltersSidebar } from "@/components/deck/DeckFiltersSidebar";
 import { DeckHeader } from "@/components/deck/DeckHeader";
 import { DeckMobileFilters } from "@/components/deck/DeckMobileFilters";
 import { DeckShortcutsSidebar } from "@/components/deck/DeckShortcutsSidebar";
+import { ResetProgressControl } from "@/components/deck/ResetProgressControl";
 import { SessionSummaryCard } from "@/components/deck/SessionSummaryCard";
 import { TEST_CARDS } from "@/components/deck/testFixtures";
 
@@ -79,6 +80,7 @@ describe("Extracted ConceptDeck sub-components", () => {
           {...sharedProps}
           masteredCount={4}
           getTopicStats={() => ({ mastered: 2, total: 5 })}
+          onResetProgress={vi.fn()}
         />
         <DeckMobileFilters {...sharedProps} />
       </>,
@@ -155,6 +157,7 @@ describe("Extracted ConceptDeck sub-components", () => {
         onDifficultyChange={noop}
         onStatusFilter={noop}
         onStudyWeakestTopic={onStudyWeakestTopic}
+        onResetProgress={noop}
       />,
     );
 
@@ -180,6 +183,7 @@ describe("Extracted ConceptDeck sub-components", () => {
         onDifficultyChange={noop}
         onStatusFilter={noop}
         onStudyWeakestTopic={onStudyWeakestTopic}
+        onResetProgress={noop}
       />,
     );
     expect(
@@ -913,6 +917,7 @@ describe("Extracted ConceptDeck sub-components", () => {
           onDifficultyChange={noop}
           onStatusFilter={noop}
           onStudyWeakestTopic={noop}
+          onResetProgress={noop}
         />
         <DeckMobileFilters
           topics={["backend-apis"]}
@@ -975,5 +980,186 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(
       screen.getByRole("button", { name: "Reset filters" }),
     ).toBeInTheDocument();
+  });
+
+  it("enforces two-step confirmation, Escape/Cancel focus restore, and empty-progress hiding in ResetProgressControl", () => {
+    const onConfirmReset = vi.fn();
+    const { rerender } = render(
+      <ResetProgressControl hasProgress={false} onConfirmReset={onConfirmReset} />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Reset progress" }),
+    ).not.toBeInTheDocument();
+
+    // Initial render with hasProgress=true shows trigger without stealing focus
+    rerender(
+      <ResetProgressControl hasProgress={true} onConfirmReset={onConfirmReset} />,
+    );
+    const triggerBtn = screen.getByRole("button", { name: "Reset progress" });
+    expect(triggerBtn).toBeInTheDocument();
+    expect(triggerBtn.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    expect(document.activeElement).toBe(document.body);
+
+    // Step 1 click enters confirmation state and focuses Cancel safely without calling onConfirmReset
+    fireEvent.click(triggerBtn);
+    expect(onConfirmReset).not.toHaveBeenCalled();
+
+    const confirmGroup = screen.getByRole("group", { name: "Reset progress?" });
+    expect(confirmGroup).toHaveAccessibleDescription(
+      /Clears mastery, review, and bookmarks\. Keeps your daily streak and settings\./i,
+    );
+    const cancelBtn = within(confirmGroup).getByRole("button", {
+      name: "Cancel",
+    });
+    const confirmBtn = within(confirmGroup).getByRole("button", {
+      name: "Confirm reset",
+    });
+    expect(document.activeElement).toBe(cancelBtn);
+    expect(confirmBtn).toBeInTheDocument();
+
+    // Clicking Cancel exits confirmation without resetting and restores focus to Reset progress
+    fireEvent.click(cancelBtn);
+    expect(onConfirmReset).not.toHaveBeenCalled();
+    const restoredTrigger = screen.getByRole("button", {
+      name: "Reset progress",
+    });
+    expect(document.activeElement).toBe(restoredTrigger);
+
+    // Pressing Escape inside the confirmation group also cancels cleanly
+    fireEvent.click(restoredTrigger);
+    const escapeGroup = screen.getByRole("group", { name: "Reset progress?" });
+    fireEvent.keyDown(escapeGroup, { key: "Escape" });
+    expect(onConfirmReset).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Reset progress" }),
+    ).toBeInTheDocument();
+
+    // Unmounting confirmation when hasProgress flips false resets internal confirmation state
+    fireEvent.click(screen.getByRole("button", { name: "Reset progress" }));
+    expect(
+      screen.getByRole("group", { name: "Reset progress?" }),
+    ).toBeInTheDocument();
+    rerender(
+      <ResetProgressControl hasProgress={false} onConfirmReset={onConfirmReset} />,
+    );
+    rerender(
+      <ResetProgressControl hasProgress={true} onConfirmReset={onConfirmReset} />,
+    );
+    expect(
+      screen.queryByRole("group", { name: "Reset progress?" }),
+    ).not.toBeInTheDocument();
+
+    // Confirming calls onConfirmReset exactly once
+    fireEvent.click(screen.getByRole("button", { name: "Reset progress" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reset" }));
+    expect(onConfirmReset).toHaveBeenCalledTimes(1);
+  });
+
+  it("wires ResetProgressControl in DeckFiltersSidebar and SessionSummaryCard only when progress exists", () => {
+    const onResetProgress = vi.fn();
+    const noop = vi.fn();
+
+    const { rerender } = render(
+      <>
+        <DeckFiltersSidebar
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={0}
+          reviewCount={0}
+          bookmarkedCount={0}
+          unseenCount={5}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="all"
+          weakestTopic="backend-apis"
+          getTopicStats={() => ({ mastered: 0, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+          onResetProgress={onResetProgress}
+        />
+        <SessionSummaryCard
+          summary={{
+            masteredCount: 0,
+            reviewCount: 0,
+            totalTriaged: 0,
+            reason: "deck-pass",
+          }}
+          reviewQueueCount={0}
+          weakestTopic={null}
+          hasActiveFilters={false}
+          hasProgress={false}
+          canStudyAgain={true}
+          onStudyReviewQueue={noop}
+          onStudyWeakestTopic={noop}
+          onStudyAgain={noop}
+          onResetFilters={noop}
+          onResetProgress={onResetProgress}
+        />
+      </>,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Reset progress" }),
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <>
+        <DeckFiltersSidebar
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={1}
+          reviewCount={0}
+          bookmarkedCount={0}
+          unseenCount={4}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="all"
+          weakestTopic="backend-apis"
+          getTopicStats={() => ({ mastered: 1, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+          onResetProgress={onResetProgress}
+        />
+        <SessionSummaryCard
+          summary={{
+            masteredCount: 1,
+            reviewCount: 0,
+            totalTriaged: 1,
+            reason: "deck-pass",
+          }}
+          reviewQueueCount={0}
+          weakestTopic={null}
+          hasActiveFilters={false}
+          hasProgress={true}
+          canStudyAgain={true}
+          onStudyReviewQueue={noop}
+          onStudyWeakestTopic={noop}
+          onStudyAgain={noop}
+          onResetFilters={noop}
+          onResetProgress={onResetProgress}
+        />
+      </>,
+    );
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const summary = screen.getByRole("article", { name: "Session complete" });
+
+    fireEvent.click(within(desktop).getByRole("button", { name: "Reset progress" }));
+    fireEvent.click(within(desktop).getByRole("button", { name: "Confirm reset" }));
+    expect(onResetProgress).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(summary).getByRole("button", { name: "Reset progress" }));
+    fireEvent.click(within(summary).getByRole("button", { name: "Confirm reset" }));
+    expect(onResetProgress).toHaveBeenCalledTimes(2);
   });
 });

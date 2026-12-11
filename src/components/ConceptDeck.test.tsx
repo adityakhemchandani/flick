@@ -33,15 +33,20 @@ import {
   TEST_CARDS,
 } from "@/components/deck/testFixtures";
 import {
+  EMPTY_PROGRESS,
   PROGRESS_STORAGE_KEY,
   resetProgressCache,
 } from "@/lib/progress/storage";
+import {
+  SOUND_STORAGE_KEY,
+  resetSoundPreferenceCache,
+} from "@/lib/sound/storage";
 import {
   STREAK_STORAGE_KEY,
   getLocalDateString,
   resetStreakCache,
 } from "@/lib/streak/storage";
-import { resetThemeCache } from "@/lib/theme/storage";
+import { THEME_STORAGE_KEY, resetThemeCache } from "@/lib/theme/storage";
 
 describe("ConceptDeck", () => {
   const originalMatchMedia = window.matchMedia;
@@ -112,6 +117,7 @@ describe("ConceptDeck", () => {
     setReducedMotionPreference(false);
     resetProgressCache();
     resetStreakCache();
+    resetSoundPreferenceCache();
     resetThemeCache();
     motionConfigSpy.mockClear();
   });
@@ -1381,5 +1387,143 @@ describe("ConceptDeck", () => {
     expect(
       screen.getByRole("heading", { name: "Idempotent HTTP Methods" }),
     ).toBeInTheDocument();
+  });
+
+  it("hydrates Reset progress deterministically from SSR, supports two-step Cancel/Confirm in sidebar and SessionSummaryCard, and preserves streak/sound/theme", () => {
+    const todayStr = getLocalDateString();
+    const savedStreak = JSON.stringify({
+      lastActiveDate: todayStr,
+      todayCount: 2,
+      streakDays: 3,
+    });
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: ["card-db"],
+        bookmarkedIds: ["card-web"],
+      }),
+    );
+    window.localStorage.setItem(STREAK_STORAGE_KEY, savedStreak);
+    window.localStorage.setItem(SOUND_STORAGE_KEY, "muted");
+    window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
+
+    // SSR renders deterministic EMPTY_PROGRESS without Reset progress trigger and hydrates with zero console errors.
+    const serverHtml = renderToString(<ConceptDeck cards={TEST_CARDS} />);
+    expect(serverHtml).not.toContain("Reset progress");
+
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={TEST_CARDS} />);
+      });
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+
+      // Step 1 -> Cancel preserves persisted card progress intact.
+      const sidebarResetTrigger = within(desktop).getByRole("button", {
+        name: "Reset progress",
+      });
+      fireEvent.click(sidebarResetTrigger);
+      expect(
+        within(desktop).getByRole("group", { name: "Reset progress?" }),
+      ).toBeInTheDocument();
+      fireEvent.click(within(desktop).getByRole("button", { name: "Cancel" }));
+      expect(
+        within(desktop).queryByRole("group", { name: "Reset progress?" }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(container).getByRole("progressbar", { name: "Deck mastery" }),
+      ).toHaveAttribute("aria-valuenow", "1");
+
+      // Narrow to a topic filter, confirm reset in sidebar -> wipes card progress, clears filters, hides trigger, preserves streak/sound/theme.
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: /Data & Storage/i }),
+      );
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: "Reset progress" }),
+      );
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: "Confirm reset" }),
+      );
+
+      expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBe(
+        JSON.stringify(EMPTY_PROGRESS),
+      );
+      expect(
+        within(container).getByRole("progressbar", { name: "Deck mastery" }),
+      ).toHaveAttribute("aria-valuenow", "0");
+      expect(
+        within(desktop).getByRole("button", { name: /All topics\s*0\/2/i }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(
+        within(desktop).queryByRole("button", { name: "Reset progress" }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(container).getByRole("button", { name: "Undo" }),
+      ).toBeDisabled();
+      expect(
+        within(container).getByRole("heading", {
+          name: "Idempotent HTTP Methods",
+        }),
+      ).toBeInTheDocument();
+      expect(window.localStorage.getItem(STREAK_STORAGE_KEY)).toBe(savedStreak);
+      expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBe("muted");
+      expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+
+      // Complete a 2-card pass -> SessionSummaryCard also offers confirmed Reset progress.
+      const httpCard = getCardArticle("Idempotent HTTP Methods");
+      fireEvent.click(
+        within(httpCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(httpCard).getByRole("button", { name: "Got it" }));
+      const mvccCard = getCardArticle("PostgreSQL MVCC");
+      fireEvent.click(
+        within(mvccCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(mvccCard).getByRole("button", { name: "Got it" }));
+
+      const summary = within(container).getByRole("article", {
+        name: "Session complete",
+      });
+      fireEvent.click(
+        within(summary).getByRole("button", { name: "Reset progress" }),
+      );
+      fireEvent.click(
+        within(summary).getByRole("button", { name: "Confirm reset" }),
+      );
+
+      expect(
+        within(container).queryByRole("heading", { name: "Session complete" }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(container).getByRole("progressbar", { name: "Deck mastery" }),
+      ).toHaveAttribute("aria-valuenow", "0");
+      expect(
+        within(container).getByRole("button", { name: "Undo" }),
+      ).toBeDisabled();
+      expect(
+        within(container).getByLabelText(
+          "Daily goal: 4 of 5 cards today, 3-day streak",
+        ),
+      ).toBeInTheDocument();
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
   });
 });

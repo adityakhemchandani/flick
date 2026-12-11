@@ -15,6 +15,7 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import type { Topic } from "@/lib/cards/schema";
 import type { DailyStreakSummary } from "@/lib/streak/storage";
 import { TOPIC_LABELS, type SessionSummary } from "./constants";
+import { ResetProgressControl } from "./ResetProgressControl";
 
 /**
  * Props for the session completion summary card rendered when a deck pass
@@ -26,11 +27,13 @@ export interface SessionSummaryCardProps {
   reviewQueueCount: number;
   weakestTopic: Topic | null;
   hasActiveFilters: boolean;
+  hasProgress?: boolean;
   canStudyAgain: boolean;
   onStudyReviewQueue: () => void;
   onStudyWeakestTopic: () => void;
   onStudyAgain: () => void;
   onResetFilters: () => void;
+  onResetProgress?: () => void;
 }
 
 /**
@@ -43,11 +46,13 @@ export function SessionSummaryCard({
   reviewQueueCount,
   weakestTopic,
   hasActiveFilters,
+  hasProgress = false,
   canStudyAgain,
   onStudyReviewQueue,
   onStudyWeakestTopic,
   onStudyAgain,
   onResetFilters,
+  onResetProgress,
 }: SessionSummaryCardProps) {
   const { masteredCount, reviewCount, totalTriaged, reason } = summary;
   const isQueueCleared =
@@ -213,6 +218,16 @@ export function SessionSummaryCard({
           </Button>
         )}
       </div>
+
+      {hasProgress && onResetProgress && (
+        <div className="border-t border-border pt-4">
+          <ResetProgressControl
+            hasProgress={hasProgress}
+            onConfirmReset={onResetProgress}
+            layout="summary"
+          />
+        </div>
+      )}
     </article>
   );
 }
