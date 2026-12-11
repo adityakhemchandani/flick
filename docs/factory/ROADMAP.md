@@ -4,12 +4,12 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Next Up (Prioritized by Product)
 
-1. **Confirmed Reset Progress Action (Issue #63)**
-   - *Why*: Give learners a safe, two-step confirmed reset action to clear local study mastery/review progress and start a fresh deck pass cleanly (`#63`).
-2. **Expand Deck with 10 Open-Licensed Concept Cards (Issue #65)**
+1. **Expand Deck with 10 Open-Licensed Concept Cards (Issue #65)**
    - *Why*: Grow deck coverage across existing topics via `flick-content-pipeline` with verified open-licensed source attributions and concrete examples (`#65`).
 
 ## Shipped Log
+
+- **Confirmed Reset Progress Action (Issue #63 / PR #68)**: Added reusable two-step inline confirmation component `src/components/deck/ResetProgressControl.tsx` (`Reset progress` -> `Reset progress?` / `Confirm reset` / `Cancel`) built on `src/components/ui/Button.tsx` (upgraded to React 19 `ComponentPropsWithRef<"button">`) with `role="group"`, `aria-labelledby`/`aria-describedby` scope copy, `Escape` cancellation, click-gated focus transfer (`Cancel` on open, `Reset progress` on `Cancel`/`Escape`), and deterministic `EMPTY_PROGRESS` SSR hiding (`!hasProgress` returns `null`), wired `hasProgress` (`src/components/deck/useDeckFilters.ts`) and `handleResetProgress` (`src/components/deck/useConceptDeck.ts`, resetting `flick.progress.v1` via `saveProgress(EMPTY_PROGRESS)` plus `undoSnapshot`, `sessionOrderIds`, `sessionTriage`, `sessionCompleteReason`, filters, `currentIndex`, `revealed`, and `dragX` while preserving `flick.streak.v1`, `flick.sound.v1`, and `flick.theme.v1`) into `src/components/deck/DeckFiltersSidebar.tsx` and `src/components/deck/SessionSummaryCard.tsx` (`src/components/ConceptDeck.tsx`), and expanded unit, hook, SSR hydration, and RTL coverage to 193 tests across 22 files (`Subcomponents.test.tsx`, `useConceptDeck.test.ts`, `ConceptDeck.test.tsx` — commits `d0c0700`, `064f7ce`) plus desktop UI smoke verification.
 
 - **`QuickSearchResultItem` Screen-Reader Status Labels (Issue #61 / PR #67)**: Paired decorative status icons (`CheckCircle2`, `RotateCcw`, `Bookmark`) in `src/components/deck/QuickSearchResultItem.tsx` (94 lines) with accessible `sr-only` labels (`"Mastered"`, `"Needs review"`, `"Bookmarked"`), kept `aria-hidden="true"` on every Lucide SVG, and separated adjacent status indicators with whitespace text nodes inside the flex container so multi-status options announce cleanly without visual spacing changes, with expanded RTL coverage in `src/components/deck/QuickSearchPalette.test.tsx` (189 tests across 22 files — commits `19bc5c1`, `affbab8`) plus Light/Dark `1280x800` and `375x812` UI smoke verification.
 
