@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { QuickSearchPalette } from "@/components/deck/QuickSearchPalette";
 import { CAP_CARD, TEST_CARDS } from "@/components/deck/testFixtures";
@@ -268,5 +268,94 @@ describe("QuickSearchPalette", () => {
     expect(input).toHaveAttribute("aria-expanded", "false");
     expect(input).not.toHaveAttribute("aria-controls");
     expect(input).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  it("exposes sr-only status labels for mastered, needs-review, and bookmarked results while keeping icons aria-hidden", () => {
+    render(
+      <QuickSearchPalette
+        cards={THREE_CARDS}
+        activeCardId="card-web"
+        progress={{
+          masteredIds: ["card-web"],
+          reviewIds: ["card-db"],
+          bookmarkedIds: ["card-web", "card-cap"],
+        }}
+        onSelectCard={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    // Mastered + Bookmarked + Current option exposes cleanly separated accessible status text
+    const masteredBookmarkedOption = screen.getByRole("option", {
+      name: /Idempotent HTTP Methods.*\bMastered\b.*\bBookmarked\b.*\bCurrent\b/i,
+    });
+    expect(masteredBookmarkedOption).toHaveAccessibleName(
+      expect.stringContaining("Mastered Bookmarked Current"),
+    );
+    const masteredLabel = within(masteredBookmarkedOption).getByText("Mastered");
+    const bookmarkedLabel =
+      within(masteredBookmarkedOption).getByText("Bookmarked");
+    expect(masteredLabel).toHaveClass("sr-only");
+    expect(bookmarkedLabel).toHaveClass("sr-only");
+    expect(
+      within(masteredBookmarkedOption).queryByText("Needs review"),
+    ).not.toBeInTheDocument();
+    const masteredSvgs = masteredBookmarkedOption.querySelectorAll("svg");
+    expect(masteredSvgs).toHaveLength(2);
+    for (const svg of masteredSvgs) {
+      expect(svg).toHaveAttribute("aria-hidden", "true");
+    }
+
+    // Needs review-only option exposes "Needs review" sr-only label and omits other statuses
+    const reviewOption = screen.getByRole("option", {
+      name: /PostgreSQL MVCC.*Needs review/i,
+    });
+    expect(within(reviewOption).getByText("Needs review")).toHaveClass(
+      "sr-only",
+    );
+    expect(within(reviewOption).queryByText("Mastered")).not.toBeInTheDocument();
+    expect(
+      within(reviewOption).queryByText("Bookmarked"),
+    ).not.toBeInTheDocument();
+    const reviewSvgs = reviewOption.querySelectorAll("svg");
+    expect(reviewSvgs).toHaveLength(1);
+    expect(reviewSvgs[0]).toHaveAttribute("aria-hidden", "true");
+
+    // Bookmarked-only option exposes "Bookmarked" sr-only label and omits mastered/review statuses
+    const bookmarkedOption = screen.getByRole("option", {
+      name: /CAP Theorem.*Bookmarked/i,
+    });
+    expect(within(bookmarkedOption).getByText("Bookmarked")).toHaveClass(
+      "sr-only",
+    );
+    expect(
+      within(bookmarkedOption).queryByText("Mastered"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(bookmarkedOption).queryByText("Needs review"),
+    ).not.toBeInTheDocument();
+    const bookmarkedSvgs = bookmarkedOption.querySelectorAll("svg");
+    expect(bookmarkedSvgs).toHaveLength(1);
+    expect(bookmarkedSvgs[0]).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("omits status sr-only labels on unseen unbookmarked options", () => {
+    render(
+      <QuickSearchPalette
+        cards={THREE_CARDS}
+        progress={EMPTY_PROGRESS}
+        onSelectCard={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    for (const option of screen.getAllByRole("option")) {
+      expect(within(option).queryByText("Mastered")).not.toBeInTheDocument();
+      expect(
+        within(option).queryByText("Needs review"),
+      ).not.toBeInTheDocument();
+      expect(within(option).queryByText("Bookmarked")).not.toBeInTheDocument();
+      expect(option.querySelectorAll("svg")).toHaveLength(0);
+    }
   });
 });
