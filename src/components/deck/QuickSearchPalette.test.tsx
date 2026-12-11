@@ -358,4 +358,99 @@ describe("QuickSearchPalette", () => {
       expect(option.querySelectorAll("svg")).toHaveLength(0);
     }
   });
+
+  it("supports Needs review + Bookmarked combinations, avoids duplicate sr-only labels, and tracks aria-activedescendant across keyboard selection", () => {
+    const onSelectCard = vi.fn();
+
+    render(
+      <QuickSearchPalette
+        cards={THREE_CARDS}
+        activeCardId="card-cap"
+        progress={{
+          masteredIds: ["card-web"],
+          reviewIds: ["card-db"],
+          bookmarkedIds: ["card-db", "card-cap"],
+        }}
+        onSelectCard={onSelectCard}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Search concepts" });
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(3);
+
+    // Mastered-only option (not bookmarked, not active) renders exactly one sr-only label and one hidden icon
+    const masteredOnlyOption = options[0];
+    expect(within(masteredOnlyOption).getAllByText("Mastered")).toHaveLength(1);
+    expect(within(masteredOnlyOption).getByText("Mastered")).toHaveClass(
+      "sr-only",
+    );
+    expect(
+      within(masteredOnlyOption).queryByText("Needs review"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(masteredOnlyOption).queryByText("Bookmarked"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(masteredOnlyOption).queryByText("Current"),
+    ).not.toBeInTheDocument();
+    const masteredOnlySvgs = masteredOnlyOption.querySelectorAll("svg");
+    expect(masteredOnlySvgs).toHaveLength(1);
+    expect(masteredOnlySvgs[0]).toHaveAttribute("aria-hidden", "true");
+
+    // Needs review + Bookmarked combined option exposes space-separated sr-only labels without duplication
+    const reviewBookmarkedOption = options[1];
+    expect(reviewBookmarkedOption).toHaveAccessibleName(
+      expect.stringContaining("Needs review Bookmarked"),
+    );
+    expect(
+      within(reviewBookmarkedOption).getAllByText("Needs review"),
+    ).toHaveLength(1);
+    expect(
+      within(reviewBookmarkedOption).getAllByText("Bookmarked"),
+    ).toHaveLength(1);
+    expect(
+      within(reviewBookmarkedOption).getByText("Needs review"),
+    ).toHaveClass("sr-only");
+    expect(
+      within(reviewBookmarkedOption).getByText("Bookmarked"),
+    ).toHaveClass("sr-only");
+    expect(
+      within(reviewBookmarkedOption).queryByText("Mastered"),
+    ).not.toBeInTheDocument();
+    const reviewBookmarkedSvgs = reviewBookmarkedOption.querySelectorAll("svg");
+    expect(reviewBookmarkedSvgs).toHaveLength(2);
+    for (const svg of reviewBookmarkedSvgs) {
+      expect(svg).toHaveAttribute("aria-hidden", "true");
+    }
+
+    // Keyboard navigation updates aria-activedescendant onto the status-labeled option and Enter selects it
+    expect(input).toHaveAttribute(
+      "aria-activedescendant",
+      masteredOnlyOption.id,
+    );
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(input).toHaveAttribute(
+      "aria-activedescendant",
+      reviewBookmarkedOption.id,
+    );
+    expect(reviewBookmarkedOption).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(input).toHaveAttribute("aria-activedescendant", options[2].id);
+    expect(options[2]).toHaveAccessibleName(
+      expect.stringContaining("Bookmarked Current"),
+    );
+
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(input).toHaveAttribute(
+      "aria-activedescendant",
+      reviewBookmarkedOption.id,
+    );
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelectCard).toHaveBeenCalledTimes(1);
+    expect(onSelectCard).toHaveBeenCalledWith("card-db");
+  });
 });
