@@ -124,6 +124,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             onDifficultyChange={handleDifficultyChange}
             onStatusFilter={handleStatusFilter}
             onStudyWeakestTopic={handleStudyWeakestTopic}
+            onResetFilters={handleResetFilters}
             onResetProgress={handleResetProgress}
           />
 
@@ -134,6 +135,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             <DeckMobileFilters
               topics={topics}
               totalCards={cards.length}
+              masteredCount={masteredCount}
               reviewCount={reviewCount}
               bookmarkedCount={bookmarkedCount}
               unseenCount={unseenCount}
@@ -141,10 +143,12 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               selectedDifficulty={selectedDifficulty}
               statusFilter={statusFilter}
               weakestTopic={actionableWeakestTopic}
+              getTopicStats={getTopicStats}
               onTopicChange={handleTopicChange}
               onDifficultyChange={handleDifficultyChange}
               onStatusFilter={handleStatusFilter}
               onStudyWeakestTopic={handleStudyWeakestTopic}
+              onResetFilters={handleResetFilters}
             />
 
             {/* Prominent 3-Card Physical Stack */}
