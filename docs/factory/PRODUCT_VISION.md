@@ -13,14 +13,14 @@
 
 ---
 
-## 2. Current Horizon: `v1.6 — Habit Loop, Targeted Discovery & Accessibility Craft`
+## 2. Current Horizon: `v1.7 — Filter Parity, Accessible Polish & Study Lifecycle Reset`
 
 **Target Learner**: Software engineers (junior to senior) doing 5–10 minute daily concept refreshers or interview/architecture prep.
 
 ### Active Strategic Bets
-- **Bet A — Daily Habit & Retention**: Pair review-priority ordering with a local-first daily study streak/goal counter (`#53`) and `Unseen` queue isolation (`#54`).
-- **Bet B — Targeted Discovery**: Complete weak-topic jumping (`#51`, shipped in PR `#55`) and mobile/desktop topic mastery parity (`#41`).
-- **Bet C — Accessible, Tactile Craft**: Close remaining a11y/reduced-motion gaps (`#39`, `#42`, `#50`) and expand open-licensed deck coverage via `flick-content-pipeline`.
+- **Bet A — Filter & Discovery Parity**: Maintain desktop/mobile mastery parity and one-tap active-filter reset (`#41`, shipped in PR `#66`) across evolving queue filters and topic expansions.
+- **Bet B — Assistive-Tech & Tactile Polish**: Keep screen-reader status labels (`#61`, shipped in PR `#67`), keyboard focus restoration, and reduced-motion craft consistent across every interactive surface.
+- **Bet C — Full Study Lifecycle & Content Breadth**: Add a safe, two-step confirmed progress reset (`#63`) to restart mastery cycles cleanly, and expand open-licensed deck coverage (`#65`) via `flick-content-pipeline`.
 
 ### Current Horizon Non-Goals
 - No mandatory login/auth walls while local-first study still has high-leverage UX gaps.
@@ -30,5 +30,6 @@
 
 ## 3. Vision Changelog
 
+- **`v1.6 -> v1.7` (8 PRs shipped: PRs #56, #58, #59, #60, #62, #64, #66, #67)**: Completed the v1.6 daily habit loop (daily study streak `#53` / PR `#62`, `Unseen` queue isolation `#54` / PR `#64`), mobile/desktop discovery parity (`#57` / PR `#59`, `#41` / PR `#66`), and accessibility/reduced-motion polish (`#50` / PR `#56`, `#42` / PR `#58`, `#39` / PR `#60`, `#61` / PR `#67`); shifted horizon to full study lifecycle reset (`#63`) and expanding open-licensed deck coverage (`#65`).
 - **`v1.5 -> v1.6` (7 features shipped: PRs #21, #23, #33, #45, #47, #49, #55)**: Graduated Quick Search, Session Summary, Review-Priority ordering, and Study Weakest Topic (`#51` / PR `#55`); shifted horizon to daily habit loop (streak & `Unseen` queue: `#53`, `#54`), mobile/desktop topic mastery parity (`#41`), and accessibility craft (`#39`, `#42`, `#50`).
 - **Initial (`v1.0 -> v1.5`)**: Established immutable principles (attribution, clarity, tactile UX, verified craft) and set the first autonomous horizon around retention, discovery, and study-loop polish.
