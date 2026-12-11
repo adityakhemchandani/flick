@@ -4,14 +4,14 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Next Up (Prioritized by Product)
 
-1. **Topic Mastery Counts & Active-Filter Reset Polish (Issue #41)**
-   - *Why*: Surface per-topic mastery counts across desktop/mobile topic filters and add a one-click active-filter reset (`#41`).
-2. **`QuickSearchResultItem` Screen-Reader Status Labels (Issue #61)**
+1. **`QuickSearchResultItem` Screen-Reader Status Labels (Issue #61)**
    - *Why*: Expose explicit screen-reader status labels on `QuickSearchResultItem` entries so assistive-technology users hear mastery/review/bookmarked card state inside the command palette (`#61`).
-3. **Confirmed Reset Progress Action (Issue #63)**
+2. **Confirmed Reset Progress Action (Issue #63)**
    - *Why*: Give learners a safe, two-step confirmed reset action to clear local study mastery/review progress and start a fresh deck pass cleanly (`#63`).
 
 ## Shipped Log
+
+- **Topic Mastery Counts & Active-Filter Reset Polish (Issue #41 / PR #66)**: Wired `masteredCount`, `getTopicStats`, and `onResetFilters` from `src/components/ConceptDeck.tsx` into `src/components/deck/DeckMobileFilters.tsx` (`All` pill `{masteredCount}/{totalCards}` and topic pills `{stats.mastered}/{stats.total}` with `max-w-full`/`truncate`/`shrink-0` `375px`-safe wrapping and deterministic `EMPTY_PROGRESS` SSR hydration), added an accessible `Reset` (`aria-label="Reset filters"`, `<RotateCcw aria-hidden="true" />`) button in both `src/components/deck/DeckFiltersSidebar.tsx` and `DeckMobileFilters` whenever `selectedTopic !== "all" || selectedDifficulty !== "all" || statusFilter !== "all"` wired to `handleResetFilters`, and expanded unit, SSR hydration, and RTL coverage to 187 tests across 22 files (`src/components/deck/Subcomponents.test.tsx`, `src/components/ConceptDeck.test.tsx` — commit `5ad9567`) plus `1280x800`/`375x812` light/dark UI smoke verification.
 
 - **Unseen Queue Isolation Filter (Issue #54 / PR #64)**: Extended `StatusFilter` with `"unseen"` and `SessionCompleteReason` with `"unseen-cleared"` (`src/components/deck/constants.ts`), updated `filterDeckCards` and `computeProgressCounts` (`src/components/deck/filterDeckCards.ts`) to isolate strictly unstudied cards (`!masteredIds && !reviewIds`, preserving bookmarked-only unseen cards) and derive `unseenCount` via unique active seen-card set union (`cards.length - activeSeen.size`), surfaced accessible `aria-pressed` `Unseen` queue toggles across `src/components/deck/DeckFiltersSidebar.tsx` and `src/components/deck/DeckMobileFilters.tsx` (`375px` `flex-wrap`-safe, deterministic `EMPTY_PROGRESS` SSR hydration) wired through `useDeckFilters.ts` and `ConceptDeck.tsx`, generalized in-place queue removal (`removedFromQueue`) in `resolveSessionTriageTransition` (`src/components/deck/sessionSummary.ts`), `useConceptDeck.ts`, and `SessionSummaryCard.tsx` (`"Unseen queue cleared"`) so mid-queue triage advances without skipping and restores cleanly on 1-step `Undo`, and expanded unit, hook, SSR hydration, and RTL coverage to 186 tests across 22 files (`filterDeckCards.test.ts`, `sessionSummary.test.ts`, `Subcomponents.test.tsx`, `useConceptDeck.test.ts`, `ConceptDeck.test.tsx` — commits `4949fd4`, `e10ef54`) plus `1280x800`/`375x812` UI smoke verification.
 

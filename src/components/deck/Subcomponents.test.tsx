@@ -52,14 +52,20 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(within(shortcuts).getByText("Swipe Gesture")).toBeInTheDocument();
   });
 
-  it("wires topic, difficulty, and queue callbacks in DeckFiltersSidebar and DeckMobileFilters", () => {
+  it("wires topic, difficulty, queue, and reset callbacks in DeckFiltersSidebar and DeckMobileFilters", () => {
     const onTopicChange = vi.fn();
     const onDifficultyChange = vi.fn();
     const onStatusFilter = vi.fn();
     const onStudyWeakestTopic = vi.fn();
+    const onResetFilters = vi.fn();
+    const getTopicStats = (topic: string) =>
+      topic === "backend-apis"
+        ? { mastered: 2, total: 5 }
+        : { mastered: 1, total: 5 };
     const sharedProps = {
       topics: ["backend-apis", "data-storage"] as const,
       totalCards: 10,
+      masteredCount: 4,
       reviewCount: 3,
       bookmarkedCount: 2,
       unseenCount: 4,
@@ -67,19 +73,17 @@ describe("Extracted ConceptDeck sub-components", () => {
       selectedDifficulty: "intermediate" as const,
       statusFilter: "review" as const,
       weakestTopic: "data-storage" as const,
+      getTopicStats,
       onTopicChange,
       onDifficultyChange,
       onStatusFilter,
       onStudyWeakestTopic,
+      onResetFilters,
     };
 
     render(
       <>
-        <DeckFiltersSidebar
-          {...sharedProps}
-          masteredCount={4}
-          getTopicStats={() => ({ mastered: 2, total: 5 })}
-        />
+        <DeckFiltersSidebar {...sharedProps} />
         <DeckMobileFilters {...sharedProps} />
       </>,
     );
@@ -90,14 +94,49 @@ describe("Extracted ConceptDeck sub-components", () => {
     fireEvent.click(within(desktop).getByRole("button", { name: /All topics/i }));
     expect(onTopicChange).toHaveBeenCalledWith("all");
 
+    const desktopResetBtn = within(desktop).getByRole("button", {
+      name: "Reset filters",
+    });
+    expect(desktopResetBtn).toHaveTextContent("Reset");
+    expect(desktopResetBtn).not.toHaveAttribute("aria-pressed");
+    expect(desktopResetBtn.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    fireEvent.click(desktopResetBtn);
+    expect(onResetFilters).toHaveBeenCalledTimes(1);
+
     const weakestBtn = within(desktop).getByRole("button", {
       name: "Study weakest topic",
     });
-    expect(weakestBtn).toHaveAccessibleDescription(/Data & Storage\s*2\/5/i);
+    expect(weakestBtn).toHaveAccessibleDescription(/Data & Storage\s*1\/5/i);
     fireEvent.click(weakestBtn);
     expect(onStudyWeakestTopic).toHaveBeenCalledTimes(1);
 
     const mobile = screen.getByRole("region", { name: "Deck filters" });
+    const mobileAllBtn = within(mobile).getByRole("button", {
+      name: /All\s*4\/10/i,
+    });
+    expect(mobileAllBtn).toHaveClass("max-w-full", "rounded-full");
+    expect(
+      within(mobile).getByRole("button", { name: /Backend & APIs\s*2\/5/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(mobile).getByRole("button", { name: /Data & Storage\s*1\/5/i }),
+    ).toHaveAttribute("aria-pressed", "false");
+
+    const mobileResetBtn = within(mobile).getByRole("button", {
+      name: "Reset filters",
+    });
+    expect(mobileResetBtn).toHaveTextContent("Reset");
+    expect(mobileResetBtn).not.toHaveAttribute("aria-pressed");
+    expect(mobileResetBtn.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    fireEvent.click(mobileResetBtn);
+    expect(onResetFilters).toHaveBeenCalledTimes(2);
+
     const mobileWeakestBtn = within(mobile).getByRole("button", {
       name: "Study weakest: Data & Storage",
     });
@@ -155,6 +194,7 @@ describe("Extracted ConceptDeck sub-components", () => {
         onDifficultyChange={noop}
         onStatusFilter={noop}
         onStudyWeakestTopic={onStudyWeakestTopic}
+        onResetFilters={noop}
       />,
     );
 
@@ -180,6 +220,7 @@ describe("Extracted ConceptDeck sub-components", () => {
         onDifficultyChange={noop}
         onStatusFilter={noop}
         onStudyWeakestTopic={onStudyWeakestTopic}
+        onResetFilters={noop}
       />,
     );
     expect(
@@ -262,49 +303,123 @@ describe("Extracted ConceptDeck sub-components", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("applies actionable weakest-topic boundary guards in DeckMobileFilters", () => {
+  it("applies actionable weakest-topic and active-filter reset guards in DeckFiltersSidebar and DeckMobileFilters", () => {
     const onStudyWeakestTopic = vi.fn();
+    const onResetFilters = vi.fn();
     const noop = vi.fn();
 
     const baseProps = {
       topics: ["backend-apis", "data-storage"] as const,
       totalCards: 4,
+      masteredCount: 1,
       reviewCount: 1,
       bookmarkedCount: 0,
       unseenCount: 2,
+      getTopicStats: () => ({ mastered: 0, total: 2 }),
       onTopicChange: noop,
       onDifficultyChange: noop,
       onStatusFilter: noop,
       onStudyWeakestTopic,
+      onResetFilters,
     };
 
-    // Hidden when weakestTopic is solely selected with "all" difficulty and status
+    // Hidden weakest CTA when solely selected, while Reset filters IS visible because selectedTopic !== "all"
     const { rerender } = render(
-      <DeckMobileFilters
-        {...baseProps}
-        selectedTopic="data-storage"
-        selectedDifficulty="all"
-        statusFilter="all"
-        weakestTopic="data-storage"
-      />,
+      <>
+        <DeckFiltersSidebar
+          {...baseProps}
+          selectedTopic="data-storage"
+          selectedDifficulty="all"
+          statusFilter="all"
+          weakestTopic="data-storage"
+        />
+        <DeckMobileFilters
+          {...baseProps}
+          selectedTopic="data-storage"
+          selectedDifficulty="all"
+          statusFilter="all"
+          weakestTopic="data-storage"
+        />
+      </>,
     );
     expect(
       screen.queryByRole("button", { name: /Study weakest/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Reset filters" }),
+    ).toHaveLength(2);
+
+    // Both weakest CTA and Reset filters hidden when all filters are "all" and weakestTopic is null
+    rerender(
+      <>
+        <DeckFiltersSidebar
+          {...baseProps}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="all"
+          weakestTopic={null}
+        />
+        <DeckMobileFilters
+          {...baseProps}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="all"
+          weakestTopic={null}
+        />
+      </>,
+    );
+    expect(
+      screen.queryByRole("button", { name: /Study weakest/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reset filters" }),
     ).not.toBeInTheDocument();
 
-    // Hidden when weakestTopic is null (e.g. 100% mastered or empty deck)
+    // Visible when selectedDifficulty !== "all" alone
     rerender(
-      <DeckMobileFilters
-        {...baseProps}
-        selectedTopic="all"
-        selectedDifficulty="all"
-        statusFilter="all"
-        weakestTopic={null}
-      />,
+      <>
+        <DeckFiltersSidebar
+          {...baseProps}
+          selectedTopic="all"
+          selectedDifficulty="advanced"
+          statusFilter="all"
+          weakestTopic={null}
+        />
+        <DeckMobileFilters
+          {...baseProps}
+          selectedTopic="all"
+          selectedDifficulty="advanced"
+          statusFilter="all"
+          weakestTopic={null}
+        />
+      </>,
     );
     expect(
-      screen.queryByRole("button", { name: /Study weakest/i }),
-    ).not.toBeInTheDocument();
+      screen.getAllByRole("button", { name: "Reset filters" }),
+    ).toHaveLength(2);
+
+    // Visible when statusFilter !== "all" alone
+    rerender(
+      <>
+        <DeckFiltersSidebar
+          {...baseProps}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="bookmarked"
+          weakestTopic={null}
+        />
+        <DeckMobileFilters
+          {...baseProps}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="bookmarked"
+          weakestTopic={null}
+        />
+      </>,
+    );
+    expect(
+      screen.getAllByRole("button", { name: "Reset filters" }),
+    ).toHaveLength(2);
 
     // Visible when weakestTopic is selected alongside a non-"all" difficulty
     rerender(
@@ -318,6 +433,9 @@ describe("Extracted ConceptDeck sub-components", () => {
     );
     expect(
       screen.getByRole("button", { name: "Study weakest: Data & Storage" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reset filters" }),
     ).toBeInTheDocument();
 
     // Visible when weakestTopic is selected alongside a non-"all" status filter
@@ -336,6 +454,8 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(mobileWeakestBtn).not.toHaveAttribute("aria-pressed");
     fireEvent.click(mobileWeakestBtn);
     expect(onStudyWeakestTopic).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(onResetFilters).toHaveBeenCalledTimes(1);
   });
 
   it("renders ActiveStudyCard status badges, attribution, and triage callbacks when revealed", () => {
@@ -913,10 +1033,12 @@ describe("Extracted ConceptDeck sub-components", () => {
           onDifficultyChange={noop}
           onStatusFilter={noop}
           onStudyWeakestTopic={noop}
+          onResetFilters={noop}
         />
         <DeckMobileFilters
           topics={["backend-apis"]}
           totalCards={5}
+          masteredCount={2}
           reviewCount={1}
           bookmarkedCount={1}
           unseenCount={2}
@@ -924,10 +1046,12 @@ describe("Extracted ConceptDeck sub-components", () => {
           selectedDifficulty="all"
           statusFilter="unseen"
           weakestTopic={null}
+          getTopicStats={() => ({ mastered: 2, total: 5 })}
           onTopicChange={noop}
           onDifficultyChange={noop}
           onStatusFilter={noop}
           onStudyWeakestTopic={noop}
+          onResetFilters={noop}
         />
         <SessionSummaryCard
           summary={{
@@ -962,18 +1086,23 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(mobileUnseenBtn).toHaveAttribute("aria-pressed", "true");
     expect(mobileUnseenBtn.parentElement).toHaveClass("flex-wrap");
 
-    expect(screen.getByText("Queue cleared")).toBeInTheDocument();
+    const summaryCard = screen.getByRole("article", {
+      name: "Unseen queue cleared",
+    });
+    expect(within(summaryCard).getByText("Queue cleared")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Unseen queue cleared" }),
+      within(summaryCard).getByRole("heading", { name: "Unseen queue cleared" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Study again" }),
+      within(summaryCard).queryByRole("button", { name: "Study again" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Study review queue (1)" }),
+      within(summaryCard).getByRole("button", {
+        name: "Study review queue (1)",
+      }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Reset filters" }),
+      within(summaryCard).getByRole("button", { name: "Reset filters" }),
     ).toBeInTheDocument();
   });
 });
