@@ -1472,11 +1472,17 @@ describe("ConceptDeck", () => {
       expect(
         within(container).getByRole("heading", { name: "PostgreSQL MVCC" }),
       ).toBeInTheDocument();
+      expect(
+        within(container).getByRole("button", { name: "Next" }),
+      ).toBeDisabled();
 
       // Reset via desktop sidebar clears all filters and hides both Reset filters buttons.
       fireEvent.click(
         within(desktop).getByRole("button", { name: "Reset filters" }),
       );
+      expect(
+        within(container).getByRole("button", { name: "Next" }),
+      ).not.toBeDisabled();
       expect(
         within(desktop).getByRole("button", { name: /All topics\s*1\/3/i }),
       ).toHaveAttribute("aria-pressed", "true");

@@ -398,6 +398,29 @@ describe("Extracted ConceptDeck sub-components", () => {
       screen.getAllByRole("button", { name: "Reset filters" }),
     ).toHaveLength(2);
 
+    // Visible when statusFilter !== "all" alone
+    rerender(
+      <>
+        <DeckFiltersSidebar
+          {...baseProps}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="bookmarked"
+          weakestTopic={null}
+        />
+        <DeckMobileFilters
+          {...baseProps}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="bookmarked"
+          weakestTopic={null}
+        />
+      </>,
+    );
+    expect(
+      screen.getAllByRole("button", { name: "Reset filters" }),
+    ).toHaveLength(2);
+
     // Visible when weakestTopic is selected alongside a non-"all" difficulty
     rerender(
       <DeckMobileFilters
