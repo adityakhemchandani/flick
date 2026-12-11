@@ -189,8 +189,11 @@ describe("ConceptDeck", () => {
       screen.getByText("No cards match the current filter."),
     ).toBeInTheDocument();
 
-    // Clicking "Reset filters" restores the full unrevealed deck prioritized with unseen before mastered
-    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    // Clicking "Reset filters" in the empty state restores the full unrevealed deck prioritized with unseen before mastered
+    const deckSection = screen.getByRole("region", { name: "Concept deck" });
+    fireEvent.click(
+      within(deckSection).getByRole("button", { name: "Reset filters" }),
+    );
 
     expect(
       screen.queryByText("No cards match the current filter."),
@@ -219,7 +222,7 @@ describe("ConceptDeck", () => {
 
     const mobile = screen.getByRole("region", { name: "Deck filters" });
     expect(
-      within(mobile).getByRole("button", { name: "All (2)" }),
+      within(mobile).getByRole("button", { name: /All\s*1\/2/i }),
     ).toHaveAttribute("aria-pressed", "true");
     expect(
       within(mobile).getByRole("button", { name: "All levels" }),
@@ -263,7 +266,10 @@ describe("ConceptDeck", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
 
     // Reset filters brings back the full 2-card deck (unseen PostgreSQL MVCC ahead of mastered card-web) while keeping Undo available
-    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    const deckSection = screen.getByRole("region", { name: "Concept deck" });
+    fireEvent.click(
+      within(deckSection).getByRole("button", { name: "Reset filters" }),
+    );
     expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next" })).not.toBeDisabled();
     expect(
@@ -421,8 +427,9 @@ describe("ConceptDeck", () => {
     expect(
       screen.queryByRole("button", { name: "Study again" }),
     ).not.toBeInTheDocument();
+    const deckSection = screen.getByRole("region", { name: "Concept deck" });
     expect(
-      screen.getByRole("button", { name: "Reset filters" }),
+      within(deckSection).getByRole("button", { name: "Reset filters" }),
     ).toBeInTheDocument();
   });
 
@@ -441,11 +448,14 @@ describe("ConceptDeck", () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId("session-mastered-count")).toHaveTextContent("1");
     expect(screen.getByTestId("session-review-count")).toHaveTextContent("0");
+    const summaryCard = screen.getByRole("article", {
+      name: "Session complete",
+    });
     expect(
-      screen.getByRole("button", { name: "Study again" }),
+      within(summaryCard).getByRole("button", { name: "Study again" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Reset filters" }),
+      within(summaryCard).getByRole("button", { name: "Reset filters" }),
     ).toBeInTheDocument();
 
     // Pressing Z undoes back to the revealed card and clears the completion summary
@@ -795,7 +805,7 @@ describe("ConceptDeck", () => {
 
     // Narrow via mobile filter to another topic + difficulty + queue status, then trigger Study weakest from DeckMobileFilters
     fireEvent.click(
-      within(mobile).getByRole("button", { name: "Backend & APIs" }),
+      within(mobile).getByRole("button", { name: /Backend & APIs\s*1\/1/i }),
     );
     fireEvent.click(within(mobile).getByRole("button", { name: "Advanced" }));
     fireEvent.click(
@@ -815,7 +825,9 @@ describe("ConceptDeck", () => {
     );
     expect(screen.getByText("CAP Theorem")).toBeInTheDocument();
     expect(
-      within(mobile).getByRole("button", { name: "Distributed Systems" }),
+      within(mobile).getByRole("button", {
+        name: /Distributed Systems\s*0\/1/i,
+      }),
     ).toHaveAttribute("aria-pressed", "true");
     expect(
       within(mobile).getByRole("button", { name: "All levels" }),
@@ -1350,7 +1362,8 @@ describe("ConceptDeck", () => {
     expect(
       screen.getByRole("heading", { name: "Unseen queue cleared" }),
     ).toBeInTheDocument();
-    const summaryResetBtn = screen.getByRole("button", {
+    const deckSection = screen.getByRole("region", { name: "Concept deck" });
+    const summaryResetBtn = within(deckSection).getByRole("button", {
       name: "Reset filters",
     });
     fireEvent.click(summaryResetBtn);
@@ -1374,12 +1387,147 @@ describe("ConceptDeck", () => {
       screen.getByText("No cards match the current filter."),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    fireEvent.click(
+      within(deckSection).getByRole("button", { name: "Reset filters" }),
+    );
     expect(
       screen.queryByText("No cards match the current filter."),
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Idempotent HTTP Methods" }),
     ).toBeInTheDocument();
+  });
+
+  it("hydrates mobile per-topic mastery counts deterministically from SSR and resets active filters from sidebar and mobile bars", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+
+    // SSR renders deterministic EMPTY_PROGRESS counts (0/3, 0/1) with no Reset filters button.
+    const serverHtml = renderToString(<ConceptDeck cards={threeCards} />);
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+
+    const ssrMobile = within(container).getByRole("region", {
+      name: "Deck filters",
+    });
+    expect(
+      within(ssrMobile).getByRole("button", { name: /All\s*0\/3/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(ssrMobile).getByRole("button", { name: /Backend & APIs\s*0\/1/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(container).queryByRole("button", { name: "Reset filters" }),
+    ).not.toBeInTheDocument();
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={threeCards} />);
+      });
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+
+      // Post-hydration mobile topic pills match desktop mastery counts (1/3 total, 1/1 Backend & APIs, 0/1 Data & Storage).
+      expect(
+        within(mobile).getByRole("button", { name: /All\s*1\/3/i }),
+      ).toBeInTheDocument();
+      expect(
+        within(mobile).getByRole("button", { name: /Backend & APIs\s*1\/1/i }),
+      ).toBeInTheDocument();
+      expect(
+        within(mobile).getByRole("button", { name: /Data & Storage\s*0\/1/i }),
+      ).toBeInTheDocument();
+      expect(
+        within(mobile).getByRole("button", {
+          name: /Distributed Systems\s*0\/1/i,
+        }),
+      ).toBeInTheDocument();
+
+      // Activating a topic + difficulty filter that STILL returns a card exposes Reset filters in both desktop and mobile bars.
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: /Data & Storage\s*0\/1/i }),
+      );
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: "Intermediate" }),
+      );
+      expect(
+        within(container).getByRole("heading", { name: "PostgreSQL MVCC" }),
+      ).toBeInTheDocument();
+      expect(
+        within(container).getByRole("button", { name: "Next" }),
+      ).toBeDisabled();
+
+      // Reset via desktop sidebar clears all filters and hides both Reset filters buttons.
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: "Reset filters" }),
+      );
+      expect(
+        within(container).getByRole("button", { name: "Next" }),
+      ).not.toBeDisabled();
+      expect(
+        within(desktop).getByRole("button", { name: /All topics\s*1\/3/i }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(
+        within(desktop).getByRole("button", { name: "All" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(
+        within(container).queryByRole("button", { name: "Reset filters" }),
+      ).not.toBeInTheDocument();
+
+      // Activate a queue filter via mobile bar, then reset via mobile Reset filters button.
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "Unseen (2)" }),
+      );
+      expect(
+        within(mobile).getByRole("button", { name: "Unseen (2)" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "Reset filters" }),
+      );
+      expect(
+        within(mobile).getByRole("button", { name: "Unseen (2)" }),
+      ).toHaveAttribute("aria-pressed", "false");
+      expect(
+        within(container).queryByRole("button", { name: "Reset filters" }),
+      ).not.toBeInTheDocument();
+
+      // Mastering PostgreSQL MVCC updates mobile All and Data & Storage counts live.
+      const mvccCard = getCardArticle("PostgreSQL MVCC");
+      fireEvent.click(
+        within(mvccCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(mvccCard).getByRole("button", { name: "Got it" }));
+      expect(
+        within(mobile).getByRole("button", { name: /All\s*2\/3/i }),
+      ).toBeInTheDocument();
+      expect(
+        within(mobile).getByRole("button", { name: /Data & Storage\s*1\/1/i }),
+      ).toBeInTheDocument();
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
   });
 });

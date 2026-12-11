@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { Target } from "lucide-react";
+import { RotateCcw, Target } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { Difficulty, Topic } from "@/lib/cards/schema";
 import { cn } from "@/lib/utils";
@@ -30,6 +30,7 @@ export interface DeckFiltersSidebarProps {
   onDifficultyChange: (difficulty: Difficulty | "all") => void;
   onStatusFilter: (next: StatusFilter) => void;
   onStudyWeakestTopic: () => void;
+  onResetFilters: () => void;
 }
 
 /**
@@ -51,8 +52,14 @@ export function DeckFiltersSidebar({
   onDifficultyChange,
   onStatusFilter,
   onStudyWeakestTopic,
+  onResetFilters,
 }: DeckFiltersSidebarProps) {
   const weakestDescriptionId = useId();
+  // Derive at the component boundary so standalone renders stay consistent without an extra boolean prop.
+  const hasActiveFilters =
+    selectedTopic !== "all" ||
+    selectedDifficulty !== "all" ||
+    statusFilter !== "all";
   // Guard at the component boundary as well so standalone renders also hide the CTA when solely selected.
   const actionableWeakestTopic =
     weakestTopic !== null &&
@@ -72,9 +79,23 @@ export function DeckFiltersSidebar({
       className="hidden lg:sticky lg:top-20 lg:flex lg:flex-col lg:gap-4"
     >
       <div className="rounded-2xl border border-border bg-surface/90 p-4 shadow-xs backdrop-blur-sm">
-        <h2 className="mb-2.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-          Topics
-        </h2>
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <h2 className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            Topics
+          </h2>
+          {hasActiveFilters && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onResetFilters}
+              aria-label="Reset filters"
+              className="h-6 px-2 text-[11px]"
+            >
+              <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+              Reset
+            </Button>
+          )}
+        </div>
         <nav className="flex flex-col gap-1">
           <button
             type="button"
