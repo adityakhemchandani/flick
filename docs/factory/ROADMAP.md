@@ -4,12 +4,14 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Next Up (Prioritized by Product)
 
-1. **`QuickSearchResultItem` Screen-Reader Status Labels (Issue #61)**
-   - *Why*: Expose explicit screen-reader status labels on `QuickSearchResultItem` entries so assistive-technology users hear mastery/review/bookmarked card state inside the command palette (`#61`).
-2. **Confirmed Reset Progress Action (Issue #63)**
+1. **Confirmed Reset Progress Action (Issue #63)**
    - *Why*: Give learners a safe, two-step confirmed reset action to clear local study mastery/review progress and start a fresh deck pass cleanly (`#63`).
+2. **Expand Deck with 10 Open-Licensed Concept Cards (Issue #65)**
+   - *Why*: Grow deck coverage across existing topics via `flick-content-pipeline` with verified open-licensed source attributions and concrete examples (`#65`).
 
 ## Shipped Log
+
+- **`QuickSearchResultItem` Screen-Reader Status Labels (Issue #61 / PR #67)**: Paired decorative status icons (`CheckCircle2`, `RotateCcw`, `Bookmark`) in `src/components/deck/QuickSearchResultItem.tsx` (94 lines) with accessible `sr-only` labels (`"Mastered"`, `"Needs review"`, `"Bookmarked"`), kept `aria-hidden="true"` on every Lucide SVG, and separated adjacent status indicators with whitespace text nodes inside the flex container so multi-status options announce cleanly without visual spacing changes, with expanded RTL coverage in `src/components/deck/QuickSearchPalette.test.tsx` (189 tests across 22 files — commits `19bc5c1`, `affbab8`) plus Light/Dark `1280x800` and `375x812` UI smoke verification.
 
 - **Topic Mastery Counts & Active-Filter Reset Polish (Issue #41 / PR #66)**: Wired `masteredCount`, `getTopicStats`, and `onResetFilters` from `src/components/ConceptDeck.tsx` into `src/components/deck/DeckMobileFilters.tsx` (`All` pill `{masteredCount}/{totalCards}` and topic pills `{stats.mastered}/{stats.total}` with `max-w-full`/`truncate`/`shrink-0` `375px`-safe wrapping and deterministic `EMPTY_PROGRESS` SSR hydration), added an accessible `Reset` (`aria-label="Reset filters"`, `<RotateCcw aria-hidden="true" />`) button in both `src/components/deck/DeckFiltersSidebar.tsx` and `DeckMobileFilters` whenever `selectedTopic !== "all" || selectedDifficulty !== "all" || statusFilter !== "all"` wired to `handleResetFilters`, and expanded unit, SSR hydration, and RTL coverage to 187 tests across 22 files (`src/components/deck/Subcomponents.test.tsx`, `src/components/ConceptDeck.test.tsx` — commit `5ad9567`) plus `1280x800`/`375x812` light/dark UI smoke verification.
 

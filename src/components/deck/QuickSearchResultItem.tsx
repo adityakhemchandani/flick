@@ -51,24 +51,34 @@ export function QuickSearchResultItem({
       <div className="flex items-start justify-between gap-2">
         <span className="text-sm font-medium leading-snug">{card.title}</span>
         <div className="flex shrink-0 items-center gap-1.5">
+          {/* Pair each decorative status icon with sr-only text so screen readers announce card status. */}
           {isMastered && (
-            <CheckCircle2
-              className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
-              aria-hidden="true"
-            />
-          )}
+            <span className="inline-flex items-center">
+              <CheckCircle2
+                className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              <span className="sr-only">Mastered</span>
+            </span>
+          )}{" "}
           {isReview && (
-            <RotateCcw
-              className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400"
-              aria-hidden="true"
-            />
-          )}
+            <span className="inline-flex items-center">
+              <RotateCcw
+                className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400"
+                aria-hidden="true"
+              />
+              <span className="sr-only">Needs review</span>
+            </span>
+          )}{" "}
           {isBookmarked && (
-            <Bookmark
-              className="h-3.5 w-3.5 fill-current text-foreground/70"
-              aria-hidden="true"
-            />
-          )}
+            <span className="inline-flex items-center">
+              <Bookmark
+                className="h-3.5 w-3.5 fill-current text-foreground/70"
+                aria-hidden="true"
+              />
+              <span className="sr-only">Bookmarked</span>
+            </span>
+          )}{" "}
           {isActive && <Badge variant="info">Current</Badge>}
         </div>
       </div>
