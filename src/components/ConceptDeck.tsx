@@ -62,12 +62,14 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     isSessionComplete,
     sessionSummary,
     hasActiveFilters,
+    hasProgress,
     peekCount,
     getTopicStats,
     handleTopicChange,
     handleDifficultyChange,
     handleStatusFilter,
     handleResetFilters,
+    handleResetProgress,
     handleStudyReviewQueue,
     handleStudyWeakestTopic,
     handleStudyAgain,
@@ -123,6 +125,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             onStatusFilter={handleStatusFilter}
             onStudyWeakestTopic={handleStudyWeakestTopic}
             onResetFilters={handleResetFilters}
+            onResetProgress={handleResetProgress}
           />
 
           {/* Center: Mobile Filters + Prominent 3-Card Physical Stack */}
@@ -157,11 +160,13 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                   reviewQueueCount={reviewCount}
                   weakestTopic={actionableWeakestTopic}
                   hasActiveFilters={hasActiveFilters}
+                  hasProgress={hasProgress}
                   canStudyAgain={filteredCards.length > 0}
                   onStudyReviewQueue={handleStudyReviewQueue}
                   onStudyWeakestTopic={handleStudyWeakestTopic}
                   onStudyAgain={handleStudyAgain}
                   onResetFilters={handleResetFilters}
+                  onResetProgress={handleResetProgress}
                 />
               ) : !activeCard ? (
                 <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-border bg-surface p-10 text-center">

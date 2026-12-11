@@ -4,8 +4,8 @@ import { useCallback, useState, useSyncExternalStore } from "react";
 import { useMotionValue, useTransform } from "motion/react";
 import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
 import {
-  getProgressSnapshot, getServerProgressSnapshot, markCardStatus,
-  saveProgress, subscribeProgress, toggleBookmark,
+  EMPTY_PROGRESS, getProgressSnapshot, getServerProgressSnapshot,
+  markCardStatus, saveProgress, subscribeProgress, toggleBookmark,
 } from "@/lib/progress/storage";
 import { playSound } from "@/lib/sound";
 import type {
@@ -106,6 +106,15 @@ export function useConceptDeck(
   const handleResetFilters = useCallback(() => {
     clearFilters();
     restartPass();
+  }, [clearFilters, restartPass]);
+
+  const handleResetProgress = useCallback(() => {
+    // Clear only card progress (mastery, review, bookmarks); preserve daily streak, sound, and theme settings.
+    saveProgress(EMPTY_PROGRESS);
+    setUndoSnapshot(null);
+    clearFilters();
+    restartPass();
+    playSound("tick");
   }, [clearFilters, restartPass]);
 
   const handleStudyReviewQueue = useCallback(() => {
@@ -282,7 +291,7 @@ export function useConceptDeck(
     ...filterState, revealed: effectiveRevealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
     progress, dailyStreak, safeIndex, activeCard, isBookmarked, isMastered, isReview,
     isSessionComplete, sessionSummary, handleTopicChange, handleDifficultyChange,
-    handleStatusFilter, handleResetFilters, handleStudyReviewQueue,
+    handleStatusFilter, handleResetFilters, handleResetProgress, handleStudyReviewQueue,
     handleStudyWeakestTopic, handleStudyAgain, handleJumpToCard, handleStep,
     handleMark, handleBookmark, handleUndo, handleReveal,
   };

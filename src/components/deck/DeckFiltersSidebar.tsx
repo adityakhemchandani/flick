@@ -10,6 +10,7 @@ import {
   type StatusFilter,
   type TopicStats,
 } from "./constants";
+import { ResetProgressControl } from "./ResetProgressControl";
 
 /**
  * Props for the desktop left-hand topic, difficulty, and queue filter sidebar.
@@ -31,6 +32,7 @@ export interface DeckFiltersSidebarProps {
   onStatusFilter: (next: StatusFilter) => void;
   onStudyWeakestTopic: () => void;
   onResetFilters: () => void;
+  onResetProgress: () => void;
 }
 
 /**
@@ -53,6 +55,7 @@ export function DeckFiltersSidebar({
   onStatusFilter,
   onStudyWeakestTopic,
   onResetFilters,
+  onResetProgress,
 }: DeckFiltersSidebarProps) {
   const weakestDescriptionId = useId();
   // Derive at the component boundary so standalone renders stay consistent without an extra boolean prop.
@@ -60,6 +63,9 @@ export function DeckFiltersSidebar({
     selectedTopic !== "all" ||
     selectedDifficulty !== "all" ||
     statusFilter !== "all";
+  // Derive from active-card progress counts so SSR (EMPTY_PROGRESS) renders deterministically.
+  const hasProgress =
+    masteredCount > 0 || reviewCount > 0 || bookmarkedCount > 0;
   // Guard at the component boundary as well so standalone renders also hide the CTA when solely selected.
   const actionableWeakestTopic =
     weakestTopic !== null &&
@@ -230,6 +236,17 @@ export function DeckFiltersSidebar({
             <span className="font-mono text-[11px]">{bookmarkedCount}</span>
           </Button>
         </div>
+
+        {hasProgress && (
+          <>
+            <div className="my-3 border-t border-border" />
+            <ResetProgressControl
+              hasProgress={hasProgress}
+              onConfirmReset={onResetProgress}
+              layout="sidebar"
+            />
+          </>
+        )}
       </div>
     </aside>
   );
