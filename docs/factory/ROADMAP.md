@@ -4,12 +4,18 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Next Up (Prioritized by Product)
 
-1. **Search Card Explanations & Examples in `QuickSearchPalette` (Issue #70)**
-   - *Why*: Let learners match plain-English explanation concepts and concrete code/scenario keywords directly from `Cmd+K` / `/` Quick Search (`#70`).
+1. **Derive Dynamic `SEED_CARDS.length` & Canonical Topic Labels in `opengraph-image.tsx` (Issue #72)**
+   - *Why*: Keep social link previews synchronized with the live 60-card deck size and canonical `TOPIC_LABELS` (`#72`).
 2. **Surface `ResetProgressControl` in `DeckMobileFilters` for Mobile Parity (Issue #69)**
    - *Why*: Bring the two-step confirmed progress reset action to `< lg` mobile viewports alongside desktop sidebar and session summary surfaces (`#69`).
+3. **Accessible Shortcuts & Swipe Gestures Help Dialog for Narrow Viewports (Issue #74)**
+   - *Why*: Let mobile, tablet, and compact-window learners (`< lg`) inspect keyboard shortcuts and swipe gestures via an accessible `?` / help dialog (`#74`).
+4. **Shuffle Pass Control to Randomize Study Card Order (Issue #73)**
+   - *Why*: Strengthen active recall during repeated study passes by randomizing card sequence on demand without breaking priority tiers or SSR hydration (`#73`).
 
 ## Shipped Log
+
+- **Search Card Explanations & Examples in `QuickSearchPalette` (Issue #70 / PR #75)**: Extended `scoreCardMatch` and added `searchDeckCardMatches` (`SearchMatchContext`, `CardSearchMatch`) in `src/components/deck/searchDeckCards.ts` to match `explanation`, `example.label`, and `example.body` across priority tiers `6–11` strictly below primary `title`/`topic`/`prompt` tiers `0–5` while preserving multi-token AND semantics, deterministic original deck-index tie-breaking, and `secondaryOnlyTokens` cross-field attribution, wired `searchDeckCardMatches` and updated search placeholder copy in `src/components/deck/QuickSearchPalette.tsx`, rendered flex-wrapped `Badge` match-context hints (`Matched in explanation`, `Matched in example`, `Matched in explanation & example`) with explicit JSX whitespace separators (`{" "}`) in `src/components/deck/QuickSearchResultItem.tsx` only on secondary matches while preserving combobox ARIA and `sr-only` status announcements, and expanded unit, RTL, and deck-integration coverage to 205/205 tests across 23 files (`searchDeckCards.test.ts`, `QuickSearchPalette.test.tsx`, `ConceptDeck.search.test.tsx` — commits `922f055`, `7128659`) plus Light/Dark Desktop (`1280x800`) and Mobile (`375x812`) UI smoke verification.
 
 - **Expand Deck with 10 Open-Licensed Concept Cards (Issue #65 / PR #71)**: Expanded the curated seed deck from 50 to 60 open-licensed concept cards (adding 2 cards—1 `beginner` and 1 `advanced`—to each of `backend-apis.ts`, `data-storage.ts`, `distributed-systems.ts`, `frontend-web.ts`, and `concurrency-runtime.ts` in `src/data/topics/`, preserving exact 12 cards/topic, 4/4/4 per-topic difficulty balance, and 20/20/20 overall balance) via the 4-stage `flick-content-pipeline` (`extractor -> writer -> fact-checker -> editor`) with verified `https://` `sourceUrl`s (`CC-BY-SA-2.5`, `CC-BY-SA-4.0`, `PostgreSQL`, `CC-BY-4.0`), concrete `code`/`scenario` examples, and JSDoc on all 5 exported topic arrays, and expanded schema + `<Home />` integration coverage to 196 tests across 23 files (`src/lib/cards/schema.test.ts`, `src/app/page.test.tsx` — commits `6cbc07b`, `425bf60`) plus production `next start` smoke verification.
 

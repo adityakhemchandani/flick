@@ -3,6 +3,13 @@ import { Badge } from "@/components/ui/Badge";
 import type { Card } from "@/lib/cards/schema";
 import { cn } from "@/lib/utils";
 import { DIFFICULTY_LABELS, TOPIC_LABELS } from "./constants";
+import type { SearchMatchContext } from "./searchDeckCards";
+
+const MATCH_CONTEXT_LABELS: Record<SearchMatchContext, string> = {
+  explanation: "Matched in explanation",
+  example: "Matched in example",
+  "explanation-and-example": "Matched in explanation & example",
+};
 
 /**
  * Props for a single selectable concept option rendered inside QuickSearchPalette.
@@ -10,6 +17,7 @@ import { DIFFICULTY_LABELS, TOPIC_LABELS } from "./constants";
 export interface QuickSearchResultItemProps {
   id: string;
   card: Card;
+  matchContext?: SearchMatchContext;
   isSelected: boolean;
   isActive: boolean;
   isMastered: boolean;
@@ -21,11 +29,12 @@ export interface QuickSearchResultItemProps {
 
 /**
  * Accessible listbox option displaying a concept card's title, prompt preview,
- * topic/difficulty badges, and current progress indicators.
+ * topic/difficulty badges, optional secondary match-context hint, and current progress indicators.
  */
 export function QuickSearchResultItem({
   id,
   card,
+  matchContext,
   isSelected,
   isActive,
   isMastered,
@@ -85,9 +94,16 @@ export function QuickSearchResultItem({
       <p className="line-clamp-1 text-xs text-muted-foreground">
         {card.prompt}
       </p>
+      {/* Insert explicit whitespace between flex-wrapped badges so accessible names never concatenate. */}
       <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant="neutral">{TOPIC_LABELS[card.topic]}</Badge>
+        <Badge variant="neutral">{TOPIC_LABELS[card.topic]}</Badge>{" "}
         <Badge variant="outline">{DIFFICULTY_LABELS[card.difficulty]}</Badge>
+        {matchContext && (
+          <>
+            {" "}
+            <Badge variant="info">{MATCH_CONTEXT_LABELS[matchContext]}</Badge>
+          </>
+        )}
       </div>
     </li>
   );

@@ -136,4 +136,38 @@ describe("ConceptDeck Quick Search", () => {
     ).toBeInTheDocument();
     expect(backendButton).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("jumps to a filtered-out card when searching by explanation or example keywords", () => {
+    render(<ConceptDeck cards={THREE_CARDS} />);
+
+    // Narrow to Backend & APIs so PostgreSQL MVCC is filtered out
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    fireEvent.click(
+      within(desktop).getByRole("button", { name: /Backend & APIs/i }),
+    );
+    expect(screen.getByText("Idempotent HTTP Methods")).toBeInTheDocument();
+
+    // Open Quick Search and query an example-only timestamp ("12:03") from PostgreSQL MVCC
+    fireEvent.keyDown(window, { key: "/" });
+    const input = screen.getByRole("combobox", { name: "Search concepts" });
+    fireEvent.change(input, { target: { value: "12:03" } });
+
+    const option = screen.getByRole("option", {
+      name: /PostgreSQL MVCC.*Matched in example/i,
+    });
+    expect(option).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    // Palette closes, topic filter resets to All topics, and PostgreSQL MVCC is now active
+    expect(
+      screen.queryByRole("dialog", { name: "Quick search concepts" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("PostgreSQL MVCC")).toBeInTheDocument();
+    expect(
+      within(desktop).getByRole("button", { name: /All topics/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
 });

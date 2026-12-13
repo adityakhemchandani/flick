@@ -453,4 +453,172 @@ describe("QuickSearchPalette", () => {
     expect(onSelectCard).toHaveBeenCalledTimes(1);
     expect(onSelectCard).toHaveBeenCalledWith("card-db");
   });
+
+  it("finds cards by explanation and example text, renders subtle match-context hints, and omits hints for primary matches", () => {
+    const onSelectCard = vi.fn();
+
+    render(
+      <QuickSearchPalette
+        cards={THREE_CARDS}
+        progress={EMPTY_PROGRESS}
+        onSelectCard={onSelectCard}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Search concepts" });
+    expect(input).toHaveAttribute(
+      "placeholder",
+      "Search concepts, explanations, or examples...",
+    );
+
+    // Blank query omits all secondary match-context hints
+    expect(screen.queryByText(/Matched in/i)).not.toBeInTheDocument();
+
+    // Explanation-only match displays "Matched in explanation" and selects on Enter
+    fireEvent.change(input, { target: { value: "consistent snapshots" } });
+    let options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent("PostgreSQL MVCC");
+    expect(
+      within(options[0]).getByText("Matched in explanation"),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelectCard).toHaveBeenCalledWith("card-db");
+
+    // Example-body match displays "Matched in example" and selects on pointer click
+    fireEvent.change(input, { target: { value: "ada@example.com" } });
+    options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent("Idempotent HTTP Methods");
+    expect(
+      within(options[0]).getByText("Matched in example"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(options[0]);
+    expect(onSelectCard).toHaveBeenCalledWith("card-web");
+
+    // Cross-field explanation + example match displays combined context hint
+    fireEvent.change(input, { target: { value: "snapshots 12:03" } });
+    options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(
+      within(options[0]).getByText("Matched in explanation & example"),
+    ).toBeInTheDocument();
+
+    // Primary field match omits the secondary match-context hint
+    fireEvent.change(input, { target: { value: "MVCC" } });
+    options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(within(options[0]).queryByText(/Matched in/i)).not.toBeInTheDocument();
+  });
+
+  it("matches example.label, cross-field primary+secondary queries, keyboard-selects lower-ranked secondary hits, and keeps badge rows flex-wrapped", () => {
+    const onSelectCard = vi.fn();
+    const mixedRankCards = [
+      ...THREE_CARDS,
+      {
+        ...TEST_CARDS[0],
+        id: "card-secondary-put",
+        title: "Optimistic Concurrency Control",
+        prompt: "How do version checks prevent lost updates?",
+        explanation: "Clients attach If-Match preconditions on PUT mutations.",
+        example: {
+          kind: "code" as const,
+          label: "Conditional write",
+          body: 'If-Match: "v3"',
+        },
+      },
+    ];
+
+    render(
+      <QuickSearchPalette
+        cards={mixedRankCards}
+        progress={EMPTY_PROGRESS}
+        onSelectCard={onSelectCard}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Search concepts" });
+
+    // example.label match ("Concurrent report") displays "Matched in example"
+    fireEvent.change(input, { target: { value: "Concurrent report" } });
+    let options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent("PostgreSQL MVCC");
+    const exampleBadge = within(options[0]).getByText("Matched in example");
+    expect(exampleBadge).toBeInTheDocument();
+    expect(exampleBadge.parentElement).toHaveClass("flex", "flex-wrap");
+
+    // Cross-field primary (topic "Backend") + secondary (example.body "ada@example.com") match
+    fireEvent.change(input, { target: { value: "Backend ada@example.com" } });
+    options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent("Idempotent HTTP Methods");
+    expect(
+      within(options[0]).getByText("Matched in example"),
+    ).toBeInTheDocument();
+
+    // Mixed primary + secondary matches: primary hit ranks #1 (no hint), secondary hit ranks #2 ("Matched in explanation")
+    fireEvent.change(input, { target: { value: "PUT" } });
+    options = screen.getAllByRole("option");
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveTextContent("Idempotent HTTP Methods");
+    expect(
+      within(options[0]).queryByText(/Matched in/i),
+    ).not.toBeInTheDocument();
+    expect(options[1]).toHaveTextContent("Optimistic Concurrency Control");
+    expect(
+      within(options[1]).getByText("Matched in explanation"),
+    ).toBeInTheDocument();
+
+    // ArrowDown moves selection onto the secondary-matched item and Enter selects it
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(options[1]).toHaveAttribute("aria-selected", "true");
+    expect(input).toHaveAttribute("aria-activedescendant", options[1].id);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelectCard).toHaveBeenCalledWith("card-secondary-put");
+  });
+
+  it("preserves cleanly separated sr-only status labels and combobox ARIA alongside match-context badges", () => {
+    render(
+      <QuickSearchPalette
+        cards={THREE_CARDS}
+        activeCardId="card-web"
+        progress={{
+          masteredIds: ["card-web"],
+          reviewIds: [],
+          bookmarkedIds: ["card-web"],
+        }}
+        onSelectCard={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Search concepts" });
+    fireEvent.change(input, { target: { value: "/users/42/email" } });
+
+    const listbox = screen.getByRole("listbox", { name: "Matching concepts" });
+    const option = screen.getByRole("option", {
+      name: /Idempotent HTTP Methods.*\bMastered\b.*\bBookmarked\b.*\bCurrent\b.*\bBeginner Matched in example\b/i,
+    });
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(input).toHaveAttribute("aria-controls", listbox.id);
+    expect(input).toHaveAttribute("aria-activedescendant", option.id);
+    expect(option).toHaveAccessibleName(
+      expect.stringContaining("Mastered Bookmarked Current"),
+    );
+    expect(option).toHaveAccessibleName(
+      expect.stringContaining("Backend & APIs Beginner Matched in example"),
+    );
+    expect(within(option).getByText("Mastered")).toHaveClass("sr-only");
+    expect(within(option).getByText("Bookmarked")).toHaveClass("sr-only");
+    const svgs = option.querySelectorAll("svg");
+    expect(svgs).toHaveLength(2);
+    for (const svg of svgs) {
+      expect(svg).toHaveAttribute("aria-hidden", "true");
+    }
+  });
 });

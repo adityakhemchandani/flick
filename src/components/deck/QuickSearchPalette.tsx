@@ -14,7 +14,7 @@ import { Kbd } from "@/components/ui/Kbd";
 import type { Card } from "@/lib/cards/schema";
 import type { ProgressState } from "@/lib/progress/storage";
 import { QuickSearchResultItem } from "./QuickSearchResultItem";
-import { searchDeckCards } from "./searchDeckCards";
+import { searchDeckCardMatches } from "./searchDeckCards";
 
 /**
  * Props for the keyboard-accessible Quick Search command palette modal.
@@ -31,8 +31,8 @@ const FOCUSABLE_SELECTOR =
   'input:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Local-first command palette modal for searching concepts by title, prompt, or topic
- * and jumping directly to any card via keyboard or pointer.
+ * Local-first command palette modal for searching concepts by title, prompt, topic,
+ * explanation, or example and jumping directly to any card via keyboard or pointer.
  */
 export function QuickSearchPalette({
   cards,
@@ -49,14 +49,17 @@ export function QuickSearchPalette({
   const listboxId = useId();
   const optionPrefix = useId();
 
-  const results = useMemo(() => searchDeckCards(cards, query), [cards, query]);
+  const results = useMemo(
+    () => searchDeckCardMatches(cards, query),
+    [cards, query],
+  );
   const hasResults = results.length > 0;
   const safeActiveIndex = hasResults
     ? Math.min(activeIndex, results.length - 1)
     : -1;
   const activeOptionId =
     safeActiveIndex >= 0
-      ? `${optionPrefix}-${results[safeActiveIndex].id}`
+      ? `${optionPrefix}-${results[safeActiveIndex].card.id}`
       : undefined;
 
   // Move focus into the search input on mount and restore prior focus on unmount.
@@ -148,7 +151,7 @@ export function QuickSearchPalette({
       safeActiveIndex >= 0
     ) {
       event.preventDefault();
-      onSelectCard(results[safeActiveIndex].id);
+      onSelectCard(results[safeActiveIndex].card.id);
     }
   };
 
@@ -185,7 +188,7 @@ export function QuickSearchPalette({
               setQuery(event.target.value);
               setActiveIndex(0);
             }}
-            placeholder="Search concepts by title, prompt, or topic..."
+            placeholder="Search concepts, explanations, or examples..."
             className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
           {query.length > 0 && (
@@ -227,11 +230,12 @@ export function QuickSearchPalette({
               aria-label="Matching concepts"
               className="flex flex-col gap-1"
             >
-              {results.map((card, index) => (
+              {results.map(({ card, matchContext }, index) => (
                 <QuickSearchResultItem
                   key={card.id}
                   id={`${optionPrefix}-${card.id}`}
                   card={card}
+                  matchContext={matchContext}
                   isSelected={index === safeActiveIndex}
                   isActive={card.id === activeCardId}
                   isMastered={progress.masteredIds.includes(card.id)}
