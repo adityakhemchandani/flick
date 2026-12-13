@@ -453,4 +453,104 @@ describe("QuickSearchPalette", () => {
     expect(onSelectCard).toHaveBeenCalledTimes(1);
     expect(onSelectCard).toHaveBeenCalledWith("card-db");
   });
+
+  it("finds cards by explanation and example text, renders subtle match-context hints, and omits hints for primary matches", () => {
+    const onSelectCard = vi.fn();
+
+    render(
+      <QuickSearchPalette
+        cards={THREE_CARDS}
+        progress={EMPTY_PROGRESS}
+        onSelectCard={onSelectCard}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Search concepts" });
+    expect(input).toHaveAttribute(
+      "placeholder",
+      "Search concepts, explanations, or examples...",
+    );
+
+    // Blank query omits all secondary match-context hints
+    expect(screen.queryByText(/Matched in/i)).not.toBeInTheDocument();
+
+    // Explanation-only match displays "Matched in explanation" and selects on Enter
+    fireEvent.change(input, { target: { value: "consistent snapshots" } });
+    let options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent("PostgreSQL MVCC");
+    expect(
+      within(options[0]).getByText("Matched in explanation"),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelectCard).toHaveBeenCalledWith("card-db");
+
+    // Example-body match displays "Matched in example" and selects on pointer click
+    fireEvent.change(input, { target: { value: "ada@example.com" } });
+    options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent("Idempotent HTTP Methods");
+    expect(
+      within(options[0]).getByText("Matched in example"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(options[0]);
+    expect(onSelectCard).toHaveBeenCalledWith("card-web");
+
+    // Cross-field explanation + example match displays combined context hint
+    fireEvent.change(input, { target: { value: "snapshots 12:03" } });
+    options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(
+      within(options[0]).getByText("Matched in explanation & example"),
+    ).toBeInTheDocument();
+
+    // Primary field match omits the secondary match-context hint
+    fireEvent.change(input, { target: { value: "MVCC" } });
+    options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(within(options[0]).queryByText(/Matched in/i)).not.toBeInTheDocument();
+  });
+
+  it("preserves cleanly separated sr-only status labels and combobox ARIA alongside match-context badges", () => {
+    render(
+      <QuickSearchPalette
+        cards={THREE_CARDS}
+        activeCardId="card-web"
+        progress={{
+          masteredIds: ["card-web"],
+          reviewIds: [],
+          bookmarkedIds: ["card-web"],
+        }}
+        onSelectCard={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Search concepts" });
+    fireEvent.change(input, { target: { value: "/users/42/email" } });
+
+    const listbox = screen.getByRole("listbox", { name: "Matching concepts" });
+    const option = screen.getByRole("option", {
+      name: /Idempotent HTTP Methods.*\bMastered\b.*\bBookmarked\b.*\bCurrent\b.*\bBeginner Matched in example\b/i,
+    });
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(input).toHaveAttribute("aria-controls", listbox.id);
+    expect(input).toHaveAttribute("aria-activedescendant", option.id);
+    expect(option).toHaveAccessibleName(
+      expect.stringContaining("Mastered Bookmarked Current"),
+    );
+    expect(option).toHaveAccessibleName(
+      expect.stringContaining("Backend & APIs Beginner Matched in example"),
+    );
+    expect(within(option).getByText("Mastered")).toHaveClass("sr-only");
+    expect(within(option).getByText("Bookmarked")).toHaveClass("sr-only");
+    const svgs = option.querySelectorAll("svg");
+    expect(svgs).toHaveLength(2);
+    for (const svg of svgs) {
+      expect(svg).toHaveAttribute("aria-hidden", "true");
+    }
+  });
 });
