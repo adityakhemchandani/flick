@@ -4,10 +4,14 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 ## Next Up (Prioritized by Product)
 
-1. **Expand Deck with 10 Open-Licensed Concept Cards (Issue #65)**
-   - *Why*: Grow deck coverage across existing topics via `flick-content-pipeline` with verified open-licensed source attributions and concrete examples (`#65`).
+1. **Search Card Explanations & Examples in `QuickSearchPalette` (Issue #70)**
+   - *Why*: Let learners match plain-English explanation concepts and concrete code/scenario keywords directly from `Cmd+K` / `/` Quick Search (`#70`).
+2. **Surface `ResetProgressControl` in `DeckMobileFilters` for Mobile Parity (Issue #69)**
+   - *Why*: Bring the two-step confirmed progress reset action to `< lg` mobile viewports alongside desktop sidebar and session summary surfaces (`#69`).
 
 ## Shipped Log
+
+- **Expand Deck with 10 Open-Licensed Concept Cards (Issue #65 / PR #71)**: Expanded the curated seed deck from 50 to 60 open-licensed concept cards (adding 2 cards—1 `beginner` and 1 `advanced`—to each of `backend-apis.ts`, `data-storage.ts`, `distributed-systems.ts`, `frontend-web.ts`, and `concurrency-runtime.ts` in `src/data/topics/`, preserving exact 12 cards/topic, 4/4/4 per-topic difficulty balance, and 20/20/20 overall balance) via the 4-stage `flick-content-pipeline` (`extractor -> writer -> fact-checker -> editor`) with verified `https://` `sourceUrl`s (`CC-BY-SA-2.5`, `CC-BY-SA-4.0`, `PostgreSQL`, `CC-BY-4.0`), concrete `code`/`scenario` examples, and JSDoc on all 5 exported topic arrays, and expanded schema + `<Home />` integration coverage to 196 tests across 23 files (`src/lib/cards/schema.test.ts`, `src/app/page.test.tsx` — commits `6cbc07b`, `425bf60`) plus production `next start` smoke verification.
 
 - **Confirmed Reset Progress Action (Issue #63 / PR #68)**: Added reusable two-step inline confirmation component `src/components/deck/ResetProgressControl.tsx` (`Reset progress` -> `Reset progress?` / `Confirm reset` / `Cancel`) built on `src/components/ui/Button.tsx` (upgraded to React 19 `ComponentPropsWithRef<"button">`) with `role="group"`, `aria-labelledby`/`aria-describedby` scope copy, `Escape` cancellation, click-gated focus transfer (`Cancel` on open, `Reset progress` on `Cancel`/`Escape`), and deterministic `EMPTY_PROGRESS` SSR hiding (`!hasProgress` returns `null`), wired `hasProgress` (`src/components/deck/useDeckFilters.ts`) and `handleResetProgress` (`src/components/deck/useConceptDeck.ts`, resetting `flick.progress.v1` via `saveProgress(EMPTY_PROGRESS)` plus `undoSnapshot`, `sessionOrderIds`, `sessionTriage`, `sessionCompleteReason`, filters, `currentIndex`, `revealed`, and `dragX` while preserving `flick.streak.v1`, `flick.sound.v1`, and `flick.theme.v1`) into `src/components/deck/DeckFiltersSidebar.tsx` and `src/components/deck/SessionSummaryCard.tsx` (`src/components/ConceptDeck.tsx`), and expanded unit, hook, SSR hydration, and RTL coverage to 193 tests across 22 files (`Subcomponents.test.tsx`, `useConceptDeck.test.ts`, `ConceptDeck.test.tsx` — commits `d0c0700`, `064f7ce`) plus desktop UI smoke verification.
 
