@@ -1,5 +1,8 @@
 import type { Card } from "@/lib/cards/schema";
 
+/**
+ * Curated open-licensed concept cards covering backend APIs, HTTP semantics, and web protocols.
+ */
 export const BACKEND_API_CARDS: Card[] = [
   {
     id: "http-status-codes",
@@ -57,6 +60,25 @@ export const BACKEND_API_CARDS: Card[] = [
     sourceUrl: "https://en.wikipedia.org/wiki/REST",
     sourceTitle: "Wikipedia — Representational state transfer",
     license: "CC-BY-SA-4.0",
+  },
+  {
+    id: "http-compression-content-encoding",
+    title: "HTTP Compression & Content Negotiation",
+    topic: "backend-apis",
+    difficulty: "beginner",
+    prompt:
+      "How do browsers and APIs shrink large JSON or HTML responses in transit without forcing every client to support the same compression format?",
+    explanation:
+      "The client advertises supported algorithms in its `Accept-Encoding` request header (such as `br` or `gzip`). The server picks a matching format, compresses the body, and declares it in `Content-Encoding`—plus `Vary: Accept-Encoding` so caches keep compressed variants separate.",
+    example: {
+      kind: "code",
+      label: "Compression negotiation",
+      language: "http",
+      body: "// Request\nGET /api/catalog HTTP/1.1\nAccept-Encoding: br, gzip\n\n// Response\nHTTP/1.1 200 OK\nContent-Encoding: br\nVary: Accept-Encoding",
+    },
+    sourceUrl: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Compression",
+    sourceTitle: "MDN Web Docs — Compression in HTTP",
+    license: "CC-BY-SA-2.5",
   },
   {
     id: "http-caching-etag",
@@ -185,6 +207,24 @@ export const BACKEND_API_CARDS: Card[] = [
     },
     sourceUrl: "https://en.wikipedia.org/wiki/Microservices",
     sourceTitle: "Wikipedia — Microservices",
+    license: "CC-BY-SA-4.0",
+  },
+  {
+    id: "http2-multiplexing-hol-blocking",
+    title: "HTTP/2 Multiplexing & TCP Head-of-Line Blocking",
+    topic: "backend-apis",
+    difficulty: "advanced",
+    prompt:
+      "HTTP/2 multiplexes many parallel requests over a single TCP connection—so why can losing just one packet still stall every stream on that connection?",
+    explanation:
+      "HTTP/2 fixes HTTP/1.1's application-layer head-of-line blocking by interleaving frames from independent streams on one connection. However, because TCP guarantees strict in-order byte delivery, a single lost packet pauses every multiplexed stream until it is retransmitted—which HTTP/3 solves using QUIC over UDP.",
+    example: {
+      kind: "scenario",
+      label: "Single packet loss",
+      body: "Streams #1 (HTML), #3 (CSS), and #5 (JSON) share one HTTP/2 TCP socket. Packet #42 drops on mobile Wi-Fi -> TCP buffers #43+ and stalls all three streams until #42 is retransmitted.",
+    },
+    sourceUrl: "https://en.wikipedia.org/wiki/HTTP/2",
+    sourceTitle: "Wikipedia — HTTP/2",
     license: "CC-BY-SA-4.0",
   },
 ];

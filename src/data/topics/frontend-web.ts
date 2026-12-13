@@ -1,5 +1,8 @@
 import type { Card } from "@/lib/cards/schema";
 
+/**
+ * Curated open-licensed concept cards covering frontend architecture, browser mechanics, accessibility, and web performance.
+ */
 export const FRONTEND_WEB_CARDS: Card[] = [
   {
     id: "semantic-html-accessibility",
@@ -56,6 +59,25 @@ export const FRONTEND_WEB_CARDS: Card[] = [
     },
     sourceUrl: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies",
     sourceTitle: "MDN Web Docs — Using HTTP cookies",
+    license: "CC-BY-SA-2.5",
+  },
+  {
+    id: "dom-event-delegation",
+    title: "Event Bubbling & Event Delegation",
+    topic: "frontend-web",
+    difficulty: "beginner",
+    prompt:
+      "Instead of attaching 500 individual click listeners to rows in a dynamic list, how does event delegation handle them with just one?",
+    explanation:
+      "DOM events bubble upward from the clicked child (`event.target`) through its ancestors. By attaching one listener to a shared parent container (`event.currentTarget`), you can inspect `event.target.closest(...)` to handle clicks—even for items added to the DOM later.",
+    example: {
+      kind: "code",
+      label: "Single parent listener",
+      language: "ts",
+      body: "listEl.addEventListener(\"click\", (event) => {\n  if (!(event.target instanceof Element)) return;\n  const button = event.target.closest(\"button[data-id]\");\n  if (button) handleSelect(button.getAttribute(\"data-id\"));\n});",
+    },
+    sourceUrl: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/Event_bubbling",
+    sourceTitle: "MDN Web Docs — Event bubbling",
     license: "CC-BY-SA-2.5",
   },
   {
@@ -188,5 +210,23 @@ export const FRONTEND_WEB_CARDS: Card[] = [
     sourceUrl: "https://developer.mozilla.org/en-US/docs/Web/Performance/Critical_rendering_path",
     sourceTitle: "MDN Web Docs — Critical rendering path",
     license: "CC-BY-SA-2.5",
+  },
+  {
+    id: "core-web-vitals-inp",
+    title: "Interaction to Next Paint (INP) & Long Tasks",
+    topic: "frontend-web",
+    difficulty: "advanced",
+    prompt:
+      "A page loads quickly, yet clicking a filter button freezes for 400ms before updating—what Core Web Vital catches this, and what causes it?",
+    explanation:
+      "Interaction to Next Paint (INP) measures the latency from a user's click, tap, or keypress until the browser paints the next visual frame (aim for <= 200ms). Long JavaScript tasks (> 50ms) block the single main thread, delaying event handlers and rendering until you break up or yield heavy work.",
+    example: {
+      kind: "scenario",
+      label: "Breaking up main-thread work",
+      body: "Filtering 20,000 rows synchronously blocks the main thread for 320ms (poor INP). Updating the pressed button state first and chunking or offloading the work keeps visual feedback under 200ms.",
+    },
+    sourceUrl: "https://web.dev/articles/inp",
+    sourceTitle: "web.dev — Interaction to Next Paint (INP)",
+    license: "CC-BY-4.0",
   },
 ];

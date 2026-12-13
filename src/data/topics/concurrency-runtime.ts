@@ -1,5 +1,8 @@
 import type { Card } from "@/lib/cards/schema";
 
+/**
+ * Curated open-licensed concept cards covering concurrency, synchronization, memory management, and language runtimes.
+ */
 export const CONCURRENCY_RUNTIME_CARDS: Card[] = [
   {
     id: "processes-vs-threads",
@@ -55,6 +58,24 @@ export const CONCURRENCY_RUNTIME_CARDS: Card[] = [
     sourceUrl: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Event_loop",
     sourceTitle: "MDN Web Docs — The event loop",
     license: "CC-BY-SA-2.5",
+  },
+  {
+    id: "thread-pools-bounded-concurrency",
+    title: "Thread Pools & Bounded Concurrency",
+    topic: "concurrency-runtime",
+    difficulty: "beginner",
+    prompt:
+      "Why do backend servers reuse a fixed thread pool instead of spawning a brand-new OS thread for every incoming request?",
+    explanation:
+      "Creating and destroying OS threads allocates stack memory and kernel state on every task, and thousands of active threads waste CPU thrashing on context switches. A thread pool keeps a bounded set of pre-warmed worker threads pulling jobs from a queue, capping memory and keeping throughput predictable.",
+    example: {
+      kind: "scenario",
+      label: "Traffic burst handling",
+      body: "A 4-core server runs a pool of 16 worker threads with a bounded task queue: 500 burst requests wait briefly in line instead of spawning 500 threads and exhausting RAM.",
+    },
+    sourceUrl: "https://en.wikipedia.org/wiki/Thread_pool",
+    sourceTitle: "Wikipedia — Thread pool",
+    license: "CC-BY-SA-4.0",
   },
   {
     id: "race-conditions-mutexes",
@@ -185,6 +206,25 @@ export const CONCURRENCY_RUNTIME_CARDS: Card[] = [
     },
     sourceUrl: "https://en.wikipedia.org/wiki/Structured_concurrency",
     sourceTitle: "Wikipedia — Structured concurrency",
+    license: "CC-BY-SA-4.0",
+  },
+  {
+    id: "compare-and-swap-atomics",
+    title: "Compare-and-Swap (CAS) & Lock-Free Atomics",
+    topic: "concurrency-runtime",
+    difficulty: "advanced",
+    prompt:
+      "How can multiple threads safely update a shared counter without acquiring a mutex—and what subtle bug is the ABA problem?",
+    explanation:
+      "Compare-and-swap (CAS) is a single atomic CPU instruction that writes a new value only if the memory location still holds the expected value; if another thread changed it first, CAS fails and the caller retries. In lock-free structures, this can still hit the ABA problem when a value changes from A to B and back to A undetected.",
+    example: {
+      kind: "code",
+      label: "Lock-free CAS retry loop",
+      language: "ts",
+      body: "// Atomically increment SharedArrayBuffer slot without a mutex\nlet expected = Atomics.load(counter, 0);\nwhile (true) {\n  const actual = Atomics.compareExchange(counter, 0, expected, expected + 1);\n  if (actual === expected) break;\n  expected = actual; // another thread won; retry with its value\n}",
+    },
+    sourceUrl: "https://en.wikipedia.org/wiki/Compare-and-swap",
+    sourceTitle: "Wikipedia — Compare-and-swap",
     license: "CC-BY-SA-4.0",
   },
 ];
