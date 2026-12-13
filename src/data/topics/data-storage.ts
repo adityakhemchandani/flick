@@ -1,5 +1,8 @@
 import type { Card } from "@/lib/cards/schema";
 
+/**
+ * Curated open-licensed concept cards covering relational databases, indexing, transactions, and storage engines.
+ */
 export const DATA_STORAGE_CARDS: Card[] = [
   {
     id: "btree-database-indexes",
@@ -56,6 +59,25 @@ export const DATA_STORAGE_CARDS: Card[] = [
     sourceUrl: "https://en.wikipedia.org/wiki/Database_normalization",
     sourceTitle: "Wikipedia — Database normalization",
     license: "CC-BY-SA-4.0",
+  },
+  {
+    id: "composite-indexes-leftmost-prefix",
+    title: "Composite Indexes & Leading Column Order",
+    topic: "data-storage",
+    difficulty: "beginner",
+    prompt:
+      "If a table has a B-Tree index on `(tenant_id, created_at)`, why does filtering only by `created_at` usually miss that index?",
+    explanation:
+      "A multicolumn B-Tree index sorts entries by the first column, then breaks ties by the second. Queries that constrain the leading column (`tenant_id`) jump straight to a narrow slice of the tree, whereas queries skipping it cannot narrow the initial range efficiently.",
+    example: {
+      kind: "code",
+      label: "Leading column efficiency",
+      language: "sql",
+      body: "CREATE INDEX idx_events_tenant_created ON events (tenant_id, created_at);\n\n-- Fast: constrains leading column\nSELECT * FROM events WHERE tenant_id = 7 AND created_at > '2026-01-01';\n\n-- Usually scans: skips tenant_id\nSELECT * FROM events WHERE created_at > '2026-01-01';",
+    },
+    sourceUrl: "https://www.postgresql.org/docs/current/indexes-multicolumn.html",
+    sourceTitle: "PostgreSQL Documentation — Multicolumn Indexes",
+    license: "PostgreSQL",
   },
   {
     id: "n-plus-one-query-problem",
@@ -183,5 +205,24 @@ export const DATA_STORAGE_CARDS: Card[] = [
     sourceUrl: "https://en.wikipedia.org/wiki/Shard_(database_architecture)",
     sourceTitle: "Wikipedia — Shard (database architecture)",
     license: "CC-BY-SA-4.0",
+  },
+  {
+    id: "transaction-isolation-levels",
+    title: "Transaction Isolation Levels & Serialization",
+    topic: "data-storage",
+    difficulty: "advanced",
+    prompt:
+      "PostgreSQL defaults to `READ COMMITTED`, not `SERIALIZABLE`—what anomaly can slip through, and what must your app do if you turn `SERIALIZABLE` on?",
+    explanation:
+      "Under `READ COMMITTED`, each statement sees a fresh snapshot of committed data, allowing non-repeatable reads and concurrent write skew across checks. `SERIALIZABLE` guarantees results match some one-at-a-time order, but your app must catch serialization failures and retry the transaction.",
+    example: {
+      kind: "code",
+      label: "Strict transaction isolation",
+      language: "sql",
+      body: "BEGIN ISOLATION LEVEL SERIALIZABLE;\nSELECT count(*) FROM on_call WHERE shift = 'night';\n-- App checks count > 1, then removes a doctor:\nDELETE FROM on_call WHERE doctor_id = 42 AND shift = 'night';\nCOMMIT; -- Fails with SQLSTATE 40001 if a peer raced -> retry",
+    },
+    sourceUrl: "https://www.postgresql.org/docs/current/transaction-iso.html",
+    sourceTitle: "PostgreSQL Documentation — Transaction Isolation",
+    license: "PostgreSQL",
   },
 ];

@@ -1,5 +1,8 @@
 import type { Card } from "@/lib/cards/schema";
 
+/**
+ * Curated open-licensed concept cards covering distributed systems, caching, resilience, and consensus.
+ */
 export const DISTRIBUTED_SYSTEMS_CARDS: Card[] = [
   {
     id: "load-balancer-health-checks",
@@ -55,6 +58,25 @@ export const DISTRIBUTED_SYSTEMS_CARDS: Card[] = [
     },
     sourceUrl: "https://en.wikipedia.org/wiki/Message_queue",
     sourceTitle: "Wikipedia — Message queue",
+    license: "CC-BY-SA-4.0",
+  },
+  {
+    id: "cdn-edge-caching",
+    title: "CDNs & Edge Caching",
+    topic: "distributed-systems",
+    difficulty: "beginner",
+    prompt:
+      "How does a Content Delivery Network (CDN) cut latency for a user in Tokyo requesting assets hosted in Virginia?",
+    explanation:
+      "A CDN places geographically distributed proxy servers ('edge' Points of Presence) close to end users. On a cache hit, the nearby edge returns the file directly without crossing the ocean; on a miss, it fetches once from the origin and caches it according to `Cache-Control` headers.",
+    example: {
+      kind: "code",
+      label: "Edge cache directive",
+      language: "http",
+      body: "HTTP/1.1 200 OK\nCache-Control: public, max-age=31536000, immutable\n// Content-hashed asset cached at Tokyo edge PoP after first fetch",
+    },
+    sourceUrl: "https://en.wikipedia.org/wiki/Content_delivery_network",
+    sourceTitle: "Wikipedia — Content delivery network",
     license: "CC-BY-SA-4.0",
   },
   {
@@ -183,6 +205,24 @@ export const DISTRIBUTED_SYSTEMS_CARDS: Card[] = [
     },
     sourceUrl: "https://en.wikipedia.org/wiki/Raft_(algorithm)",
     sourceTitle: "Wikipedia — Raft (algorithm)",
+    license: "CC-BY-SA-4.0",
+  },
+  {
+    id: "two-phase-commit-blocking",
+    title: "Two-Phase Commit (2PC) & Coordinator Blocking",
+    topic: "distributed-systems",
+    difficulty: "advanced",
+    prompt:
+      "Why do distributed microservices rarely use Two-Phase Commit (2PC) across independent databases despite its all-or-nothing guarantee?",
+    explanation:
+      "In 2PC, a coordinator asks every participant to prepare and lock resources (phase 1), then broadcasts commit or abort (phase 2). If the coordinator crashes after participants vote 'yes', they stay stuck holding locks indefinitely—unable to safely commit or roll back until the coordinator recovers.",
+    example: {
+      kind: "scenario",
+      label: "Uncertain participant state",
+      body: "Phase 1: Inventory DB and Billing DB both vote YES and hold row locks. Coordinator crashes before sending COMMIT -> both DBs block other writes to those rows until recovery.",
+    },
+    sourceUrl: "https://en.wikipedia.org/wiki/Two-phase_commit_protocol",
+    sourceTitle: "Wikipedia — Two-phase commit protocol",
     license: "CC-BY-SA-4.0",
   },
 ];

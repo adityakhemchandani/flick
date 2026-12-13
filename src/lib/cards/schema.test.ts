@@ -1,22 +1,38 @@
 import { describe, expect, it } from "vitest";
 import { SEED_CARDS } from "@/data/cards";
-import { CardSchema, TopicSchema, parseCards } from "@/lib/cards/schema";
+import {
+  CardSchema,
+  DifficultySchema,
+  TopicSchema,
+  parseCards,
+} from "@/lib/cards/schema";
 
 describe("CardSchema & SEED_CARDS", () => {
-  it("validates 50 curated seed cards (10 per topic) with required examples and attribution", () => {
-    expect(SEED_CARDS).toHaveLength(50);
+  it("validates 60 curated seed cards (12 per topic, balanced across difficulties) with required examples and attribution", () => {
+    expect(SEED_CARDS).toHaveLength(60);
 
     const countsByTopic = new Map<string, number>();
+    const countsByDifficulty = new Map<string, number>();
     for (const card of SEED_CARDS) {
       countsByTopic.set(card.topic, (countsByTopic.get(card.topic) ?? 0) + 1);
+      countsByDifficulty.set(
+        card.difficulty,
+        (countsByDifficulty.get(card.difficulty) ?? 0) + 1,
+      );
       expect(card.example.body.length).toBeGreaterThan(0);
+      if (card.example.kind === "code") {
+        expect(card.example.language?.length).toBeGreaterThan(0);
+      }
       expect(card.sourceUrl).toMatch(/^https:\/\//);
       expect(card.sourceTitle.length).toBeGreaterThan(0);
       expect(card.license.length).toBeGreaterThan(0);
     }
 
     for (const topic of TopicSchema.options) {
-      expect(countsByTopic.get(topic)).toBe(10);
+      expect(countsByTopic.get(topic)).toBe(12);
+    }
+    for (const difficulty of DifficultySchema.options) {
+      expect(countsByDifficulty.get(difficulty)).toBe(20);
     }
   });
 
