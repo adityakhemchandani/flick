@@ -514,6 +514,74 @@ describe("QuickSearchPalette", () => {
     expect(within(options[0]).queryByText(/Matched in/i)).not.toBeInTheDocument();
   });
 
+  it("matches example.label, cross-field primary+secondary queries, keyboard-selects lower-ranked secondary hits, and keeps badge rows flex-wrapped", () => {
+    const onSelectCard = vi.fn();
+    const mixedRankCards = [
+      ...THREE_CARDS,
+      {
+        ...TEST_CARDS[0],
+        id: "card-secondary-put",
+        title: "Optimistic Concurrency Control",
+        prompt: "How do version checks prevent lost updates?",
+        explanation: "Clients attach If-Match preconditions on PUT mutations.",
+        example: {
+          kind: "code" as const,
+          label: "Conditional write",
+          body: 'If-Match: "v3"',
+        },
+      },
+    ];
+
+    render(
+      <QuickSearchPalette
+        cards={mixedRankCards}
+        progress={EMPTY_PROGRESS}
+        onSelectCard={onSelectCard}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Search concepts" });
+
+    // example.label match ("Concurrent report") displays "Matched in example"
+    fireEvent.change(input, { target: { value: "Concurrent report" } });
+    let options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent("PostgreSQL MVCC");
+    const exampleBadge = within(options[0]).getByText("Matched in example");
+    expect(exampleBadge).toBeInTheDocument();
+    expect(exampleBadge.parentElement).toHaveClass("flex", "flex-wrap");
+
+    // Cross-field primary (topic "Backend") + secondary (example.body "ada@example.com") match
+    fireEvent.change(input, { target: { value: "Backend ada@example.com" } });
+    options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent("Idempotent HTTP Methods");
+    expect(
+      within(options[0]).getByText("Matched in example"),
+    ).toBeInTheDocument();
+
+    // Mixed primary + secondary matches: primary hit ranks #1 (no hint), secondary hit ranks #2 ("Matched in explanation")
+    fireEvent.change(input, { target: { value: "PUT" } });
+    options = screen.getAllByRole("option");
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveTextContent("Idempotent HTTP Methods");
+    expect(
+      within(options[0]).queryByText(/Matched in/i),
+    ).not.toBeInTheDocument();
+    expect(options[1]).toHaveTextContent("Optimistic Concurrency Control");
+    expect(
+      within(options[1]).getByText("Matched in explanation"),
+    ).toBeInTheDocument();
+
+    // ArrowDown moves selection onto the secondary-matched item and Enter selects it
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(options[1]).toHaveAttribute("aria-selected", "true");
+    expect(input).toHaveAttribute("aria-activedescendant", options[1].id);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelectCard).toHaveBeenCalledWith("card-secondary-put");
+  });
+
   it("preserves cleanly separated sr-only status labels and combobox ARIA alongside match-context badges", () => {
     render(
       <QuickSearchPalette

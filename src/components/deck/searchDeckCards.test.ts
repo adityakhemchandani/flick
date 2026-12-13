@@ -221,6 +221,130 @@ describe("searchDeckCards", () => {
     ]);
   });
 
+  it("orders multi-token secondary tiers (explanation phrase -> explanation tokens -> example label -> example body -> example tokens -> cross-field) and handles repeated whitespace", () => {
+    const cards = [
+      {
+        ...TEST_CARDS[0],
+        id: "tier-11-explanation-and-example",
+        title: "Card One",
+        prompt: "General question",
+        explanation: "Handles alpha gracefully during deploys.",
+        example: {
+          kind: "scenario" as const,
+          label: "Rollout",
+          body: "Observes omega latency spikes.",
+        },
+      },
+      {
+        ...TEST_CARDS[0],
+        id: "tier-10-example-cross-label-body",
+        title: "Card Two",
+        prompt: "General question",
+        explanation: "Unrelated summary.",
+        example: {
+          kind: "code" as const,
+          label: "Alpha handler",
+          body: "return omega();",
+        },
+      },
+      {
+        ...TEST_CARDS[0],
+        id: "tier-9-example-body-phrase",
+        title: "Card Three",
+        prompt: "General question",
+        explanation: "Unrelated summary.",
+        example: {
+          kind: "code" as const,
+          label: "Handler",
+          body: "const pair = 'alpha omega';",
+        },
+      },
+      {
+        ...TEST_CARDS[0],
+        id: "tier-8-example-label-phrase",
+        title: "Card Four",
+        prompt: "General question",
+        explanation: "Unrelated summary.",
+        example: {
+          kind: "scenario" as const,
+          label: "Alpha omega scenario",
+          body: "Unrelated body.",
+        },
+      },
+      {
+        ...TEST_CARDS[0],
+        id: "tier-7-explanation-tokens",
+        title: "Card Five",
+        prompt: "General question",
+        explanation: "Combines alpha semantics with omega guarantees.",
+        example: {
+          kind: "scenario" as const,
+          label: "Scenario",
+          body: "Unrelated body.",
+        },
+      },
+      {
+        ...TEST_CARDS[0],
+        id: "tier-6-explanation-phrase",
+        title: "Card Six",
+        prompt: "General question",
+        explanation: "Provides alpha omega guarantees.",
+        example: {
+          kind: "scenario" as const,
+          label: "Scenario",
+          body: "Unrelated body.",
+        },
+      },
+    ];
+
+    const matches = searchDeckCardMatches(cards, "   ALPHA omega  ");
+    expect(matches.map((entry) => entry.card.id)).toEqual([
+      "tier-6-explanation-phrase",
+      "tier-7-explanation-tokens",
+      "tier-8-example-label-phrase",
+      "tier-9-example-body-phrase",
+      "tier-10-example-cross-label-body",
+      "tier-11-explanation-and-example",
+    ]);
+    expect(matches.map((entry) => entry.matchContext)).toEqual([
+      "explanation",
+      "explanation",
+      "example",
+      "example",
+      "example",
+      "explanation-and-example",
+    ]);
+    expect(searchDeckCards(cards, "   ALPHA omega  ").map((c) => c.id)).toEqual(
+      matches.map((entry) => entry.card.id),
+    );
+    // Repeated internal whitespace still matches all 6 cards via multi-token AND
+    expect(searchDeckCards(cards, "ALPHA    omega")).toHaveLength(6);
+  });
+
+  it("attributes matchContext to explanation when a missing secondary token matches both explanation and example", () => {
+    const dualSecondaryCard = {
+      ...TEST_CARDS[0],
+      id: "dual-secondary",
+      title: "Retry Budgets",
+      prompt: "How do retry budgets prevent overload?",
+      explanation: "Cap attempts using a token-bucket ratio.",
+      example: {
+        kind: "code" as const,
+        label: "token-bucket config",
+        body: "maxRatio: 0.1 // token-bucket",
+      },
+    };
+
+    expect(
+      searchDeckCardMatches([dualSecondaryCard], "retry token-bucket"),
+    ).toEqual([
+      {
+        card: dualSecondaryCard,
+        matchContext: "explanation",
+      },
+    ]);
+  });
+
   it("preserves original deck order deterministically when secondary-field scores tie", () => {
     const cards = [
       {
