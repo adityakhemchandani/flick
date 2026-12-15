@@ -1695,11 +1695,20 @@ describe("ConceptDeck", () => {
     let root: ReturnType<typeof hydrateRoot> | null = null;
 
     try {
-      // SSR renders deterministically from EMPTY_PROGRESS (Mastered count 0)
+      // SSR renders deterministically from EMPTY_PROGRESS (Mastered count 0 on both desktop and mobile)
       const ssrHtml = renderToString(<ConceptDeck cards={threeCards} />);
       container.innerHTML = ssrHtml;
+      const ssrDesktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const ssrMobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
       expect(
-        within(container).getByRole("button", { name: "Mastered (0)" }),
+        within(ssrDesktop).getByRole("button", { name: /Mastered\s*0/i }),
+      ).toHaveAttribute("aria-pressed", "false");
+      expect(
+        within(ssrMobile).getByRole("button", { name: "Mastered (0)" }),
       ).toHaveAttribute("aria-pressed", "false");
 
       act(() => {
@@ -1790,6 +1799,21 @@ describe("ConceptDeck", () => {
       );
       expect(
         within(mobile).getByRole("button", { name: "Needs review (2)" }),
+      ).toHaveAttribute("aria-pressed", "true");
+
+      // Selecting Mastered when masteredCount is 0 shows the empty filter state + Reset filters recovery
+      fireEvent.click(mobileMasteredBtn);
+      expect(
+        within(container).getByText("No cards match the current filter."),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        within(
+          within(container).getByRole("region", { name: "Concept deck" }),
+        ).getByRole("button", { name: "Reset filters" }),
+      );
+      expect(mobileMasteredBtn).toHaveAttribute("aria-pressed", "false");
+      expect(
+        within(mobile).getByRole("button", { name: /^All\s*0\/3$/i }),
       ).toHaveAttribute("aria-pressed", "true");
     } finally {
       act(() => {
