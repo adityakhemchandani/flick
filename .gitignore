@@ -34,8 +34,9 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 
-# vercel
-.vercel
+# vercel (keep project.json tracked so swarm worktrees stay linked to flick)
+.vercel/*
+!.vercel/project.json
 
 # typescript
 *.tsbuildinfo

@@ -17,7 +17,7 @@ Each role executes in its own isolated `swarm` worker (`Product -> Builder -> Te
    - Optionally call `swarm` with `action: "title"` to name the swarm, and load `swarm_pane` to maintain the Overview.
    - **Queue-First `Product` Skip**: Before spawning `Product`, `Coordinator` (`Flash`) runs `gh issue list --label ready-for-builder --author adityakhemchandani`. If an owner-authored issue is already queued, **skip `Product`** and start directly with `Builder`. Only spawn `Product` when the queue is empty or every 3–5 shipped features for **Vision Evolution**.
    - Keep the swarm lean: **up to 5 workers + `swarm_pane` overview** (no extra `swarm_monitor` worker), spawned **just-in-time (JIT)** by stage rather than all upfront.
-2. **Pin Models & Workspaces per Role** (`swarm` `action: "add"`):
+2. **Pin Models & Workspaces per Role** (`swarm` `action: "add"` — every `Builder`, `Tester`, and `Manager` brief must explicitly state `"Do NOT run vercel CLI or Vercel MCP"`):
    - **Coordinator**: **Flash**
    - **Product Manager** (`workspace: "inherit"`, strictly read-only on code; skipped when queue is non-empty): **Hydrogen**
    - **Builder** (`workspace: "share"`): **Neon** (or **Flash** for trivial 1-file `fix/` changes)
@@ -105,4 +105,4 @@ When running the full factory loop (`/teamwork`, `/goal`, `/automation`, or stan
 3. **Merge**:
    - Auto-merge the PR once CI is green and Reviewer posts `APPROVE`: `gh pr merge --squash --delete-branch` and `git checkout main && git pull origin main`.
    - If GitHub blocks the merge (`REVIEW_REQUIRED`) because Reviewer had to use the `--comment` fallback on a self-authored PR, use `gh pr merge --admin --squash --delete-branch` to exercise the repository's Admin ruleset bypass.
-4. **No Manual Vercel Deploys**: Never run `vercel`, `vercel deploy`, `vercel link`, or Vercel MCP `create_project` / `create_deployment` from a `share` worktree—`.vercel/project.json` is gitignored, so unlinked worktrees create a brand-new Vercel project. Merging the PR to `main` triggers Vercel auto-deploy via GitHub.
+4. **No Manual Vercel Deploys**: `.vercel/project.json` is tracked in git so `share` worktrees stay linked to `flick` and cannot auto-create orphan `swarm-*` projects. Even so, never run `vercel`, `vercel deploy`, `vercel link`, or Vercel MCP `create_project` / `create_deployment` from a `share` worktree (`Coordinator` must include this prohibition in `Builder`, `Tester`, and `Manager` briefs). Merging the PR to `main` triggers Vercel auto-deploy via GitHub.
