@@ -129,3 +129,43 @@ export function shuffleCards(
 
   return shuffled;
 }
+
+/**
+ * Shuffles cards independently within each retention priority tier
+ * (`review` -> `unseen` -> `mastered`) without mutating the input array and returns
+ * the resulting `sessionOrderIds`. Matches `orderCardsByPriority` overlap precedence
+ * (`review` wins over `mastered`). Accepts an optional RNG in `[0, 1)` for deterministic tests.
+ */
+export function shuffleCardsByPriority(
+  cards: readonly Card[],
+  progress: CardPriorityProgress,
+  random: () => number = Math.random,
+): string[] {
+  if (cards.length <= 1) {
+    return cards.map((card) => card.id);
+  }
+
+  const reviewSet = new Set(progress.reviewIds);
+  const masteredSet = new Set(progress.masteredIds);
+
+  const reviewCards: Card[] = [];
+  const unseenCards: Card[] = [];
+  const masteredCards: Card[] = [];
+
+  for (const card of cards) {
+    // Check review before mastered so overlapping storage payloads keep review priority consistent.
+    if (reviewSet.has(card.id)) {
+      reviewCards.push(card);
+    } else if (masteredSet.has(card.id)) {
+      masteredCards.push(card);
+    } else {
+      unseenCards.push(card);
+    }
+  }
+
+  return [
+    ...shuffleCards(reviewCards, random),
+    ...shuffleCards(unseenCards, random),
+    ...shuffleCards(masteredCards, random),
+  ].map((card) => card.id);
+}

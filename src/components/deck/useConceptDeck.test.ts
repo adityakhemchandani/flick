@@ -1387,14 +1387,15 @@ describe("useConceptDeck", () => {
       expect(result.current.isSessionComplete).toBe(false);
       expect(result.current.sessionSummary).toBeNull();
       expect(result.current.safeIndex).toBe(0);
+      // Priority tiers are preserved on shuffle: review (card-web) stays first while mastered (card-db, card-cap) shuffles
       expect(result.current.filteredCards.map((c) => c.id)).toEqual([
-        "card-cap",
         "card-web",
+        "card-cap",
         "card-db",
       ]);
       expect(playSoundSpy).toHaveBeenCalledWith("tick");
 
-      // HandleStudyAgain unlocks sessionOrderIds back to priority order (review -> unseen -> mastered)
+      // handleStudyAgain unlocks sessionOrderIds back to static priority order (review -> unseen -> mastered)
       act(() => {
         result.current.handleStudyAgain();
       });

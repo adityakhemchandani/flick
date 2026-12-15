@@ -5,7 +5,7 @@ import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
 import {
   applyCardOrder,
   orderCardsByPriority,
-  shuffleCards,
+  shuffleCardsByPriority,
 } from "@/lib/progress/priority";
 import type { ProgressState } from "@/lib/progress/storage";
 import type { StatusFilter, TopicStats } from "./constants";
@@ -104,11 +104,11 @@ export function useDeckFilters(
     if (filteredCards.length <= 1) {
       return false;
     }
-    // Shuffle the active filtered pass into sessionOrderIds on explicit user action only
-    // (never during render) so SSR hydration stays deterministic and mid-pass triage stays stable.
-    setSessionOrderIds(shuffleCards(filteredCards).map((card) => card.id));
+    // Shuffle within each priority tier (review -> unseen -> mastered) into sessionOrderIds
+    // on explicit user action only so SSR hydration stays deterministic and mid-pass triage stays stable.
+    setSessionOrderIds(shuffleCardsByPriority(filteredCards, progress));
     return true;
-  }, [filteredCards]);
+  }, [filteredCards, progress]);
 
   const resolveJump = useCallback(
     (cardId: string, isSessionComplete: boolean) =>

@@ -6,6 +6,7 @@ import {
   getCardPriorityTier,
   orderCardsByPriority,
   shuffleCards,
+  shuffleCardsByPriority,
 } from "./priority";
 import { EMPTY_PROGRESS } from "./storage";
 
@@ -170,5 +171,65 @@ describe("shuffleCards", () => {
     expect([...clamped.map((c) => c.id)].sort()).toEqual(
       [...FOUR_CARDS.map((c) => c.id)].sort(),
     );
+  });
+});
+
+describe("shuffleCardsByPriority", () => {
+  it("shuffles within review -> unseen -> mastered tiers without mixing tiers or mutating input", () => {
+    const sixCards: readonly Card[] = [
+      ...FOUR_CARDS,
+      { ...CAP_CARD, id: "card-5", title: "Consistent Hashing" },
+      { ...CAP_CARD, id: "card-6", title: "Circuit Breaker" },
+    ];
+
+    const shuffledIds = shuffleCardsByPriority(
+      sixCards,
+      {
+        reviewIds: ["card-cap", "card-6"],
+        masteredIds: ["card-web", "card-5"],
+      },
+      () => 0,
+    );
+
+    // Each 2-card tier rotates [a, b] -> [b, a] while keeping strict review -> unseen -> mastered tier order
+    expect(shuffledIds).toEqual([
+      "card-6", // review
+      "card-cap", // review
+      "card-raft", // unseen
+      "card-db", // unseen
+      "card-5", // mastered
+      "card-web", // mastered
+    ]);
+    // Input array is never mutated
+    expect(sixCards.map((c) => c.id)).toEqual([
+      "card-web",
+      "card-db",
+      "card-cap",
+      "card-raft",
+      "card-5",
+      "card-6",
+    ]);
+  });
+
+  it("gives review precedence over mastered on overlapping progress IDs and handles <=1 cards", () => {
+    const shuffledIds = shuffleCardsByPriority(
+      FOUR_CARDS,
+      {
+        masteredIds: ["card-web", "card-cap"],
+        reviewIds: ["card-cap", "card-raft"],
+      },
+      () => 0,
+    );
+
+    expect(shuffledIds).toEqual([
+      "card-raft", // review (2nd -> 1st)
+      "card-cap", // review (1st -> 2nd, review beats mastered on overlap)
+      "card-db", // unseen
+      "card-web", // mastered
+    ]);
+    expect(shuffleCardsByPriority([], EMPTY_PROGRESS, () => 0)).toEqual([]);
+    expect(
+      shuffleCardsByPriority([CAP_CARD], EMPTY_PROGRESS, () => 0),
+    ).toEqual(["card-cap"]);
   });
 });
