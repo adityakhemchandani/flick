@@ -19,7 +19,7 @@ import { ResetProgressControl } from "./ResetProgressControl";
 
 /**
  * Props for the session completion summary card rendered when a deck pass
- * finishes or the Needs review / Unseen queue is cleared.
+ * finishes or the Needs review / Mastered / Unseen queue is cleared.
  */
 export interface SessionSummaryCardProps {
   summary: SessionSummary;
@@ -56,13 +56,17 @@ export function SessionSummaryCard({
 }: SessionSummaryCardProps) {
   const { masteredCount, reviewCount, totalTriaged, reason } = summary;
   const isQueueCleared =
-    reason === "review-cleared" || reason === "unseen-cleared";
+    reason === "review-cleared" ||
+    reason === "unseen-cleared" ||
+    reason === "mastered-cleared";
   const headingText =
     reason === "review-cleared"
       ? "Review queue cleared"
       : reason === "unseen-cleared"
         ? "Unseen queue cleared"
-        : "Session complete";
+        : reason === "mastered-cleared"
+          ? "Mastered queue cleared"
+          : "Session complete";
   const cardLabel = totalTriaged === 1 ? "card" : "cards";
 
   return (

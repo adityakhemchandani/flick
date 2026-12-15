@@ -180,6 +180,14 @@ export function DeckMobileFilters({
             Needs review ({reviewCount})
           </Button>
           <Button
+            variant={statusFilter === "mastered" ? "success" : "secondary"}
+            size="sm"
+            onClick={() => onStatusFilter("mastered")}
+            aria-pressed={statusFilter === "mastered"}
+          >
+            Mastered ({masteredCount})
+          </Button>
+          <Button
             variant={statusFilter === "bookmarked" ? "warning" : "secondary"}
             size="sm"
             onClick={() => onStatusFilter("bookmarked")}

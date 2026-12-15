@@ -230,6 +230,16 @@ export function DeckFiltersSidebar({
             <span className="font-mono text-[11px]">{reviewCount}</span>
           </Button>
           <Button
+            variant={statusFilter === "mastered" ? "success" : "secondary"}
+            size="sm"
+            onClick={() => onStatusFilter("mastered")}
+            aria-pressed={statusFilter === "mastered"}
+            className="justify-between"
+          >
+            <span>Mastered</span>
+            <span className="font-mono text-[11px]">{masteredCount}</span>
+          </Button>
+          <Button
             variant={statusFilter === "bookmarked" ? "warning" : "secondary"}
             size="sm"
             onClick={() => onStatusFilter("bookmarked")}

@@ -126,6 +126,41 @@ describe("filterDeckCards", () => {
     ).toEqual([]);
   });
 
+  it("filters by mastered queue combined with topic and difficulty", () => {
+    const progress: ProgressState = {
+      masteredIds: ["card-web", "card-cap"],
+      reviewIds: ["card-db"],
+      bookmarkedIds: ["card-db"],
+    };
+
+    expect(
+      filterDeckCards(ALL_CARDS, {
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "mastered",
+        progress,
+      }).map((card) => card.id),
+    ).toEqual(["card-web", "card-cap"]);
+
+    expect(
+      filterDeckCards(ALL_CARDS, {
+        selectedTopic: "distributed-systems",
+        selectedDifficulty: "advanced",
+        statusFilter: "mastered",
+        progress,
+      }).map((card) => card.id),
+    ).toEqual(["card-cap"]);
+
+    expect(
+      filterDeckCards(ALL_CARDS, {
+        selectedTopic: "data-storage",
+        selectedDifficulty: "all",
+        statusFilter: "mastered",
+        progress,
+      }),
+    ).toEqual([]);
+  });
+
   it("returns an empty array when given no cards", () => {
     expect(
       filterDeckCards([], {

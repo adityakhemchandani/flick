@@ -181,8 +181,8 @@ export function useConceptDeck(
         return;
       }
       if (transition.removedFromQueue) {
-        // Triaging a card out of the active queue (mastering in review, or any triage in unseen)
-        // removes it immediately; clamp index in place so the next card is not skipped.
+        // Triaging a card out of the active queue (mastering in review, reviewing in mastered,
+        // or any triage in unseen) removes it immediately; clamp index in place so the next card is not skipped.
         resetCardView(transition.nextIndexAfterRemoval);
         return;
       }
