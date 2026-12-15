@@ -1771,4 +1771,67 @@ describe("ConceptDeck", () => {
       randomSpy.mockRestore();
     }
   });
+
+  it("starts a fresh priority-tier-preserving shuffled pass via S from SessionSummaryCard and disables S when a cleared queue leaves 0 cards", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+
+    try {
+      render(<ConceptDeck cards={threeCards} />);
+
+      // Complete all 3 cards: card-web -> review, card-db -> mastered, card-cap -> mastered
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      fireEvent.keyDown(window, { key: "1" });
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      fireEvent.keyDown(window, { key: "2" });
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      fireEvent.keyDown(window, { key: "2" });
+
+      expect(
+        screen.getByRole("heading", { name: "Session complete" }),
+      ).toBeInTheDocument();
+
+      // Pressing S from SessionSummaryCard starts a fresh shuffled pass preserving review tier first (Idempotent HTTP Methods)
+      // while shuffling mastered cards behind it (CAP Theorem before PostgreSQL MVCC)
+      fireEvent.keyDown(window, { key: "S" });
+      expect(
+        screen.queryByRole("heading", { name: "Session complete" }),
+      ).not.toBeInTheDocument();
+      expect(getCardArticle("Idempotent HTTP Methods")).toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      expect(getCardArticle("CAP Theorem")).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      expect(getCardArticle("PostgreSQL MVCC")).toBeInTheDocument();
+
+      // Switch to Needs review (1 card: Idempotent HTTP Methods) and master it -> Review queue cleared (0 cards)
+      const desktop = screen.getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = screen.getByRole("region", { name: "Deck filters" });
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: /Needs review/i }),
+      );
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      fireEvent.keyDown(window, { key: "2" });
+
+      expect(
+        screen.getByRole("heading", { name: "Review queue cleared" }),
+      ).toBeInTheDocument();
+      expect(
+        within(desktop).getByRole("button", { name: "Shuffle pass" }),
+      ).toBeDisabled();
+      expect(
+        within(mobile).getByRole("button", { name: "Shuffle pass" }),
+      ).toBeDisabled();
+
+      // Pressing S on an empty cleared queue is a clean no-op
+      fireEvent.keyDown(window, { key: "s" });
+      expect(
+        screen.getByRole("heading", { name: "Review queue cleared" }),
+      ).toBeInTheDocument();
+    } finally {
+      randomSpy.mockRestore();
+    }
+  });
 });

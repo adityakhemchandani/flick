@@ -1424,9 +1424,115 @@ describe("useConceptDeck", () => {
       expect(result.current.revealed).toBe(true);
       expect(result.current.dragX.get()).toBe(-45);
       expect(playSoundSpy).not.toHaveBeenCalled();
+
+      // Empty filtered deck (0 cards) also disables shuffle and no-ops without playing sound
+      act(() => {
+        result.current.handleDifficultyChange("advanced");
+      });
+      expect(result.current.filteredCards).toHaveLength(0);
+      expect(result.current.canShuffle).toBe(false);
+      act(() => {
+        result.current.handleShufflePass();
+      });
+      expect(playSoundSpy).not.toHaveBeenCalled();
     } finally {
       randomSpy.mockRestore();
       playSoundSpy.mockRestore();
+    }
+  });
+
+  it("preserves and restores sessionOrderIds on Undo both when triaging after a shuffle and when shuffling after a triage, plus in-place search jumps", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+
+    try {
+      const { result } = renderHook(() => useConceptDeck(threeCards));
+
+      // 1. Triage AFTER a shuffle -> Undo keeps the shuffled sessionOrderIds intact without bumping revealFocusSignal
+      act(() => {
+        result.current.handleShufflePass();
+      });
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-db",
+        "card-cap",
+        "card-web",
+      ]);
+
+      // In-place Quick Search jump resolves against the active shuffled order
+      act(() => {
+        result.current.handleJumpToCard("card-web");
+      });
+      expect(result.current.safeIndex).toBe(2);
+      expect(result.current.activeCard?.id).toBe("card-web");
+
+      act(() => {
+        result.current.handleJumpToCard("card-db");
+      });
+      expect(result.current.safeIndex).toBe(0);
+
+      act(() => {
+        result.current.handleReveal();
+      });
+      const focusSignalAfterReveal = result.current.revealFocusSignal;
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      expect(result.current.activeCard?.id).toBe("card-cap");
+
+      act(() => {
+        result.current.handleUndo();
+      });
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-db",
+        "card-cap",
+        "card-web",
+      ]);
+      expect(result.current.safeIndex).toBe(0);
+      expect(result.current.activeCard?.id).toBe("card-db");
+      expect(result.current.revealed).toBe(true);
+      expect(result.current.revealFocusSignal).toBe(focusSignalAfterReveal);
+      expect(result.current.progress.masteredIds).toEqual([]);
+
+      // 2. Shuffle AFTER a triage -> Undo restores the pre-triage sessionOrderIds, index, and prior sessionTriage
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      act(() => {
+        result.current.handleReveal();
+      });
+      act(() => {
+        result.current.handleMark("review");
+      });
+      expect(result.current.safeIndex).toBe(2);
+      expect(result.current.activeCard?.id).toBe("card-web");
+
+      // Mid-pass shuffle re-buckets by live priority (card-cap review -> card-web unseen -> card-db mastered)
+      act(() => {
+        result.current.handleShufflePass();
+      });
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-cap",
+        "card-web",
+        "card-db",
+      ]);
+      expect(result.current.safeIndex).toBe(0);
+
+      // Undoing the pre-shuffle triage restores the previous shuffled pass at index 1 (card-cap) with card-db still counted in sessionTriage
+      act(() => {
+        result.current.handleUndo();
+      });
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-db",
+        "card-cap",
+        "card-web",
+      ]);
+      expect(result.current.safeIndex).toBe(1);
+      expect(result.current.activeCard?.id).toBe("card-cap");
+      expect(result.current.revealed).toBe(true);
+      expect(result.current.progress.masteredIds).toEqual(["card-db"]);
+      expect(result.current.progress.reviewIds).toEqual([]);
+    } finally {
+      randomSpy.mockRestore();
     }
   });
 });

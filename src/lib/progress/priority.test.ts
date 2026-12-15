@@ -211,22 +211,26 @@ describe("shuffleCardsByPriority", () => {
     ]);
   });
 
-  it("gives review precedence over mastered on overlapping progress IDs and handles <=1 cards", () => {
+  it("gives review precedence over mastered on overlapping progress IDs, ignores stale/duplicate IDs, and handles <=1 cards or non-finite RNG values", () => {
     const shuffledIds = shuffleCardsByPriority(
       FOUR_CARDS,
       {
-        masteredIds: ["card-web", "card-cap"],
-        reviewIds: ["card-cap", "card-raft"],
+        masteredIds: ["card-web", "card-cap", "stale-mastered", "card-web"],
+        reviewIds: ["stale-review", "card-cap", "card-raft", "card-raft"],
       },
-      () => 0,
+      () => Number.POSITIVE_INFINITY,
     );
 
+    // Non-finite RNG values clamp safely to 0 without dropping or duplicating cards
     expect(shuffledIds).toEqual([
       "card-raft", // review (2nd -> 1st)
       "card-cap", // review (1st -> 2nd, review beats mastered on overlap)
       "card-db", // unseen
       "card-web", // mastered
     ]);
+    expect(
+      shuffleCardsByPriority(FOUR_CARDS, EMPTY_PROGRESS, () => Number.NEGATIVE_INFINITY),
+    ).toEqual(["card-db", "card-cap", "card-raft", "card-web"]);
     expect(shuffleCardsByPriority([], EMPTY_PROGRESS, () => 0)).toEqual([]);
     expect(
       shuffleCardsByPriority([CAP_CARD], EMPTY_PROGRESS, () => 0),

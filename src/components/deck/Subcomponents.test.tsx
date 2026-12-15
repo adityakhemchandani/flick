@@ -1346,4 +1346,53 @@ describe("Extracted ConceptDeck sub-components", () => {
     fireEvent.click(within(summary).getByRole("button", { name: "Confirm reset" }));
     expect(onResetProgress).toHaveBeenCalledTimes(2);
   });
+
+  it("disables Shuffle pass buttons in DeckFiltersSidebar and DeckMobileFilters when canShuffle is false", () => {
+    const onShufflePass = vi.fn();
+    const noop = vi.fn();
+    const props = {
+      topics: ["backend-apis"] as const,
+      totalCards: 1,
+      masteredCount: 0,
+      reviewCount: 0,
+      bookmarkedCount: 0,
+      unseenCount: 1,
+      selectedTopic: "backend-apis" as const,
+      selectedDifficulty: "all" as const,
+      statusFilter: "all" as const,
+      weakestTopic: null,
+      canShuffle: false,
+      getTopicStats: () => ({ mastered: 0, total: 1 }),
+      onTopicChange: noop,
+      onDifficultyChange: noop,
+      onStatusFilter: noop,
+      onStudyWeakestTopic: noop,
+      onShufflePass,
+      onResetFilters: noop,
+    };
+
+    render(
+      <>
+        <DeckFiltersSidebar {...props} onResetProgress={noop} />
+        <DeckMobileFilters {...props} />
+      </>,
+    );
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+    const desktopBtn = within(desktop).getByRole("button", {
+      name: "Shuffle pass",
+    });
+    const mobileBtn = within(mobile).getByRole("button", {
+      name: "Shuffle pass",
+    });
+
+    expect(desktopBtn).toBeDisabled();
+    expect(mobileBtn).toBeDisabled();
+    fireEvent.click(desktopBtn);
+    fireEvent.click(mobileBtn);
+    expect(onShufflePass).not.toHaveBeenCalled();
+  });
 });
