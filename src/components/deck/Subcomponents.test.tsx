@@ -172,6 +172,20 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(mobileUnseenBtn).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(mobileUnseenBtn);
     expect(onStatusFilter).toHaveBeenLastCalledWith("unseen");
+
+    const desktopMasteredBtn = within(desktop).getByRole("button", {
+      name: /Mastered\s*4/i,
+    });
+    expect(desktopMasteredBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(desktopMasteredBtn);
+    expect(onStatusFilter).toHaveBeenLastCalledWith("mastered");
+
+    const mobileMasteredBtn = within(mobile).getByRole("button", {
+      name: "Mastered (4)",
+    });
+    expect(mobileMasteredBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(mobileMasteredBtn);
+    expect(onStatusFilter).toHaveBeenLastCalledWith("mastered");
   });
 
   it("hides Study weakest topic in DeckFiltersSidebar when solely selected or null, and wires SessionSummaryCard weakest CTA", () => {
@@ -1295,5 +1309,101 @@ describe("Extracted ConceptDeck sub-components", () => {
     fireEvent.click(within(summary).getByRole("button", { name: "Reset progress" }));
     fireEvent.click(within(summary).getByRole("button", { name: "Confirm reset" }));
     expect(onResetProgress).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders active Mastered filter toggle states and mastered-cleared SessionSummaryCard heading", () => {
+    const noop = vi.fn();
+    render(
+      <>
+        <DeckFiltersSidebar
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={2}
+          reviewCount={1}
+          bookmarkedCount={1}
+          unseenCount={2}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="mastered"
+          weakestTopic={null}
+          getTopicStats={() => ({ mastered: 2, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+          onResetFilters={noop}
+          onResetProgress={noop}
+        />
+        <DeckMobileFilters
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={2}
+          reviewCount={1}
+          bookmarkedCount={1}
+          unseenCount={2}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="mastered"
+          weakestTopic={null}
+          getTopicStats={() => ({ mastered: 2, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+          onResetFilters={noop}
+        />
+        <SessionSummaryCard
+          summary={{
+            masteredCount: 0,
+            reviewCount: 2,
+            totalTriaged: 2,
+            reason: "mastered-cleared",
+          }}
+          reviewQueueCount={2}
+          weakestTopic={null}
+          hasActiveFilters={true}
+          canStudyAgain={false}
+          onStudyReviewQueue={noop}
+          onStudyWeakestTopic={noop}
+          onStudyAgain={noop}
+          onResetFilters={noop}
+        />
+      </>,
+    );
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    expect(
+      within(desktop).getByRole("button", { name: /Mastered\s*2/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+    const mobileMasteredBtn = within(mobile).getByRole("button", {
+      name: "Mastered (2)",
+    });
+    expect(mobileMasteredBtn).toHaveAttribute("aria-pressed", "true");
+    expect(mobileMasteredBtn.parentElement).toHaveClass("flex-wrap");
+
+    const summaryCard = screen.getByRole("article", {
+      name: "Mastered queue cleared",
+    });
+    expect(within(summaryCard).getByText("Queue cleared")).toBeInTheDocument();
+    expect(
+      within(summaryCard).getByRole("heading", {
+        name: "Mastered queue cleared",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(summaryCard).queryByRole("button", { name: "Study again" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(summaryCard).getByRole("button", {
+        name: "Study review queue (2)",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(summaryCard).getByRole("button", { name: "Reset filters" }),
+    ).toBeInTheDocument();
   });
 });

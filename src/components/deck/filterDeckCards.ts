@@ -32,7 +32,7 @@ export interface DeckProgressCounts {
 }
 
 /**
- * Filters concept cards by active topic, difficulty, and unseen/review/bookmark queue status.
+ * Filters concept cards by active topic, difficulty, and unseen/mastered/review/bookmark queue status.
  */
 export function filterDeckCards(
   cards: readonly Card[],
@@ -57,6 +57,12 @@ export function filterDeckCards(
       statusFilter === "unseen" &&
       (progress.masteredIds.includes(card.id) ||
         progress.reviewIds.includes(card.id))
+    ) {
+      return false;
+    }
+    if (
+      statusFilter === "mastered" &&
+      !progress.masteredIds.includes(card.id)
     ) {
       return false;
     }

@@ -1313,4 +1313,167 @@ describe("useConceptDeck", () => {
       playSoundSpy.mockRestore();
     }
   });
+
+  it("isolates mastered cards, handles mid-queue review removal without skipping, completes mastered-cleared, and restores on Undo", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web", "card-db"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+
+    const { result } = renderHook(() => useConceptDeck(threeCards));
+    expect(result.current.masteredCount).toBe(2);
+
+    act(() => {
+      result.current.handleStatusFilter("mastered");
+    });
+    expect(result.current.statusFilter).toBe("mastered");
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "card-web",
+      "card-db",
+    ]);
+    expect(result.current.activeCard?.id).toBe("card-web");
+
+    // Marking card 0 "review" removes it from the mastered queue and keeps index 0 on card-db without skipping
+    act(() => {
+      result.current.handleReveal();
+    });
+    act(() => {
+      result.current.handleMark("review");
+    });
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual(["card-db"]);
+    expect(result.current.safeIndex).toBe(0);
+    expect(result.current.activeCard?.id).toBe("card-db");
+    expect(result.current.isSessionComplete).toBe(false);
+    expect(result.current.masteredCount).toBe(1);
+    expect(result.current.reviewCount).toBe(1);
+
+    // 1-step Undo restores card-web into masteredIds at index 0 inside the mastered filter
+    act(() => {
+      result.current.handleUndo();
+    });
+    expect(result.current.statusFilter).toBe("mastered");
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "card-web",
+      "card-db",
+    ]);
+    expect(result.current.safeIndex).toBe(0);
+    expect(result.current.activeCard?.id).toBe("card-web");
+    expect(result.current.revealed).toBe(true);
+
+    // Demoting both mastered cards to review clears the mastered queue with reason "mastered-cleared"
+    act(() => {
+      result.current.handleMark("review");
+    });
+    act(() => {
+      result.current.handleReveal();
+    });
+    act(() => {
+      result.current.handleMark("review");
+    });
+    expect(result.current.filteredCards).toEqual([]);
+    expect(result.current.isSessionComplete).toBe(true);
+    expect(result.current.sessionSummary).toEqual({
+      masteredCount: 0,
+      reviewCount: 2,
+      totalTriaged: 2,
+      reason: "mastered-cleared",
+    });
+
+    // Undo from mastered-cleared restores the last demoted card and exits summary
+    act(() => {
+      result.current.handleUndo();
+    });
+    expect(result.current.isSessionComplete).toBe(false);
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual(["card-db"]);
+    expect(result.current.activeCard?.id).toBe("card-db");
+
+    // Toggling "mastered" again resets statusFilter back to "all"
+    act(() => {
+      result.current.handleStatusFilter("mastered");
+    });
+    expect(result.current.statusFilter).toBe("all");
+  });
+
+  it("keeps mastered cards on retention confirmation (deck-pass) and clamps tail-index review demotion with Undo", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web", "card-db"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+
+    const { result } = renderHook(() => useConceptDeck(threeCards));
+    act(() => {
+      result.current.handleStatusFilter("mastered");
+    });
+
+    // Confirming "mastered" on card 0 keeps both cards in queue and advances to index 1
+    act(() => {
+      result.current.handleReveal();
+    });
+    act(() => {
+      result.current.handleMark("mastered");
+    });
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "card-web",
+      "card-db",
+    ]);
+    expect(result.current.safeIndex).toBe(1);
+    expect(result.current.activeCard?.id).toBe("card-db");
+    expect(result.current.isSessionComplete).toBe(false);
+
+    // Demoting tail index 1 ("card-db") clamps safeIndex back to 0 ("card-web") without finishing early
+    act(() => {
+      result.current.handleReveal();
+    });
+    act(() => {
+      result.current.handleMark("review");
+    });
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual(["card-web"]);
+    expect(result.current.safeIndex).toBe(0);
+    expect(result.current.activeCard?.id).toBe("card-web");
+    expect(result.current.isSessionComplete).toBe(true);
+    expect(result.current.sessionSummary).toEqual({
+      masteredCount: 1,
+      reviewCount: 1,
+      totalTriaged: 2,
+      reason: "deck-pass",
+    });
+
+    // Undo restores tail card-db at safeIndex 1 inside the Mastered queue
+    act(() => {
+      result.current.handleUndo();
+    });
+    expect(result.current.isSessionComplete).toBe(false);
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "card-web",
+      "card-db",
+    ]);
+    expect(result.current.safeIndex).toBe(1);
+    expect(result.current.activeCard?.id).toBe("card-db");
+
+    // Confirming retention on card-db too completes the full mastered deck-pass
+    act(() => {
+      result.current.handleMark("mastered");
+    });
+    expect(result.current.isSessionComplete).toBe(true);
+    expect(result.current.sessionSummary).toEqual({
+      masteredCount: 2,
+      reviewCount: 0,
+      totalTriaged: 2,
+      reason: "deck-pass",
+    });
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "card-web",
+      "card-db",
+    ]);
+  });
 });

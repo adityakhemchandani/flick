@@ -32,7 +32,7 @@ export function hasCompletedDeckPass(
 
 /**
  * Computes the next session triage map and whether the current pass or active queue
- * (`review` or `unseen`) has been completed by triaging `activeCardId`.
+ * (`review`, `mastered`, or `unseen`) has been completed by triaging `activeCardId`.
  */
 export function resolveSessionTriageTransition(
   filteredCards: readonly Card[],
@@ -49,9 +49,15 @@ export function resolveSessionTriageTransition(
 
   const removedFromReviewQueue =
     statusFilter === "review" && status === "mastered";
+  const removedFromMasteredQueue =
+    statusFilter === "mastered" && status === "review";
   const removedFromUnseenQueue = statusFilter === "unseen";
 
-  if (removedFromReviewQueue || removedFromUnseenQueue) {
+  if (
+    removedFromReviewQueue ||
+    removedFromMasteredQueue ||
+    removedFromUnseenQueue
+  ) {
     const remainingCards = filteredCards.filter(
       (card) => card.id !== activeCardId,
     );
@@ -59,13 +65,15 @@ export function resolveSessionTriageTransition(
     const nextIndexAfterRemoval =
       nextLength <= 0 ? 0 : Math.min(safeIndex, nextLength - 1);
 
-    // Clearing the final card in Needs review or Unseen completes that queue;
+    // Clearing the final card in Needs review, Mastered, or Unseen completes that queue;
     // if remaining cards were all triaged earlier in this pass, complete the pass.
     const completeReason: SessionCompleteReason | null =
       nextLength <= 0
         ? removedFromUnseenQueue
           ? "unseen-cleared"
-          : "review-cleared"
+          : removedFromMasteredQueue
+            ? "mastered-cleared"
+            : "review-cleared"
         : hasCompletedDeckPass(remainingCards, nextSessionTriage)
           ? "deck-pass"
           : null;

@@ -1675,4 +1675,152 @@ describe("ConceptDeck", () => {
       consoleErrorSpy.mockRestore();
     }
   });
+
+  it("hydrates Mastered queue deterministically, isolates mastered cards, handles review demotion + Undo, and clears cleanly", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web", "card-db"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+
+    try {
+      // SSR renders deterministically from EMPTY_PROGRESS (Mastered count 0 on both desktop and mobile)
+      const ssrHtml = renderToString(<ConceptDeck cards={threeCards} />);
+      container.innerHTML = ssrHtml;
+      const ssrDesktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const ssrMobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+      expect(
+        within(ssrDesktop).getByRole("button", { name: /Mastered\s*0/i }),
+      ).toHaveAttribute("aria-pressed", "false");
+      expect(
+        within(ssrMobile).getByRole("button", { name: "Mastered (0)" }),
+      ).toHaveAttribute("aria-pressed", "false");
+
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={threeCards} />);
+      });
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+
+      const desktopMasteredBtn = within(desktop).getByRole("button", {
+        name: /Mastered\s*2/i,
+      });
+      const mobileMasteredBtn = within(mobile).getByRole("button", {
+        name: "Mastered (2)",
+      });
+      expect(desktopMasteredBtn).toHaveAttribute("aria-pressed", "false");
+      expect(mobileMasteredBtn).toHaveAttribute("aria-pressed", "false");
+
+      // Activating Mastered queue isolates only the 2 mastered cards
+      fireEvent.click(desktopMasteredBtn);
+      expect(desktopMasteredBtn).toHaveAttribute("aria-pressed", "true");
+      expect(mobileMasteredBtn).toHaveAttribute("aria-pressed", "true");
+      expect(
+        within(container).getByRole("heading", {
+          name: "Idempotent HTTP Methods",
+        }),
+      ).toBeInTheDocument();
+
+      // Marking the first mastered card "Review again" removes it in place and surfaces PostgreSQL MVCC without skipping
+      const httpCard = getCardArticle("Idempotent HTTP Methods");
+      fireEvent.click(
+        within(httpCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(
+        within(httpCard).getByRole("button", { name: "Review again" }),
+      );
+      expect(
+        within(container).getByRole("heading", { name: "PostgreSQL MVCC" }),
+      ).toBeInTheDocument();
+      expect(
+        within(mobile).getByRole("button", { name: "Mastered (1)" }),
+      ).toBeInTheDocument();
+
+      // Undo restores Idempotent HTTP Methods back into the Mastered queue
+      fireEvent.click(within(container).getByRole("button", { name: "Undo" }));
+      expect(
+        within(container).getByRole("heading", {
+          name: "Idempotent HTTP Methods",
+        }),
+      ).toBeInTheDocument();
+      expect(
+        within(mobile).getByRole("button", { name: "Mastered (2)" }),
+      ).toBeInTheDocument();
+
+      // Demote both mastered cards to clear the queue -> shows "Mastered queue cleared"
+      fireEvent.click(
+        within(getCardArticle("Idempotent HTTP Methods")).getByRole("button", {
+          name: "Review again",
+        }),
+      );
+      const mvccCard = getCardArticle("PostgreSQL MVCC");
+      fireEvent.click(
+        within(mvccCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(
+        within(mvccCard).getByRole("button", { name: "Review again" }),
+      );
+
+      const summary = within(container).getByRole("article", {
+        name: "Mastered queue cleared",
+      });
+      expect(within(summary).getByText("Queue cleared")).toBeInTheDocument();
+      expect(
+        within(summary).getByRole("button", { name: "Study review queue (2)" }),
+      ).toBeInTheDocument();
+      expect(
+        within(summary).queryByRole("button", { name: "Study again" }),
+      ).not.toBeInTheDocument();
+
+      // Clicking "Study review queue (2)" transitions smoothly into the review queue
+      fireEvent.click(
+        within(summary).getByRole("button", { name: "Study review queue (2)" }),
+      );
+      expect(
+        within(mobile).getByRole("button", { name: "Needs review (2)" }),
+      ).toHaveAttribute("aria-pressed", "true");
+
+      // Selecting Mastered when masteredCount is 0 shows the empty filter state + Reset filters recovery
+      fireEvent.click(mobileMasteredBtn);
+      expect(
+        within(container).getByText("No cards match the current filter."),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        within(
+          within(container).getByRole("region", { name: "Concept deck" }),
+        ).getByRole("button", { name: "Reset filters" }),
+      );
+      expect(mobileMasteredBtn).toHaveAttribute("aria-pressed", "false");
+      expect(
+        within(mobile).getByRole("button", { name: /^All\s*0\/3$/i }),
+      ).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
+  });
 });

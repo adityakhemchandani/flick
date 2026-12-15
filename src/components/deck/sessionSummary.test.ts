@@ -152,6 +152,83 @@ describe("sessionSummary helpers", () => {
     expect(clearedUnseenReview.nextIndexAfterRemoval).toBe(0);
   });
 
+  it("keeps mastered cards on mastered mark, removes them on review mark, and completes with mastered-cleared", () => {
+    // Mastered queue with 2 cards: confirming "mastered" keeps the card in queue without removal
+    const confirmedMastered = resolveSessionTriageTransition(
+      TEST_CARDS,
+      "card-web",
+      0,
+      "mastered",
+      "mastered",
+      {},
+    );
+    expect(confirmedMastered.completeReason).toBeNull();
+    expect(confirmedMastered.removedFromQueue).toBe(false);
+    expect(confirmedMastered.nextSessionTriage).toEqual({
+      "card-web": "mastered",
+    });
+
+    // Marking tail card "review" after confirming card 1 completes the remaining pass as "deck-pass"
+    const masteredPassComplete = resolveSessionTriageTransition(
+      TEST_CARDS,
+      "card-db",
+      1,
+      "mastered",
+      "review",
+      confirmedMastered.nextSessionTriage,
+    );
+    expect(masteredPassComplete.completeReason).toBe("deck-pass");
+    expect(masteredPassComplete.removedFromQueue).toBe(true);
+    expect(masteredPassComplete.nextIndexAfterRemoval).toBe(0);
+
+    // Mastered queue with 2 untriaged cards: marking index 0 "review" removes it and keeps index 0
+    const midQueueDemote = resolveSessionTriageTransition(
+      TEST_CARDS,
+      "card-web",
+      0,
+      "mastered",
+      "review",
+      {},
+    );
+    expect(midQueueDemote.completeReason).toBeNull();
+    expect(midQueueDemote.removedFromQueue).toBe(true);
+    expect(midQueueDemote.nextIndexAfterRemoval).toBe(0);
+
+    // Marking tail index 1 "review" clamps nextIndexAfterRemoval back to 0
+    const tailDemote = resolveSessionTriageTransition(
+      TEST_CARDS,
+      "card-db",
+      1,
+      "mastered",
+      "review",
+      {},
+    );
+    expect(tailDemote.completeReason).toBeNull();
+    expect(tailDemote.removedFromQueue).toBe(true);
+    expect(tailDemote.nextIndexAfterRemoval).toBe(0);
+
+    // Clearing the final mastered card completes with "mastered-cleared"
+    const clearedMastered = resolveSessionTriageTransition(
+      [TEST_CARDS[1]],
+      "card-db",
+      0,
+      "mastered",
+      "review",
+      midQueueDemote.nextSessionTriage,
+    );
+    expect(clearedMastered.completeReason).toBe("mastered-cleared");
+    expect(clearedMastered.removedFromQueue).toBe(true);
+    expect(clearedMastered.nextIndexAfterRemoval).toBe(0);
+    expect(
+      buildSessionSummary(clearedMastered.nextSessionTriage, "mastered-cleared"),
+    ).toEqual({
+      masteredCount: 0,
+      reviewCount: 2,
+      totalTriaged: 2,
+      reason: "mastered-cleared",
+    });
+  });
+
   it("overwrites outcome when re-triaging the same card without double-counting", () => {
     const first = resolveSessionTriageTransition(
       TEST_CARDS,
