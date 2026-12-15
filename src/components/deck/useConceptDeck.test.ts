@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CAP_CARD, TEST_CARDS } from "@/components/deck/testFixtures";
 import { useConceptDeck } from "@/components/deck/useConceptDeck";
 import {
+  parseProgressBackup,
+  serializeProgressBackup,
+} from "@/lib/progress/backup";
+import {
   EMPTY_PROGRESS,
   PROGRESS_STORAGE_KEY,
   resetProgressCache,
@@ -1697,5 +1701,111 @@ describe("useConceptDeck", () => {
       "card-web",
       "card-db",
     ]);
+  });
+
+  it("exports live progress and streak JSON and restores backups atomically with state reset and tick SFX", () => {
+    const today = getLocalDateString();
+    const playSpy = vi.spyOn(sfxModule, "playSound").mockImplementation(() => {});
+    try {
+      const threeCards = [...TEST_CARDS, CAP_CARD];
+      const { result } = renderHook(() => useConceptDeck(threeCards));
+
+      // Build dirty in-session state: shuffle, triage, non-zero index, revealed, dragX, undoSnapshot
+      act(() => {
+        result.current.handleShufflePass();
+      });
+      act(() => {
+        result.current.handleReveal();
+      });
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      act(() => {
+        result.current.handleReveal();
+        result.current.dragX.set(75);
+      });
+      expect(result.current.undoSnapshot).not.toBeNull();
+      expect(result.current.revealed).toBe(true);
+      expect(result.current.dragX.get()).toBe(75);
+
+      playSpy.mockClear();
+      let exported = "";
+      act(() => {
+        exported = result.current.handleExportBackup();
+      });
+      expect(playSpy).toHaveBeenCalledWith("tick");
+      const parsedExport = parseProgressBackup(exported);
+      expect(parsedExport.ok).toBe(true);
+      if (parsedExport.ok) {
+        expect(parsedExport.data.progress.masteredIds).toHaveLength(1);
+        expect(parsedExport.data.streak.todayCount).toBe(1);
+        expect(parsedExport.data.streak.streakDays).toBe(1);
+      }
+
+      // Rejecting malformed/invalid JSON leaves stores, state, and SFX untouched
+      playSpy.mockClear();
+      let invalidResult: ReturnType<typeof result.current.handleImportBackup> | null = null;
+      act(() => {
+        invalidResult = result.current.handleImportBackup("{bad");
+      });
+      expect(invalidResult).toEqual({
+        ok: false,
+        error: "Backup file is not valid JSON.",
+      });
+      expect(playSpy).not.toHaveBeenCalled();
+      expect(result.current.undoSnapshot).not.toBeNull();
+      expect(result.current.revealed).toBe(true);
+      expect(result.current.dragX.get()).toBe(75);
+
+      // Importing valid backup restores both stores, clears undo/session/card view, and plays tick
+      const backupPayload = serializeProgressBackup(
+        {
+          masteredIds: ["card-web", "card-db"],
+          reviewIds: ["card-db"],
+          bookmarkedIds: ["card-cap"],
+        },
+        {
+          lastActiveDate: today,
+          todayCount: 4,
+          streakDays: 6,
+        },
+        "2026-04-15T12:00:00.000Z",
+      );
+
+      let importResult: ReturnType<typeof result.current.handleImportBackup> | null = null;
+      act(() => {
+        importResult = result.current.handleImportBackup(backupPayload);
+      });
+      expect(importResult).toMatchObject({ ok: true });
+      expect(playSpy).toHaveBeenCalledWith("tick");
+      expect(result.current.progress).toEqual({
+        masteredIds: ["card-web"],
+        reviewIds: ["card-db"],
+        bookmarkedIds: ["card-cap"],
+      });
+      expect(result.current.dailyStreak.todayCount).toBe(4);
+      expect(result.current.dailyStreak.streakDays).toBe(6);
+      expect(result.current.undoSnapshot).toBeNull();
+      expect(result.current.isSessionComplete).toBe(false);
+      expect(result.current.sessionSummary).toBeNull();
+      expect(result.current.safeIndex).toBe(0);
+      expect(result.current.revealed).toBe(false);
+      expect(result.current.dragX.get()).toBe(0);
+      // Session order was unlocked so review card-db leads priority order
+      expect(result.current.activeCard?.id).toBe("card-db");
+
+      // handleResetProgress still preserves restored streak and sound/theme settings
+      window.localStorage.setItem(SOUND_STORAGE_KEY, "off");
+      window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
+      act(() => {
+        result.current.handleResetProgress();
+      });
+      expect(result.current.progress).toEqual(EMPTY_PROGRESS);
+      expect(result.current.dailyStreak.streakDays).toBe(6);
+      expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBe("off");
+      expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+    } finally {
+      playSpy.mockRestore();
+    }
   });
 });

@@ -13,8 +13,10 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import type { Topic } from "@/lib/cards/schema";
+import type { ProgressBackupParseResult } from "@/lib/progress/backup";
 import type { DailyStreakSummary } from "@/lib/streak/storage";
 import { TOPIC_LABELS, type SessionSummary } from "./constants";
+import { ProgressBackupControl } from "./ProgressBackupControl";
 import { ResetProgressControl } from "./ResetProgressControl";
 
 /**
@@ -34,6 +36,8 @@ export interface SessionSummaryCardProps {
   onStudyAgain: () => void;
   onResetFilters: () => void;
   onResetProgress?: () => void;
+  onExportBackup?: () => string;
+  onImportBackup?: (rawJson: string) => ProgressBackupParseResult;
 }
 
 /**
@@ -53,6 +57,8 @@ export function SessionSummaryCard({
   onStudyAgain,
   onResetFilters,
   onResetProgress,
+  onExportBackup,
+  onImportBackup,
 }: SessionSummaryCardProps) {
   const { masteredCount, reviewCount, totalTriaged, reason } = summary;
   const isQueueCleared =
@@ -223,13 +229,23 @@ export function SessionSummaryCard({
         )}
       </div>
 
-      {hasProgress && onResetProgress && (
-        <div className="border-t border-border pt-4">
-          <ResetProgressControl
-            hasProgress={hasProgress}
-            onConfirmReset={onResetProgress}
-            layout="summary"
-          />
+      {((onExportBackup && onImportBackup) ||
+        (hasProgress && onResetProgress)) && (
+        <div className="flex flex-col gap-3 border-t border-border pt-4">
+          {onExportBackup && onImportBackup && (
+            <ProgressBackupControl
+              onExportBackup={onExportBackup}
+              onImportBackup={onImportBackup}
+              layout="summary"
+            />
+          )}
+          {hasProgress && onResetProgress && (
+            <ResetProgressControl
+              hasProgress={hasProgress}
+              onConfirmReset={onResetProgress}
+              layout="summary"
+            />
+          )}
         </div>
       )}
     </article>

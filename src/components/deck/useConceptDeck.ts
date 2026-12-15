@@ -3,9 +3,13 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
 import {
+  parseProgressBackup, serializeProgressBackup, type ProgressBackupParseResult,
+} from "@/lib/progress/backup";
+import {
   EMPTY_PROGRESS, getProgressSnapshot, getServerProgressSnapshot,
   markCardStatus, saveProgress, subscribeProgress, toggleBookmark,
 } from "@/lib/progress/storage";
+import { getStreakSnapshot } from "@/lib/streak/storage";
 import { playSound } from "@/lib/sound";
 import type {
   SessionCompleteReason, SessionTriageMap, StatusFilter, UndoSnapshot,
@@ -100,6 +104,28 @@ export function useConceptDeck(
     restartPass();
     playSound("tick");
   }, [clearFilters, restartPass]);
+
+  const handleExportBackup = useCallback((): string => {
+    // Read live store snapshots so exports right after a triage never capture stale state.
+    const serialized = serializeProgressBackup(getProgressSnapshot(), getStreakSnapshot());
+    playSound("tick");
+    return serialized;
+  }, []);
+
+  const handleImportBackup = useCallback(
+    (rawJson: string): ProgressBackupParseResult => {
+      const result = parseProgressBackup(rawJson);
+      if (!result.ok) return result;
+      // Restore both stores and clear stale undo/session/card state cleanly without touching filters.
+      saveProgress(result.data.progress);
+      restoreStreak(result.data.streak);
+      setUndoSnapshot(null);
+      restartPass();
+      playSound("tick");
+      return result;
+    },
+    [restartPass, restoreStreak],
+  );
 
   const handleStudyReviewQueue = useCallback(() => {
     // Clear topic/difficulty narrowing so every card in progress.reviewIds is immediately reachable.
@@ -261,8 +287,9 @@ export function useConceptDeck(
     ...filterState, revealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
     progress, dailyStreak, safeIndex, activeCard, isBookmarked, isMastered, isReview,
     isSessionComplete, sessionSummary, handleTopicChange, handleDifficultyChange,
-    handleStatusFilter, handleResetFilters, handleResetProgress, handleStudyReviewQueue,
-    handleStudyWeakestTopic, handleStudyAgain, handleShufflePass, handleJumpToCard,
-    handleStep, handleMark, handleBookmark, handleUndo, handleReveal,
+    handleStatusFilter, handleResetFilters, handleResetProgress, handleExportBackup,
+    handleImportBackup, handleStudyReviewQueue, handleStudyWeakestTopic, handleStudyAgain,
+    handleShufflePass, handleJumpToCard, handleStep, handleMark, handleBookmark,
+    handleUndo, handleReveal,
   };
 }
