@@ -14,7 +14,7 @@ Learning app for software engineering concepts. Cards are generated from open-li
   - **`fix/` fast-path**: Small scoped `fix/` issues skip `Product` and use `Flash` for `Reviewer` (reserving `Hydrogen` for `feat/` PRs and multi-file/architectural changes).
 - **Workspaces & Cleanup**: Use `workspace: "share"` for write/test roles (`Builder`, `Tester`, `Manager`) and `workspace: "inherit"` for read-only roles (`Product`, `Reviewer`). **MUST** commit, push to `origin`, and land/merge the PR before `swarm` `action: "kill"` deletes `share` workspaces.
 - **Branch discipline**: Never commit directly to `main` (enforced by `.githooks/pre-commit`).
-- **No Vercel CLI/MCP deploys from worktrees**: `.vercel/project.json` is gitignored and absent in `share` worktrees, so running `vercel` / `vercel link` / `vercel deploy` or Vercel MCP `create_project` / `create_deployment` there creates a brand-new Vercel project. Never run them; merging to `main` via `gh pr merge` triggers Vercel auto-deploy via GitHub.
+- **No Vercel CLI/MCP deploys from worktrees**: `.vercel/project.json` is tracked in git so `share` worktrees stay linked to `flick` and cannot spawn orphan `swarm-*` Vercel projects. Even so, never run `vercel`, `vercel link`, `vercel deploy`, or Vercel MCP `create_project` / `create_deployment` from a worktree—`Coordinator` must explicitly include `"Do NOT run vercel CLI or Vercel MCP"` in `Builder`, `Tester`, and `Manager` swarm briefs. Merging to `main` via `gh pr merge` triggers Vercel auto-deploy via GitHub.
 
 ## Commands
 

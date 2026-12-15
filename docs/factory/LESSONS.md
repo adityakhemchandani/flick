@@ -65,8 +65,8 @@ Enforced by the **Manager** agent across every **Product → Builder → Tester 
     - *Rule*: Target a soft cap of ~250–300 lines per component or module (enforced by Builder and Reviewer, not hard ESLint `max-lines` failures). Extract cohesive sub-components, constants/types, and custom hooks when a file grows beyond ~250–300 lines.
 
 16. **Never Run Vercel CLI/MCP Deploys from `share` Worktrees**
-    - *Origin*: `.vercel` is gitignored, so `share` worktrees lack `.vercel/project.json` (`prj_PUconI5bZoWF1adpzaNRiE4ZmcZi`). Running `vercel` / `vercel link` / `vercel deploy` from a Manager `share` worktree created a brand-new Vercel project on every run.
-    - *Rule*: Never run `vercel`, `vercel deploy`, `vercel link`, or Vercel MCP `create_project` / `create_deployment` from a `share` worktree. Merging the PR to `main` via `gh pr merge` triggers Vercel auto-deploy via GitHub.
+    - *Origin*: Previously `.vercel` was gitignored, so `share` worktrees lacked `.vercel/project.json` (`prj_PUconI5bZoWF1adpzaNRiE4ZmcZi`), causing `vercel` CLI/MCP in a Manager `share` worktree to create orphan `swarm-manager-*` Vercel projects.
+    - *Rule*: Keep `.vercel/project.json` tracked in git (`.vercel/*` + `!.vercel/project.json`) so `share` worktrees stay linked to `flick`, **and** never run `vercel`, `vercel deploy`, `vercel link`, or Vercel MCP `create_project` / `create_deployment` from a `share` worktree (`Coordinator` must state this explicitly in `Builder`, `Tester`, and `Manager` briefs). Merging the PR to `main` via `gh pr merge` triggers Vercel auto-deploy via GitHub.
 
 17. **Keep `cachedRaw` Aligned with Actual `localStorage` State & Share One `storage` Listener in `useSyncExternalStore` Stores**
     - *Origin*: Updating `cachedRaw` unconditionally on `save*` (when `window.localStorage` was `undefined` or `setItem` threw) or leaving `cachedRaw === undefined` when `save*` ran before any snapshot read / after a `storage` event caused the next `get*Snapshot()` (`raw !== cachedRaw`) to overwrite in-session `cachedSnapshot` (`Issue #34 / PR #35`). Attaching per-subscriber `window` `"storage"` listeners also fired duplicate cache invalidations.
