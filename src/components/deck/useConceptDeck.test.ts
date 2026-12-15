@@ -1313,4 +1313,119 @@ describe("useConceptDeck", () => {
       playSoundSpy.mockRestore();
     }
   });
+
+  it("shuffles active filtered cards via handleShufflePass, resets card/session view, preserves mid-pass order, and no-ops on <=1 cards", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+    const playSoundSpy = vi.spyOn(sfxModule, "playSound");
+
+    try {
+      const { result } = renderHook(() => useConceptDeck(threeCards));
+
+      // Initial render must remain deterministic and never call Math.random
+      expect(randomSpy).not.toHaveBeenCalled();
+      expect(result.current.canShuffle).toBe(true);
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-web",
+        "card-db",
+        "card-cap",
+      ]);
+
+      // Move off index 0, reveal, dirty dragX, then shuffle -> rotates [card-web, card-db, card-cap] to [card-db, card-cap, card-web]
+      act(() => {
+        result.current.handleStep(1);
+        result.current.handleReveal();
+        result.current.dragX.set(70);
+      });
+      playSoundSpy.mockClear();
+
+      act(() => {
+        result.current.handleShufflePass();
+      });
+
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-db",
+        "card-cap",
+        "card-web",
+      ]);
+      expect(result.current.safeIndex).toBe(0);
+      expect(result.current.activeCard?.id).toBe("card-db");
+      expect(result.current.revealed).toBe(false);
+      expect(result.current.dragX.get()).toBe(0);
+      expect(playSoundSpy).toHaveBeenCalledWith("tick");
+      // Input cards array is never mutated
+      expect(threeCards.map((c) => c.id)).toEqual([
+        "card-web",
+        "card-db",
+        "card-cap",
+      ]);
+
+      // Mid-pass triage keeps the shuffled order stable and Undo restores it cleanly
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-db",
+        "card-cap",
+        "card-web",
+      ]);
+      expect(result.current.activeCard?.id).toBe("card-cap");
+
+      // Complete the remaining 2 cards -> Session Complete, then Shuffle starts a fresh shuffled pass
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      act(() => {
+        result.current.handleMark("review");
+      });
+      expect(result.current.isSessionComplete).toBe(true);
+
+      playSoundSpy.mockClear();
+      act(() => {
+        result.current.handleShufflePass();
+      });
+      expect(result.current.isSessionComplete).toBe(false);
+      expect(result.current.sessionSummary).toBeNull();
+      expect(result.current.safeIndex).toBe(0);
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-cap",
+        "card-web",
+        "card-db",
+      ]);
+      expect(playSoundSpy).toHaveBeenCalledWith("tick");
+
+      // HandleStudyAgain unlocks sessionOrderIds back to priority order (review -> unseen -> mastered)
+      act(() => {
+        result.current.handleStudyAgain();
+      });
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-web",
+        "card-db",
+        "card-cap",
+      ]);
+
+      // Single-card filtered deck disables shuffle and treats handleShufflePass as a safe no-op
+      act(() => {
+        result.current.handleTopicChange("backend-apis");
+      });
+      expect(result.current.filteredCards).toHaveLength(1);
+      expect(result.current.canShuffle).toBe(false);
+
+      act(() => {
+        result.current.handleReveal();
+        result.current.dragX.set(-45);
+      });
+      playSoundSpy.mockClear();
+
+      act(() => {
+        result.current.handleShufflePass();
+      });
+      expect(result.current.revealed).toBe(true);
+      expect(result.current.dragX.get()).toBe(-45);
+      expect(playSoundSpy).not.toHaveBeenCalled();
+    } finally {
+      randomSpy.mockRestore();
+      playSoundSpy.mockRestore();
+    }
+  });
 });

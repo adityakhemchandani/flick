@@ -1,4 +1,4 @@
-import { RotateCcw, Target } from "lucide-react";
+import { RotateCcw, Shuffle, Target } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { Difficulty, Topic } from "@/lib/cards/schema";
 import {
@@ -23,11 +23,13 @@ export interface DeckMobileFiltersProps {
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
   weakestTopic: Topic | null;
+  canShuffle: boolean;
   getTopicStats: (topic: Topic) => TopicStats;
   onTopicChange: (topic: Topic | "all") => void;
   onDifficultyChange: (difficulty: Difficulty | "all") => void;
   onStatusFilter: (next: StatusFilter) => void;
   onStudyWeakestTopic: () => void;
+  onShufflePass: () => void;
   onResetFilters: () => void;
 }
 
@@ -45,11 +47,13 @@ export function DeckMobileFilters({
   selectedDifficulty,
   statusFilter,
   weakestTopic,
+  canShuffle,
   getTopicStats,
   onTopicChange,
   onDifficultyChange,
   onStatusFilter,
   onStudyWeakestTopic,
+  onShufflePass,
   onResetFilters,
 }: DeckMobileFiltersProps) {
   // Derive at the component boundary so standalone renders stay consistent without an extra boolean prop.
@@ -182,6 +186,17 @@ export function DeckMobileFilters({
             aria-pressed={statusFilter === "bookmarked"}
           >
             Bookmarked ({bookmarkedCount})
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onShufflePass}
+            disabled={!canShuffle}
+            aria-label="Shuffle pass"
+            title="Shuffle pass (S)"
+          >
+            <Shuffle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            Shuffle
           </Button>
         </div>
       </div>

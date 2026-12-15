@@ -13,11 +13,13 @@ function createOptions(
     hasActiveCard: true,
     revealed: false,
     canUndo: false,
+    canShuffle: false,
     onReveal: vi.fn(),
     onStep: vi.fn(),
     onMark: vi.fn(),
     onBookmark: vi.fn(),
     onUndo: vi.fn(),
+    onShuffle: vi.fn(),
     ...overrides,
   };
 }
@@ -179,5 +181,46 @@ describe("useDeckKeyboardShortcuts", () => {
     expect(options.onMark).not.toHaveBeenCalled();
     expect(event1.defaultPrevented).toBe(false);
     expect(event2.defaultPrevented).toBe(false);
+  });
+
+  it("dispatches S/s to onShuffle only when canShuffle is true and ignores modifiers, editable targets, and open search", () => {
+    const disabledOptions = createOptions({ canShuffle: false });
+    const { rerender } = renderHook(
+      (props: DeckKeyboardShortcutOptions) => useDeckKeyboardShortcuts(props),
+      { initialProps: disabledOptions },
+    );
+
+    const disabledEvent = new KeyboardEvent("keydown", {
+      key: "s",
+      cancelable: true,
+    });
+    window.dispatchEvent(disabledEvent);
+    expect(disabledOptions.onShuffle).not.toHaveBeenCalled();
+    expect(disabledEvent.defaultPrevented).toBe(false);
+
+    const enabledOptions = createOptions({ canShuffle: true });
+    rerender(enabledOptions);
+
+    fireEvent.keyDown(window, { key: "s" });
+    fireEvent.keyDown(window, { key: "S" });
+    expect(enabledOptions.onShuffle).toHaveBeenCalledTimes(2);
+
+    // Modifier chords (e.g. Cmd+S / Ctrl+S Save) must never be hijacked
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "s", altKey: true });
+    expect(enabledOptions.onShuffle).toHaveBeenCalledTimes(2);
+
+    // Editable targets ignore S
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    fireEvent.keyDown(input, { key: "s" });
+    expect(enabledOptions.onShuffle).toHaveBeenCalledTimes(2);
+    input.remove();
+
+    // Open search palette suppresses S
+    rerender(createOptions({ canShuffle: true, isSearchOpen: true, onShuffle: enabledOptions.onShuffle }));
+    fireEvent.keyDown(window, { key: "s" });
+    expect(enabledOptions.onShuffle).toHaveBeenCalledTimes(2);
   });
 });

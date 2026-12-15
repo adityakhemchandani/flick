@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { RotateCcw, Target } from "lucide-react";
+import { RotateCcw, Shuffle, Target } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { Difficulty, Topic } from "@/lib/cards/schema";
 import { cn } from "@/lib/utils";
@@ -26,11 +26,13 @@ export interface DeckFiltersSidebarProps {
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
   weakestTopic: Topic | null;
+  canShuffle: boolean;
   getTopicStats: (topic: Topic) => TopicStats;
   onTopicChange: (topic: Topic | "all") => void;
   onDifficultyChange: (difficulty: Difficulty | "all") => void;
   onStatusFilter: (next: StatusFilter) => void;
   onStudyWeakestTopic: () => void;
+  onShufflePass: () => void;
   onResetFilters: () => void;
   onResetProgress: () => void;
 }
@@ -49,11 +51,13 @@ export function DeckFiltersSidebar({
   selectedDifficulty,
   statusFilter,
   weakestTopic,
+  canShuffle,
   getTopicStats,
   onTopicChange,
   onDifficultyChange,
   onStatusFilter,
   onStudyWeakestTopic,
+  onShufflePass,
   onResetFilters,
   onResetProgress,
 }: DeckFiltersSidebarProps) {
@@ -236,6 +240,21 @@ export function DeckFiltersSidebar({
             <span className="font-mono text-[11px]">{bookmarkedCount}</span>
           </Button>
         </div>
+
+        <div className="my-3 border-t border-border" />
+
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={onShufflePass}
+          disabled={!canShuffle}
+          aria-label="Shuffle pass"
+          title="Shuffle pass (S)"
+          className="w-full justify-center"
+        >
+          <Shuffle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          Shuffle pass
+        </Button>
 
         {hasProgress && (
           <>

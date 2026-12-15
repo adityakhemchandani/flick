@@ -49,6 +49,8 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(within(shortcuts).getByText("⌘K")).toBeInTheDocument();
     expect(within(shortcuts).getByText("/")).toBeInTheDocument();
     expect(within(shortcuts).getByText("Space")).toBeInTheDocument();
+    expect(within(shortcuts).getByText("Shuffle pass")).toBeInTheDocument();
+    expect(within(shortcuts).getByText("S")).toBeInTheDocument();
     expect(within(shortcuts).getByText("M")).toBeInTheDocument();
     expect(within(shortcuts).getByText("Swipe Gesture")).toBeInTheDocument();
   });
@@ -58,6 +60,7 @@ describe("Extracted ConceptDeck sub-components", () => {
     const onDifficultyChange = vi.fn();
     const onStatusFilter = vi.fn();
     const onStudyWeakestTopic = vi.fn();
+    const onShufflePass = vi.fn();
     const onResetFilters = vi.fn();
     const getTopicStats = (topic: string) =>
       topic === "backend-apis"
@@ -74,11 +77,13 @@ describe("Extracted ConceptDeck sub-components", () => {
       selectedDifficulty: "intermediate" as const,
       statusFilter: "review" as const,
       weakestTopic: "data-storage" as const,
+      canShuffle: true,
       getTopicStats,
       onTopicChange,
       onDifficultyChange,
       onStatusFilter,
       onStudyWeakestTopic,
+      onShufflePass,
       onResetFilters,
     };
 
@@ -172,6 +177,31 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(mobileUnseenBtn).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(mobileUnseenBtn);
     expect(onStatusFilter).toHaveBeenLastCalledWith("unseen");
+
+    const desktopShuffleBtn = within(desktop).getByRole("button", {
+      name: "Shuffle pass",
+    });
+    expect(desktopShuffleBtn).not.toBeDisabled();
+    expect(desktopShuffleBtn).not.toHaveAttribute("aria-pressed");
+    expect(desktopShuffleBtn.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    fireEvent.click(desktopShuffleBtn);
+    expect(onShufflePass).toHaveBeenCalledTimes(1);
+
+    const mobileShuffleBtn = within(mobile).getByRole("button", {
+      name: "Shuffle pass",
+    });
+    expect(mobileShuffleBtn).not.toBeDisabled();
+    expect(mobileShuffleBtn).not.toHaveAttribute("aria-pressed");
+    expect(mobileShuffleBtn.parentElement).toHaveClass("flex-wrap");
+    expect(mobileShuffleBtn.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    fireEvent.click(mobileShuffleBtn);
+    expect(onShufflePass).toHaveBeenCalledTimes(2);
   });
 
   it("hides Study weakest topic in DeckFiltersSidebar when solely selected or null, and wires SessionSummaryCard weakest CTA", () => {
@@ -190,11 +220,13 @@ describe("Extracted ConceptDeck sub-components", () => {
         selectedDifficulty="all"
         statusFilter="all"
         weakestTopic="data-storage"
+        canShuffle={true}
         getTopicStats={() => ({ mastered: 0, total: 2 })}
         onTopicChange={noop}
         onDifficultyChange={noop}
         onStatusFilter={noop}
         onStudyWeakestTopic={onStudyWeakestTopic}
+        onShufflePass={noop}
         onResetFilters={noop}
         onResetProgress={noop}
       />,
@@ -217,11 +249,13 @@ describe("Extracted ConceptDeck sub-components", () => {
         selectedDifficulty="all"
         statusFilter="review"
         weakestTopic="data-storage"
+        canShuffle={false}
         getTopicStats={() => ({ mastered: 0, total: 2 })}
         onTopicChange={noop}
         onDifficultyChange={noop}
         onStatusFilter={noop}
         onStudyWeakestTopic={onStudyWeakestTopic}
+        onShufflePass={noop}
         onResetFilters={noop}
         onResetProgress={noop}
       />,
@@ -318,11 +352,13 @@ describe("Extracted ConceptDeck sub-components", () => {
       reviewCount: 1,
       bookmarkedCount: 0,
       unseenCount: 2,
+      canShuffle: true,
       getTopicStats: () => ({ mastered: 0, total: 2 }),
       onTopicChange: noop,
       onDifficultyChange: noop,
       onStatusFilter: noop,
       onStudyWeakestTopic,
+      onShufflePass: noop,
       onResetFilters,
     };
 
@@ -1035,11 +1071,13 @@ describe("Extracted ConceptDeck sub-components", () => {
           selectedDifficulty="all"
           statusFilter="unseen"
           weakestTopic={null}
+          canShuffle={false}
           getTopicStats={() => ({ mastered: 2, total: 5 })}
           onTopicChange={noop}
           onDifficultyChange={noop}
           onStatusFilter={noop}
           onStudyWeakestTopic={noop}
+          onShufflePass={noop}
           onResetFilters={noop}
           onResetProgress={noop}
         />
@@ -1054,11 +1092,13 @@ describe("Extracted ConceptDeck sub-components", () => {
           selectedDifficulty="all"
           statusFilter="unseen"
           weakestTopic={null}
+          canShuffle={false}
           getTopicStats={() => ({ mastered: 2, total: 5 })}
           onTopicChange={noop}
           onDifficultyChange={noop}
           onStatusFilter={noop}
           onStudyWeakestTopic={noop}
+          onShufflePass={noop}
           onResetFilters={noop}
         />
         <SessionSummaryCard
@@ -1093,6 +1133,12 @@ describe("Extracted ConceptDeck sub-components", () => {
     });
     expect(mobileUnseenBtn).toHaveAttribute("aria-pressed", "true");
     expect(mobileUnseenBtn.parentElement).toHaveClass("flex-wrap");
+    expect(
+      within(desktop).getByRole("button", { name: "Shuffle pass" }),
+    ).toBeDisabled();
+    expect(
+      within(mobile).getByRole("button", { name: "Shuffle pass" }),
+    ).toBeDisabled();
 
     const summaryCard = screen.getByRole("article", {
       name: "Unseen queue cleared",
@@ -1208,11 +1254,13 @@ describe("Extracted ConceptDeck sub-components", () => {
           selectedDifficulty="all"
           statusFilter="all"
           weakestTopic="backend-apis"
+          canShuffle={true}
           getTopicStats={() => ({ mastered: 0, total: 5 })}
           onTopicChange={noop}
           onDifficultyChange={noop}
           onStatusFilter={noop}
           onStudyWeakestTopic={noop}
+          onShufflePass={noop}
           onResetFilters={noop}
           onResetProgress={onResetProgress}
         />
@@ -1254,11 +1302,13 @@ describe("Extracted ConceptDeck sub-components", () => {
           selectedDifficulty="all"
           statusFilter="all"
           weakestTopic="backend-apis"
+          canShuffle={true}
           getTopicStats={() => ({ mastered: 1, total: 5 })}
           onTopicChange={noop}
           onDifficultyChange={noop}
           onStatusFilter={noop}
           onStudyWeakestTopic={noop}
+          onShufflePass={noop}
           onResetFilters={noop}
           onResetProgress={onResetProgress}
         />

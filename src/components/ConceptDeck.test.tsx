@@ -1675,4 +1675,100 @@ describe("ConceptDeck", () => {
       consoleErrorSpy.mockRestore();
     }
   });
+
+  it("hydrates Shuffle Pass deterministically without Math.random and supports desktop, mobile, S shortcut, and <=1 card guards", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+
+    const serverHtml = renderToString(<ConceptDeck cards={threeCards} />);
+    expect(randomSpy).not.toHaveBeenCalled();
+    expect(serverHtml).toContain("Shuffle pass");
+
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={threeCards} />);
+      });
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+      expect(randomSpy).not.toHaveBeenCalled();
+      expect(
+        within(container).getByText("Idempotent HTTP Methods"),
+      ).toBeInTheDocument();
+
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+
+      // Reveal first card, then click desktop Shuffle pass -> collapses reveal and rotates to PostgreSQL MVCC
+      fireEvent.click(
+        within(container).getByRole("button", { name: "Reveal explanation" }),
+      );
+      expect(
+        within(container).getByText(
+          "Repeating PUT yields the same server state.",
+        ),
+      ).toBeInTheDocument();
+
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: "Shuffle pass" }),
+      );
+      const mvccArticle = getCardArticle("PostgreSQL MVCC");
+      expect(mvccArticle).toBeInTheDocument();
+      expect(
+        within(mvccArticle).getByRole("button", { name: "Reveal explanation" }),
+      ).toBeInTheDocument();
+
+      // Click mobile Shuffle -> rotates to CAP Theorem
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "Shuffle pass" }),
+      );
+      expect(getCardArticle("CAP Theorem")).toBeInTheDocument();
+
+      // Press S shortcut -> rotates back to Idempotent HTTP Methods
+      fireEvent.keyDown(window, { key: "s" });
+      expect(getCardArticle("Idempotent HTTP Methods")).toBeInTheDocument();
+
+      // Narrow to a single-card topic -> both Shuffle buttons are disabled and S is inert
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: /Backend & APIs/i }),
+      );
+      expect(
+        within(desktop).getByRole("button", { name: "Shuffle pass" }),
+      ).toBeDisabled();
+      expect(
+        within(mobile).getByRole("button", { name: "Shuffle pass" }),
+      ).toBeDisabled();
+
+      const singleCardArticle = getCardArticle("Idempotent HTTP Methods");
+      fireEvent.click(
+        within(singleCardArticle).getByRole("button", {
+          name: "Reveal explanation",
+        }),
+      );
+      fireEvent.keyDown(window, { key: "s" });
+      expect(
+        within(singleCardArticle).getByText(
+          "Repeating PUT yields the same server state.",
+        ),
+      ).toBeInTheDocument();
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+      randomSpy.mockRestore();
+    }
+  });
 });

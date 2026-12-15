@@ -5,6 +5,7 @@ import {
   applyCardOrder,
   getCardPriorityTier,
   orderCardsByPriority,
+  shuffleCards,
 } from "./priority";
 import { EMPTY_PROGRESS } from "./storage";
 
@@ -123,5 +124,51 @@ describe("applyCardOrder", () => {
       "card-db",
       "card-raft",
     ]);
+  });
+});
+
+describe("shuffleCards", () => {
+  it("shuffles cards deterministically with a supplied RNG without mutating the input array", () => {
+    // Fisher-Yates from i=3..1 with random()=0 rotates index 0 to the end: [1, 2, 3, 0]
+    const shuffled = shuffleCards(FOUR_CARDS, () => 0);
+
+    expect(shuffled.map((card) => card.id)).toEqual([
+      "card-db",
+      "card-cap",
+      "card-raft",
+      "card-web",
+    ]);
+    expect(shuffled).not.toBe(FOUR_CARDS);
+    // Input array stays untouched
+    expect(FOUR_CARDS.map((card) => card.id)).toEqual([
+      "card-web",
+      "card-db",
+      "card-cap",
+      "card-raft",
+    ]);
+
+    // Deterministic seeded sequence preserves exact card set
+    const values = [0.5, 0.2, 0.9];
+    let step = 0;
+    const seeded = shuffleCards(FOUR_CARDS, () => values[step++] ?? 0);
+    expect(seeded).toHaveLength(FOUR_CARDS.length);
+    expect([...seeded.map((c) => c.id)].sort()).toEqual(
+      [...FOUR_CARDS.map((c) => c.id)].sort(),
+    );
+  });
+
+  it("handles empty, single-card, and out-of-range or NaN RNG outputs safely", () => {
+    expect(shuffleCards([], () => 0)).toEqual([]);
+    expect(shuffleCards([CAP_CARD], () => 0).map((c) => c.id)).toEqual([
+      "card-cap",
+    ]);
+
+    const boundaryValues = [1, -0.5, Number.NaN];
+    let idx = 0;
+    const clamped = shuffleCards(FOUR_CARDS, () => boundaryValues[idx++] ?? 1);
+    expect(clamped).toHaveLength(FOUR_CARDS.length);
+    expect([...clamped.map((c) => c.id)].sort()).toEqual(
+      [...FOUR_CARDS.map((c) => c.id)].sort(),
+    );
   });
 });

@@ -100,3 +100,32 @@ export function applyCardOrder(
 
   return ordered;
 }
+
+/**
+ * Returns a new array containing the same cards in uniformly shuffled order
+ * using the Fisher-Yates algorithm without mutating the input array.
+ * Accepts an optional RNG returning values in `[0, 1)` for deterministic tests.
+ */
+export function shuffleCards(
+  cards: readonly Card[],
+  random: () => number = Math.random,
+): Card[] {
+  if (cards.length <= 1) {
+    return [...cards];
+  }
+
+  const shuffled = [...cards];
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const raw = random();
+    // Clamp RNG output into [0, 1) so malformed or boundary stubs never index outside [0, i].
+    const clamped = Number.isFinite(raw)
+      ? Math.min(Math.max(raw, 0), 1 - Number.EPSILON)
+      : 0;
+    const j = Math.min(i, Math.floor(clamped * (i + 1)));
+    const temp = shuffled[i];
+    shuffled[i] = shuffled[j];
+    shuffled[j] = temp;
+  }
+
+  return shuffled;
+}
