@@ -100,3 +100,72 @@ export function applyCardOrder(
 
   return ordered;
 }
+
+/**
+ * Returns a new array containing the same cards in uniformly shuffled order
+ * using the Fisher-Yates algorithm without mutating the input array.
+ * Accepts an optional RNG returning values in `[0, 1)` for deterministic tests.
+ */
+export function shuffleCards(
+  cards: readonly Card[],
+  random: () => number = Math.random,
+): Card[] {
+  if (cards.length <= 1) {
+    return [...cards];
+  }
+
+  const shuffled = [...cards];
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const raw = random();
+    // Clamp RNG output into [0, 1) so malformed or boundary stubs never index outside [0, i].
+    const clamped = Number.isFinite(raw)
+      ? Math.min(Math.max(raw, 0), 1 - Number.EPSILON)
+      : 0;
+    const j = Math.min(i, Math.floor(clamped * (i + 1)));
+    const temp = shuffled[i];
+    shuffled[i] = shuffled[j];
+    shuffled[j] = temp;
+  }
+
+  return shuffled;
+}
+
+/**
+ * Shuffles cards independently within each retention priority tier
+ * (`review` -> `unseen` -> `mastered`) without mutating the input array and returns
+ * the resulting `sessionOrderIds`. Matches `orderCardsByPriority` overlap precedence
+ * (`review` wins over `mastered`). Accepts an optional RNG in `[0, 1)` for deterministic tests.
+ */
+export function shuffleCardsByPriority(
+  cards: readonly Card[],
+  progress: CardPriorityProgress,
+  random: () => number = Math.random,
+): string[] {
+  if (cards.length <= 1) {
+    return cards.map((card) => card.id);
+  }
+
+  const reviewSet = new Set(progress.reviewIds);
+  const masteredSet = new Set(progress.masteredIds);
+
+  const reviewCards: Card[] = [];
+  const unseenCards: Card[] = [];
+  const masteredCards: Card[] = [];
+
+  for (const card of cards) {
+    // Check review before mastered so overlapping storage payloads keep review priority consistent.
+    if (reviewSet.has(card.id)) {
+      reviewCards.push(card);
+    } else if (masteredSet.has(card.id)) {
+      masteredCards.push(card);
+    } else {
+      unseenCards.push(card);
+    }
+  }
+
+  return [
+    ...shuffleCards(reviewCards, random),
+    ...shuffleCards(unseenCards, random),
+    ...shuffleCards(masteredCards, random),
+  ].map((card) => card.id);
+}

@@ -1314,6 +1314,228 @@ describe("useConceptDeck", () => {
     }
   });
 
+  it("shuffles active filtered cards via handleShufflePass, resets card/session view, preserves mid-pass order, and no-ops on <=1 cards", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+    const playSoundSpy = vi.spyOn(sfxModule, "playSound");
+
+    try {
+      const { result } = renderHook(() => useConceptDeck(threeCards));
+
+      // Initial render must remain deterministic and never call Math.random
+      expect(randomSpy).not.toHaveBeenCalled();
+      expect(result.current.canShuffle).toBe(true);
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-web",
+        "card-db",
+        "card-cap",
+      ]);
+
+      // Move off index 0, reveal, dirty dragX, then shuffle -> rotates [card-web, card-db, card-cap] to [card-db, card-cap, card-web]
+      act(() => {
+        result.current.handleStep(1);
+        result.current.handleReveal();
+        result.current.dragX.set(70);
+      });
+      playSoundSpy.mockClear();
+
+      act(() => {
+        result.current.handleShufflePass();
+      });
+
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-db",
+        "card-cap",
+        "card-web",
+      ]);
+      expect(result.current.safeIndex).toBe(0);
+      expect(result.current.activeCard?.id).toBe("card-db");
+      expect(result.current.revealed).toBe(false);
+      expect(result.current.dragX.get()).toBe(0);
+      expect(playSoundSpy).toHaveBeenCalledWith("tick");
+      // Input cards array is never mutated
+      expect(threeCards.map((c) => c.id)).toEqual([
+        "card-web",
+        "card-db",
+        "card-cap",
+      ]);
+
+      // Mid-pass triage keeps the shuffled order stable and Undo restores it cleanly
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-db",
+        "card-cap",
+        "card-web",
+      ]);
+      expect(result.current.activeCard?.id).toBe("card-cap");
+
+      // Complete the remaining 2 cards -> Session Complete, then Shuffle starts a fresh shuffled pass
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      act(() => {
+        result.current.handleMark("review");
+      });
+      expect(result.current.isSessionComplete).toBe(true);
+
+      playSoundSpy.mockClear();
+      act(() => {
+        result.current.handleShufflePass();
+      });
+      expect(result.current.isSessionComplete).toBe(false);
+      expect(result.current.sessionSummary).toBeNull();
+      expect(result.current.safeIndex).toBe(0);
+      // Priority tiers are preserved on shuffle: review (card-web) stays first while mastered (card-db, card-cap) shuffles
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-web",
+        "card-cap",
+        "card-db",
+      ]);
+      expect(playSoundSpy).toHaveBeenCalledWith("tick");
+
+      // handleStudyAgain unlocks sessionOrderIds back to static priority order (review -> unseen -> mastered)
+      act(() => {
+        result.current.handleStudyAgain();
+      });
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-web",
+        "card-db",
+        "card-cap",
+      ]);
+
+      // Single-card filtered deck disables shuffle and treats handleShufflePass as a safe no-op
+      act(() => {
+        result.current.handleTopicChange("backend-apis");
+      });
+      expect(result.current.filteredCards).toHaveLength(1);
+      expect(result.current.canShuffle).toBe(false);
+
+      act(() => {
+        result.current.handleReveal();
+        result.current.dragX.set(-45);
+      });
+      playSoundSpy.mockClear();
+
+      act(() => {
+        result.current.handleShufflePass();
+      });
+      expect(result.current.revealed).toBe(true);
+      expect(result.current.dragX.get()).toBe(-45);
+      expect(playSoundSpy).not.toHaveBeenCalled();
+
+      // Empty filtered deck (0 cards) also disables shuffle and no-ops without playing sound
+      act(() => {
+        result.current.handleDifficultyChange("advanced");
+      });
+      expect(result.current.filteredCards).toHaveLength(0);
+      expect(result.current.canShuffle).toBe(false);
+      act(() => {
+        result.current.handleShufflePass();
+      });
+      expect(playSoundSpy).not.toHaveBeenCalled();
+    } finally {
+      randomSpy.mockRestore();
+      playSoundSpy.mockRestore();
+    }
+  });
+
+  it("preserves and restores sessionOrderIds on Undo both when triaging after a shuffle and when shuffling after a triage, plus in-place search jumps", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+
+    try {
+      const { result } = renderHook(() => useConceptDeck(threeCards));
+
+      // 1. Triage AFTER a shuffle -> Undo keeps the shuffled sessionOrderIds intact without bumping revealFocusSignal
+      act(() => {
+        result.current.handleShufflePass();
+      });
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-db",
+        "card-cap",
+        "card-web",
+      ]);
+
+      // In-place Quick Search jump resolves against the active shuffled order
+      act(() => {
+        result.current.handleJumpToCard("card-web");
+      });
+      expect(result.current.safeIndex).toBe(2);
+      expect(result.current.activeCard?.id).toBe("card-web");
+
+      act(() => {
+        result.current.handleJumpToCard("card-db");
+      });
+      expect(result.current.safeIndex).toBe(0);
+
+      act(() => {
+        result.current.handleReveal();
+      });
+      const focusSignalAfterReveal = result.current.revealFocusSignal;
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      expect(result.current.activeCard?.id).toBe("card-cap");
+
+      act(() => {
+        result.current.handleUndo();
+      });
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-db",
+        "card-cap",
+        "card-web",
+      ]);
+      expect(result.current.safeIndex).toBe(0);
+      expect(result.current.activeCard?.id).toBe("card-db");
+      expect(result.current.revealed).toBe(true);
+      expect(result.current.revealFocusSignal).toBe(focusSignalAfterReveal);
+      expect(result.current.progress.masteredIds).toEqual([]);
+
+      // 2. Shuffle AFTER a triage -> Undo restores the pre-triage sessionOrderIds, index, and prior sessionTriage
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      act(() => {
+        result.current.handleReveal();
+      });
+      act(() => {
+        result.current.handleMark("review");
+      });
+      expect(result.current.safeIndex).toBe(2);
+      expect(result.current.activeCard?.id).toBe("card-web");
+
+      // Mid-pass shuffle re-buckets by live priority (card-cap review -> card-web unseen -> card-db mastered)
+      act(() => {
+        result.current.handleShufflePass();
+      });
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-cap",
+        "card-web",
+        "card-db",
+      ]);
+      expect(result.current.safeIndex).toBe(0);
+
+      // Undoing the pre-shuffle triage restores the previous shuffled pass at index 1 (card-cap) with card-db still counted in sessionTriage
+      act(() => {
+        result.current.handleUndo();
+      });
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-db",
+        "card-cap",
+        "card-web",
+      ]);
+      expect(result.current.safeIndex).toBe(1);
+      expect(result.current.activeCard?.id).toBe("card-cap");
+      expect(result.current.revealed).toBe(true);
+      expect(result.current.progress.masteredIds).toEqual(["card-db"]);
+      expect(result.current.progress.reviewIds).toEqual([]);
+    } finally {
+      randomSpy.mockRestore();
+    }
+  });
+
   it("isolates mastered cards, handles mid-queue review removal without skipping, completes mastered-cleared, and restores on Undo", () => {
     const threeCards = [...TEST_CARDS, CAP_CARD];
     window.localStorage.setItem(

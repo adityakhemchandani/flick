@@ -44,6 +44,10 @@ export function DeckShortcutsSidebar() {
             <Kbd>Z</Kbd>
           </li>
           <li className="flex items-center justify-between">
+            <span>Shuffle pass</span>
+            <Kbd>S</Kbd>
+          </li>
+          <li className="flex items-center justify-between">
             <span>Mute sound</span>
             <Kbd>M</Kbd>
           </li>

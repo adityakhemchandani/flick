@@ -5,6 +5,8 @@ import {
   applyCardOrder,
   getCardPriorityTier,
   orderCardsByPriority,
+  shuffleCards,
+  shuffleCardsByPriority,
 } from "./priority";
 import { EMPTY_PROGRESS } from "./storage";
 
@@ -123,5 +125,115 @@ describe("applyCardOrder", () => {
       "card-db",
       "card-raft",
     ]);
+  });
+});
+
+describe("shuffleCards", () => {
+  it("shuffles cards deterministically with a supplied RNG without mutating the input array", () => {
+    // Fisher-Yates from i=3..1 with random()=0 rotates index 0 to the end: [1, 2, 3, 0]
+    const shuffled = shuffleCards(FOUR_CARDS, () => 0);
+
+    expect(shuffled.map((card) => card.id)).toEqual([
+      "card-db",
+      "card-cap",
+      "card-raft",
+      "card-web",
+    ]);
+    expect(shuffled).not.toBe(FOUR_CARDS);
+    // Input array stays untouched
+    expect(FOUR_CARDS.map((card) => card.id)).toEqual([
+      "card-web",
+      "card-db",
+      "card-cap",
+      "card-raft",
+    ]);
+
+    // Deterministic seeded sequence preserves exact card set
+    const values = [0.5, 0.2, 0.9];
+    let step = 0;
+    const seeded = shuffleCards(FOUR_CARDS, () => values[step++] ?? 0);
+    expect(seeded).toHaveLength(FOUR_CARDS.length);
+    expect([...seeded.map((c) => c.id)].sort()).toEqual(
+      [...FOUR_CARDS.map((c) => c.id)].sort(),
+    );
+  });
+
+  it("handles empty, single-card, and out-of-range or NaN RNG outputs safely", () => {
+    expect(shuffleCards([], () => 0)).toEqual([]);
+    expect(shuffleCards([CAP_CARD], () => 0).map((c) => c.id)).toEqual([
+      "card-cap",
+    ]);
+
+    const boundaryValues = [1, -0.5, Number.NaN];
+    let idx = 0;
+    const clamped = shuffleCards(FOUR_CARDS, () => boundaryValues[idx++] ?? 1);
+    expect(clamped).toHaveLength(FOUR_CARDS.length);
+    expect([...clamped.map((c) => c.id)].sort()).toEqual(
+      [...FOUR_CARDS.map((c) => c.id)].sort(),
+    );
+  });
+});
+
+describe("shuffleCardsByPriority", () => {
+  it("shuffles within review -> unseen -> mastered tiers without mixing tiers or mutating input", () => {
+    const sixCards: readonly Card[] = [
+      ...FOUR_CARDS,
+      { ...CAP_CARD, id: "card-5", title: "Consistent Hashing" },
+      { ...CAP_CARD, id: "card-6", title: "Circuit Breaker" },
+    ];
+
+    const shuffledIds = shuffleCardsByPriority(
+      sixCards,
+      {
+        reviewIds: ["card-cap", "card-6"],
+        masteredIds: ["card-web", "card-5"],
+      },
+      () => 0,
+    );
+
+    // Each 2-card tier rotates [a, b] -> [b, a] while keeping strict review -> unseen -> mastered tier order
+    expect(shuffledIds).toEqual([
+      "card-6", // review
+      "card-cap", // review
+      "card-raft", // unseen
+      "card-db", // unseen
+      "card-5", // mastered
+      "card-web", // mastered
+    ]);
+    // Input array is never mutated
+    expect(sixCards.map((c) => c.id)).toEqual([
+      "card-web",
+      "card-db",
+      "card-cap",
+      "card-raft",
+      "card-5",
+      "card-6",
+    ]);
+  });
+
+  it("gives review precedence over mastered on overlapping progress IDs, ignores stale/duplicate IDs, and handles <=1 cards or non-finite RNG values", () => {
+    const shuffledIds = shuffleCardsByPriority(
+      FOUR_CARDS,
+      {
+        masteredIds: ["card-web", "card-cap", "stale-mastered", "card-web"],
+        reviewIds: ["stale-review", "card-cap", "card-raft", "card-raft"],
+      },
+      () => Number.POSITIVE_INFINITY,
+    );
+
+    // Non-finite RNG values clamp safely to 0 without dropping or duplicating cards
+    expect(shuffledIds).toEqual([
+      "card-raft", // review (2nd -> 1st)
+      "card-cap", // review (1st -> 2nd, review beats mastered on overlap)
+      "card-db", // unseen
+      "card-web", // mastered
+    ]);
+    expect(
+      shuffleCardsByPriority(FOUR_CARDS, EMPTY_PROGRESS, () => Number.NEGATIVE_INFINITY),
+    ).toEqual(["card-db", "card-cap", "card-raft", "card-web"]);
+    expect(shuffleCardsByPriority([], EMPTY_PROGRESS, () => 0)).toEqual([]);
+    expect(
+      shuffleCardsByPriority([CAP_CARD], EMPTY_PROGRESS, () => 0),
+    ).toEqual(["card-cap"]);
   });
 });

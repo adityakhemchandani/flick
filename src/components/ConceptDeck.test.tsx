@@ -1676,6 +1676,165 @@ describe("ConceptDeck", () => {
     }
   });
 
+  it("hydrates Shuffle Pass deterministically without Math.random and supports desktop, mobile, S shortcut, and <=1 card guards", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+
+    const serverHtml = renderToString(<ConceptDeck cards={threeCards} />);
+    expect(randomSpy).not.toHaveBeenCalled();
+    expect(serverHtml).toContain("Shuffle pass");
+
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={threeCards} />);
+      });
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+      expect(randomSpy).not.toHaveBeenCalled();
+      expect(
+        within(container).getByText("Idempotent HTTP Methods"),
+      ).toBeInTheDocument();
+
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+
+      // Reveal first card, then click desktop Shuffle pass -> collapses reveal and rotates to PostgreSQL MVCC
+      fireEvent.click(
+        within(container).getByRole("button", { name: "Reveal explanation" }),
+      );
+      expect(
+        within(container).getByText(
+          "Repeating PUT yields the same server state.",
+        ),
+      ).toBeInTheDocument();
+
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: "Shuffle pass" }),
+      );
+      const mvccArticle = getCardArticle("PostgreSQL MVCC");
+      expect(mvccArticle).toBeInTheDocument();
+      expect(
+        within(mvccArticle).getByRole("button", { name: "Reveal explanation" }),
+      ).toBeInTheDocument();
+
+      // Click mobile Shuffle -> rotates to CAP Theorem
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "Shuffle pass" }),
+      );
+      expect(getCardArticle("CAP Theorem")).toBeInTheDocument();
+
+      // Press S shortcut -> rotates back to Idempotent HTTP Methods
+      fireEvent.keyDown(window, { key: "s" });
+      expect(getCardArticle("Idempotent HTTP Methods")).toBeInTheDocument();
+
+      // Narrow to a single-card topic -> both Shuffle buttons are disabled and S is inert
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: /Backend & APIs/i }),
+      );
+      expect(
+        within(desktop).getByRole("button", { name: "Shuffle pass" }),
+      ).toBeDisabled();
+      expect(
+        within(mobile).getByRole("button", { name: "Shuffle pass" }),
+      ).toBeDisabled();
+
+      const singleCardArticle = getCardArticle("Idempotent HTTP Methods");
+      fireEvent.click(
+        within(singleCardArticle).getByRole("button", {
+          name: "Reveal explanation",
+        }),
+      );
+      fireEvent.keyDown(window, { key: "s" });
+      expect(
+        within(singleCardArticle).getByText(
+          "Repeating PUT yields the same server state.",
+        ),
+      ).toBeInTheDocument();
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+      randomSpy.mockRestore();
+    }
+  });
+
+  it("starts a fresh priority-tier-preserving shuffled pass via S from SessionSummaryCard and disables S when a cleared queue leaves 0 cards", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+
+    try {
+      render(<ConceptDeck cards={threeCards} />);
+
+      // Complete all 3 cards: card-web -> review, card-db -> mastered, card-cap -> mastered
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      fireEvent.keyDown(window, { key: "1" });
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      fireEvent.keyDown(window, { key: "2" });
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      fireEvent.keyDown(window, { key: "2" });
+
+      expect(
+        screen.getByRole("heading", { name: "Session complete" }),
+      ).toBeInTheDocument();
+
+      // Pressing S from SessionSummaryCard starts a fresh shuffled pass preserving review tier first (Idempotent HTTP Methods)
+      // while shuffling mastered cards behind it (CAP Theorem before PostgreSQL MVCC)
+      fireEvent.keyDown(window, { key: "S" });
+      expect(
+        screen.queryByRole("heading", { name: "Session complete" }),
+      ).not.toBeInTheDocument();
+      expect(getCardArticle("Idempotent HTTP Methods")).toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      expect(getCardArticle("CAP Theorem")).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      expect(getCardArticle("PostgreSQL MVCC")).toBeInTheDocument();
+
+      // Switch to Needs review (1 card: Idempotent HTTP Methods) and master it -> Review queue cleared (0 cards)
+      const desktop = screen.getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = screen.getByRole("region", { name: "Deck filters" });
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: /Needs review/i }),
+      );
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      fireEvent.keyDown(window, { key: "2" });
+
+      expect(
+        screen.getByRole("heading", { name: "Review queue cleared" }),
+      ).toBeInTheDocument();
+      expect(
+        within(desktop).getByRole("button", { name: "Shuffle pass" }),
+      ).toBeDisabled();
+      expect(
+        within(mobile).getByRole("button", { name: "Shuffle pass" }),
+      ).toBeDisabled();
+
+      // Pressing S on an empty cleared queue is a clean no-op
+      fireEvent.keyDown(window, { key: "s" });
+      expect(
+        screen.getByRole("heading", { name: "Review queue cleared" }),
+      ).toBeInTheDocument();
+    } finally {
+      randomSpy.mockRestore();
+    }
+  });
+
   it("hydrates Mastered queue deterministically, isolates mastered cards, handles review demotion + Undo, and clears cleanly", () => {
     const threeCards = [...TEST_CARDS, CAP_CARD];
     window.localStorage.setItem(

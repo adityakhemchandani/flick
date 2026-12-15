@@ -2,7 +2,11 @@
 
 import { useCallback, useState } from "react";
 import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
-import { applyCardOrder, orderCardsByPriority } from "@/lib/progress/priority";
+import {
+  applyCardOrder,
+  orderCardsByPriority,
+  shuffleCardsByPriority,
+} from "@/lib/progress/priority";
 import type { ProgressState } from "@/lib/progress/storage";
 import type { StatusFilter, TopicStats } from "./constants";
 import {
@@ -53,6 +57,7 @@ export function useDeckFilters(
     progress,
   });
   const peekCount = Math.min(3, Math.max(0, filteredCards.length - 1));
+  const canShuffle = filteredCards.length > 1;
   const hasActiveFilters =
     selectedTopic !== "all" ||
     selectedDifficulty !== "all" ||
@@ -95,6 +100,16 @@ export function useDeckFilters(
     );
   }, [orderedCards]);
 
+  const shuffleFilteredOrder = useCallback(() => {
+    if (filteredCards.length <= 1) {
+      return false;
+    }
+    // Shuffle within each priority tier (review -> unseen -> mastered) into sessionOrderIds
+    // on explicit user action only so SSR hydration stays deterministic and mid-pass triage stays stable.
+    setSessionOrderIds(shuffleCardsByPriority(filteredCards, progress));
+    return true;
+  }, [filteredCards, progress]);
+
   const resolveJump = useCallback(
     (cardId: string, isSessionComplete: boolean) =>
       resolveDeckJump(
@@ -118,6 +133,7 @@ export function useDeckFilters(
     topics,
     filteredCards,
     peekCount,
+    canShuffle,
     hasActiveFilters,
     hasProgress,
     masteredCount,
@@ -130,6 +146,7 @@ export function useDeckFilters(
     setSelectedDifficulty,
     setSessionOrderIds,
     lockSessionOrder,
+    shuffleFilteredOrder,
     resolveJump,
     toggleStatusFilter,
     applyFilters,
