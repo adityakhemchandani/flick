@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import {
   MAX_BACKUP_BYTES,
   buildBackupFilename,
+  formatBackupImportMessage,
   type ProgressBackupParseResult,
 } from "@/lib/progress/backup";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,11 @@ export interface ProgressBackupControlProps {
   onImportBackup: (rawJson: string) => ProgressBackupParseResult;
   /** Visual density matching the desktop sidebar or end-of-session summary card. */
   layout?: "sidebar" | "summary";
+  /**
+   * When true, omits inline import-success `role="status"` feedback because a persistent
+   * parent surface (such as `BackupStatusBanner`) announces the restored summary instead.
+   */
+  suppressImportSuccessFeedback?: boolean;
 }
 
 interface BackupFeedback {
@@ -81,6 +87,7 @@ export function ProgressBackupControl({
   onExportBackup,
   onImportBackup,
   layout = "sidebar",
+  suppressImportSuccessFeedback = false,
 }: ProgressBackupControlProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [feedback, setFeedback] = useState<BackupFeedback | null>(null);
@@ -136,11 +143,15 @@ export function ProgressBackupControl({
         return;
       }
 
-      const { masteredIds, reviewIds } = result.data.progress;
-      const { streakDays } = result.data.streak;
+      if (suppressImportSuccessFeedback) {
+        // Clear any prior inline error/export notice so the parent deck banner is the sole status surface.
+        setFeedback(null);
+        return;
+      }
+
       setFeedback({
         kind: "success",
-        message: `Backup imported (${masteredIds.length} mastered, ${reviewIds.length} review, ${streakDays}d streak).`,
+        message: formatBackupImportMessage(result.data),
       });
     } catch {
       setFeedback({

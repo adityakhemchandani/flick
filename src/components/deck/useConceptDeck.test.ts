@@ -1809,7 +1809,7 @@ describe("useConceptDeck", () => {
     }
   });
 
-  it("handles unknown card IDs on import while deterministically unlocking sessionOrderIds, resetting sessionTriage, and disabling stale Undo", () => {
+  it("filters unknown card IDs on import, updates backupImportNotice with filtered counts, unlocks sessionOrderIds, and clears notice on dismiss/reset/error", () => {
     const today = getLocalDateString();
     const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
     const playSpy = vi.spyOn(sfxModule, "playSound").mockImplementation(() => {});
@@ -1817,6 +1817,7 @@ describe("useConceptDeck", () => {
     try {
       const threeCards = [...TEST_CARDS, CAP_CARD];
       const { result } = renderHook(() => useConceptDeck(threeCards));
+      expect(result.current.backupImportNotice).toBeNull();
 
       // Deterministically lock shuffled sessionOrderIds to [card-db, card-cap, card-web] and record 1 triage
       act(() => {
@@ -1833,12 +1834,12 @@ describe("useConceptDeck", () => {
       });
       expect(result.current.undoSnapshot).not.toBeNull();
 
-      // Import backup containing unknown card IDs + overlap (card-cap in both masteredIds and reviewIds -> review wins)
+      // Import backup containing unknown card IDs + duplicate + overlap (card-cap in both masteredIds and reviewIds -> review wins)
       const payloadWithUnknowns = serializeProgressBackup(
         {
-          masteredIds: ["unknown-mastered-1", "card-db", "card-cap"],
-          reviewIds: ["unknown-review-99", "card-cap"],
-          bookmarkedIds: ["unknown-bookmark-7", "card-web"],
+          masteredIds: ["unknown-mastered-1", "card-db", "card-db", "card-cap"],
+          reviewIds: ["unknown-review-99", "card-cap", "card-cap"],
+          bookmarkedIds: ["unknown-bookmark-7", "card-web", "card-web"],
         },
         {
           lastActiveDate: today,
@@ -1848,18 +1849,33 @@ describe("useConceptDeck", () => {
         "2026-04-15T12:00:00.000Z",
       );
 
+      let importResult: ReturnType<typeof result.current.handleImportBackup> | null =
+        null;
       act(() => {
-        result.current.handleImportBackup(payloadWithUnknowns);
+        importResult = result.current.handleImportBackup(payloadWithUnknowns);
       });
 
-      // Unknown IDs remain persisted in progress while reviewIds wins overlap on card-cap
-      expect(result.current.progress).toEqual({
-        masteredIds: ["unknown-mastered-1", "card-db"],
-        reviewIds: ["unknown-review-99", "card-cap"],
-        bookmarkedIds: ["unknown-bookmark-7", "card-web"],
+      // Unknown IDs are stripped before persisting and returning, while reviewIds wins overlap on card-cap
+      const expectedFilteredProgress = {
+        masteredIds: ["card-db"],
+        reviewIds: ["card-cap"],
+        bookmarkedIds: ["card-web"],
+      };
+      expect(importResult).toMatchObject({
+        ok: true,
+        data: { progress: expectedFilteredProgress },
       });
+      expect(result.current.progress).toEqual(expectedFilteredProgress);
+      expect(
+        JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? "{}"),
+      ).toEqual(expectedFilteredProgress);
 
-      // Active deck counts intersect strictly with active cards (no inflation from unknown IDs)
+      // Persistent deck-level confirmation reflects filtered active counts, not raw backup counts
+      expect(result.current.backupImportNotice).toBe(
+        "Backup imported (1 mastered, 1 review, 3d streak).",
+      );
+
+      // Active deck counts match filtered persisted progress
       expect(result.current.masteredCount).toBe(1);
       expect(result.current.reviewCount).toBe(1);
       expect(result.current.bookmarkedCount).toBe(1);
@@ -1880,10 +1896,61 @@ describe("useConceptDeck", () => {
       });
       expect(playSpy).not.toHaveBeenCalled();
       expect(result.current.dailyStreak.streakDays).toBe(3);
-      expect(result.current.progress.reviewIds).toEqual([
-        "unknown-review-99",
-        "card-cap",
-      ]);
+      expect(result.current.progress.reviewIds).toEqual(["card-cap"]);
+
+      // Dismiss clears the banner notice explicitly
+      act(() => {
+        result.current.dismissBackupNotice();
+      });
+      expect(result.current.backupImportNotice).toBeNull();
+
+      // Re-importing a payload containing ONLY unknown card IDs yields 0 mastered/review while preserving streak
+      const allUnknownPayload = serializeProgressBackup(
+        {
+          masteredIds: ["legacy-1"],
+          reviewIds: ["legacy-2"],
+          bookmarkedIds: ["legacy-3"],
+        },
+        {
+          lastActiveDate: today,
+          todayCount: 1,
+          streakDays: 4,
+        },
+        "2026-04-15T12:00:00.000Z",
+      );
+      act(() => {
+        result.current.handleImportBackup(allUnknownPayload);
+      });
+      expect(result.current.progress).toEqual(EMPTY_PROGRESS);
+      expect(result.current.backupImportNotice).toBe(
+        "Backup imported (0 mastered, 0 review, 4d streak).",
+      );
+
+      // Failed import clears any stale deck-level import confirmation notice
+      act(() => {
+        result.current.handleImportBackup("{invalid-json");
+      });
+      expect(result.current.backupImportNotice).toBeNull();
+
+      // Re-import then export clears the persistent import notice before resetting progress
+      act(() => {
+        result.current.handleImportBackup(payloadWithUnknowns);
+      });
+      expect(result.current.backupImportNotice).toBe(
+        "Backup imported (1 mastered, 1 review, 3d streak).",
+      );
+      act(() => {
+        result.current.handleExportBackup();
+      });
+      expect(result.current.backupImportNotice).toBeNull();
+
+      // Re-import then reset progress clears the notice too
+      act(() => {
+        result.current.handleImportBackup(payloadWithUnknowns);
+      });
+      expect(result.current.backupImportNotice).toBe(
+        "Backup imported (1 mastered, 1 review, 3d streak).",
+      );
 
       // Triaging 2 of 3 cards after import proves pre-import sessionTriage was reset (pass needs all 3 active cards)
       act(() => {
@@ -1899,6 +1966,11 @@ describe("useConceptDeck", () => {
       });
       expect(result.current.isSessionComplete).toBe(true);
       expect(result.current.sessionSummary?.totalTriaged).toBe(3);
+
+      act(() => {
+        result.current.handleResetProgress();
+      });
+      expect(result.current.backupImportNotice).toBeNull();
     } finally {
       randomSpy.mockRestore();
       playSpy.mockRestore();

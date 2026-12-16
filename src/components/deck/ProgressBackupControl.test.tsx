@@ -3,6 +3,7 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConceptDeck } from "@/components/ConceptDeck";
+import { BackupStatusBanner } from "@/components/deck/BackupStatusBanner";
 import { DeckFiltersSidebar } from "@/components/deck/DeckFiltersSidebar";
 import { ProgressBackupControl } from "@/components/deck/ProgressBackupControl";
 import { SessionSummaryCard } from "@/components/deck/SessionSummaryCard";
@@ -218,16 +219,79 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
     ).toBeInTheDocument();
   });
 
-  it("imports valid backup in ConceptDeck, updates stores/UI, clears summary, and leaves storage untouched on invalid files", async () => {
+  it("renders BackupStatusBanner cleanly with role='status', aria-hidden icons, and dismiss action", () => {
+    const onDismiss = vi.fn();
+    const { rerender } = render(
+      <BackupStatusBanner message={null} onDismiss={onDismiss} />,
+    );
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    rerender(
+      <BackupStatusBanner
+        message="Backup imported (1 mastered, 1 review, 5d streak)."
+        onDismiss={onDismiss}
+      />,
+    );
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(
+      "Backup imported (1 mastered, 1 review, 5d streak).",
+    );
+    for (const svg of status.querySelectorAll("svg")) {
+      expect(svg).toHaveAttribute("aria-hidden", "true");
+    }
+
+    fireEvent.click(
+      within(status).getByRole("button", { name: "Dismiss backup confirmation" }),
+    );
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears inline alerts without rendering a duplicate inline status when suppressImportSuccessFeedback is enabled", async () => {
+    const onImportBackup = vi.fn((raw: string) => parseProgressBackup(raw));
+
+    render(
+      <ProgressBackupControl
+        onExportBackup={() => "{}"}
+        onImportBackup={onImportBackup}
+        suppressImportSuccessFeedback
+      />,
+    );
+
+    const fileInput = screen.getByLabelText("Import backup JSON file");
+    fireEvent.change(fileInput, {
+      target: { files: [createJsonFile("{bad")] },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /not valid JSON/i,
+    );
+
+    const validJson = serializeProgressBackup(
+      { masteredIds: ["card-web"], reviewIds: [], bookmarkedIds: [] },
+      { lastActiveDate: "2026-04-15", todayCount: 1, streakDays: 2 },
+      "2026-04-15T12:00:00.000Z",
+    );
+    fireEvent.change(fileInput, {
+      target: { files: [createJsonFile(validJson)] },
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("imports valid backup in ConceptDeck, filters unknown IDs, surfaces a single deck-level status banner, and leaves storage untouched on invalid files", async () => {
     const today = getLocalDateString();
     render(<ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />);
 
     const desktop = screen.getByRole("complementary", {
       name: "Topics and filters",
     });
+    const main = screen.getByRole("main");
     const fileInput = within(desktop).getByLabelText("Import backup JSON file");
 
-    // Invalid JSON leaves localStorage untouched and shows alert
+    // Invalid JSON leaves localStorage untouched and shows inline alert
     fireEvent.change(fileInput, {
       target: { files: [createJsonFile("not valid json")] },
     });
@@ -237,12 +301,12 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
     expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
     expect(window.localStorage.getItem(STREAK_STORAGE_KEY)).toBeNull();
 
-    // Valid backup with overlap restores normalized progress and streak into UI
+    // Valid backup with overlap and unknown IDs restores filtered normalized progress and streak
     const validPayload = serializeProgressBackup(
       {
-        masteredIds: ["card-web", "card-db"],
-        reviewIds: ["card-db"],
-        bookmarkedIds: ["card-cap"],
+        masteredIds: ["card-web", "card-db", "stale-unknown-mastered"],
+        reviewIds: ["card-db", "stale-unknown-review"],
+        bookmarkedIds: ["card-cap", "stale-unknown-bookmark"],
       },
       {
         lastActiveDate: today,
@@ -257,10 +321,13 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
     });
 
     await waitFor(() => {
-      expect(within(desktop).getByRole("status")).toHaveTextContent(
+      expect(within(main).getByRole("status")).toHaveTextContent(
         /Backup imported \(1 mastered, 1 review, 5d streak\)\./i,
       );
     });
+    // Single status banner in main (no duplicate inline status in sidebar, and prior alert cleared)
+    expect(within(desktop).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(desktop).queryByRole("status")).not.toBeInTheDocument();
 
     expect(
       JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? "{}"),
@@ -281,9 +348,15 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
     expect(
       screen.getByRole("heading", { name: "PostgreSQL MVCC" }),
     ).toBeInTheDocument();
+
+    // Dismissing the deck-level confirmation removes the status banner
+    fireEvent.click(
+      within(main).getByRole("button", { name: "Dismiss backup confirmation" }),
+    );
+    expect(within(main).queryByRole("status")).not.toBeInTheDocument();
   });
 
-  it("exits SessionSummaryCard cleanly when importing a valid backup from the summary view", async () => {
+  it("exits SessionSummaryCard cleanly, filters unknown IDs, and preserves the deck-level import status banner after restartPass()", async () => {
     const today = getLocalDateString();
     render(<ConceptDeck cards={TEST_CARDS} />);
 
@@ -301,11 +374,29 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
       "Import backup JSON file",
     );
 
+    // Invalid JSON from SessionSummaryCard keeps summary mounted, shows inline alert, and leaves storage untouched
+    fireEvent.change(summaryFileInput, {
+      target: { files: [createJsonFile("{bad-summary-json")] },
+    });
+    expect(await within(summary).findByRole("alert")).toHaveTextContent(
+      /not valid JSON/i,
+    );
+    expect(
+      screen.getByRole("article", { name: "Session complete" }),
+    ).toBeInTheDocument();
+    expect(
+      JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? "{}"),
+    ).toEqual({
+      masteredIds: ["card-web", "card-db"],
+      reviewIds: [],
+      bookmarkedIds: [],
+    });
+
     const payload = serializeProgressBackup(
       {
-        masteredIds: [],
-        reviewIds: ["card-db"],
-        bookmarkedIds: [],
+        masteredIds: ["unknown-legacy-mastered"],
+        reviewIds: ["card-db", "unknown-legacy-review"],
+        bookmarkedIds: ["unknown-legacy-bookmark"],
       },
       {
         lastActiveDate: today,
@@ -324,10 +415,27 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
         screen.queryByRole("article", { name: "Session complete" }),
       ).not.toBeInTheDocument();
     });
+    // Confirmation survives SessionSummaryCard unmounting and reflects active-card-filtered counts
+    const main = screen.getByRole("main");
+    expect(within(main).getByRole("status")).toHaveTextContent(
+      /Backup imported \(0 mastered, 1 review, 7d streak\)\./i,
+    );
+    expect(
+      JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? "{}"),
+    ).toEqual({
+      masteredIds: [],
+      reviewIds: ["card-db"],
+      bookmarkedIds: [],
+    });
     expect(
       screen.getByRole("heading", { name: "PostgreSQL MVCC" }),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/7-day streak/i).length).toBeGreaterThan(0);
+
+    fireEvent.click(
+      within(main).getByRole("button", { name: "Dismiss backup confirmation" }),
+    );
+    expect(within(main).queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("hydrates ConceptDeck backup controls deterministically from SSR without mismatch warnings", async () => {

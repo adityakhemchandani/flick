@@ -7,16 +7,15 @@ import {
   markCardStatus, saveProgress, subscribeProgress, toggleBookmark,
 } from "@/lib/progress/storage";
 import { playSound } from "@/lib/sound";
-import type {
-  SessionCompleteReason, SessionTriageMap, StatusFilter, UndoSnapshot,
-} from "./constants";
+import type { StatusFilter, UndoSnapshot } from "./constants";
 import { resolveRestoredUndo } from "./filterDeckCards";
-import { buildSessionSummary, resolveSessionTriageTransition } from "./sessionSummary";
+import { resolveSessionTriageTransition } from "./sessionSummary";
 import { useCardNotes } from "./useCardNotes";
 import { useDeckBackup } from "./useDeckBackup";
 import { useDeckCardView } from "./useDeckCardView";
 import { useDeckFilters } from "./useDeckFilters";
 import { useDeckKeyboardShortcuts } from "./useDeckKeyboardShortcuts";
+import { useDeckSession } from "./useDeckSession";
 import { useStudyStreak } from "./useStudyStreak";
 
 /**
@@ -37,9 +36,6 @@ export function useConceptDeck(
   options: UseConceptDeckOptions = {},
 ) {
   const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(null);
-  const [sessionTriage, setSessionTriage] = useState<SessionTriageMap>({});
-  const [sessionCompleteReason, setSessionCompleteReason] =
-    useState<SessionCompleteReason | null>(null);
 
   // useSyncExternalStore keeps SSR hydration deterministic and avoids React 19
   // set-state-in-effect warnings when reading persisted localStorage progress.
@@ -58,7 +54,11 @@ export function useConceptDeck(
     weakestTopic, canStudyWeakestTopic, canShuffle,
   } = filterState;
 
-  const isSessionComplete = sessionCompleteReason !== null;
+  const {
+    sessionTriage, sessionCompleteReason, isSessionComplete, sessionSummary,
+    setSessionTriage, setSessionCompleteReason, resetSession, clearSessionState,
+    restoreSession,
+  } = useDeckSession(setSessionOrderIds);
   const {
     safeIndex, activeCard, revealed, revealFocusSignal, dragX, nextCardScale,
     resetCardView, restoreCardView, handleStep, handleReveal,
@@ -67,13 +67,6 @@ export function useConceptDeck(
     notes, activeCardNote, isNoteEditorOpen, noteEditorFocusSignal,
     handleOpenNoteEditor, handleCloseNoteEditor, handleSaveNote, handleDeleteNote,
   } = useCardNotes(isSessionComplete ? undefined : activeCard?.id, revealed);
-
-  const resetSession = useCallback(() => {
-    setSessionTriage({});
-    setSessionCompleteReason(null);
-    // Unlock session order so the new pass re-prioritizes cards from live progress.
-    setSessionOrderIds(null);
-  }, [setSessionOrderIds]);
 
   const restartPass = useCallback(() => {
     resetSession();
@@ -98,24 +91,31 @@ export function useConceptDeck(
     restartPass();
   }, [clearFilters, restartPass]);
 
-  const handleResetProgress = useCallback(() => {
-    // Clear only card progress (mastery, review, bookmarks); preserve daily streak, sound, and theme settings.
-    saveProgress(EMPTY_PROGRESS);
-    setUndoSnapshot(null);
-    clearFilters();
-    restartPass();
-    playSound("tick");
-  }, [clearFilters, restartPass]);
-
   const handleBackupRestored = useCallback(() => {
     setUndoSnapshot(null);
     restartPass();
   }, [restartPass]);
 
-  const { handleExportBackup, handleImportBackup } = useDeckBackup({
+  const {
+    backupImportNotice,
+    dismissBackupNotice,
+    handleExportBackup,
+    handleImportBackup,
+  } = useDeckBackup({
+    cards,
     restoreStreak,
     onRestored: handleBackupRestored,
   });
+
+  const handleResetProgress = useCallback(() => {
+    // Clear only card progress (mastery, review, bookmarks); preserve daily streak, sound, and theme settings.
+    saveProgress(EMPTY_PROGRESS);
+    setUndoSnapshot(null);
+    dismissBackupNotice();
+    clearFilters();
+    restartPass();
+    playSound("tick");
+  }, [clearFilters, dismissBackupNotice, restartPass]);
 
   const handleStudyReviewQueue = useCallback(() => {
     // Clear topic/difficulty narrowing so every card in progress.reviewIds is immediately reachable.
@@ -140,11 +140,10 @@ export function useConceptDeck(
   const handleShufflePass = useCallback(() => {
     if (!shuffleFilteredOrder()) return;
     // Start a fresh pass over the shuffled filtered cards so stale triage or completion state is cleared.
-    setSessionTriage({});
-    setSessionCompleteReason(null);
+    clearSessionState();
     resetCardView();
     playSound("tick");
-  }, [resetCardView, shuffleFilteredOrder]);
+  }, [clearSessionState, resetCardView, shuffleFilteredOrder]);
 
   const handleJumpToCard = useCallback(
     (cardId: string) => {
@@ -207,7 +206,7 @@ export function useConceptDeck(
     [
       activeCard, filteredCards, handleStep, lockSessionOrder, progress, recordTriage,
       resetCardView, revealed, safeIndex, selectedDifficulty, selectedTopic, sessionOrderIds,
-      sessionTriage, statusFilter,
+      sessionTriage, setSessionCompleteReason, setSessionTriage, statusFilter,
     ],
   );
 
@@ -244,15 +243,10 @@ export function useConceptDeck(
       statusFilter: undoSnapshot.statusFilter,
     });
     restoreCardView(clampedIndex, undoSnapshot.revealed);
-    setSessionTriage(undoSnapshot.sessionTriage);
+    restoreSession(undoSnapshot.sessionTriage);
     setSessionOrderIds(undoSnapshot.sessionOrderIds);
-    setSessionCompleteReason(null);
     setUndoSnapshot(null);
-  }, [applyFilters, cards, progress.bookmarkedIds, restoreCardView, restoreStreak, setSessionOrderIds, undoSnapshot]);
-
-  const sessionSummary = sessionCompleteReason
-    ? buildSessionSummary(sessionTriage, sessionCompleteReason)
-    : null;
+  }, [applyFilters, cards, progress.bookmarkedIds, restoreCardView, restoreSession, restoreStreak, setSessionOrderIds, undoSnapshot]);
 
   useDeckKeyboardShortcuts({
     hasActiveCard: Boolean(activeCard) && !isSessionComplete,
@@ -278,11 +272,11 @@ export function useConceptDeck(
     ...filterState, revealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
     progress, notes, activeCardNote, isNoteEditorOpen, noteEditorFocusSignal,
     dailyStreak, safeIndex, activeCard, isBookmarked, isMastered, isReview,
-    isSessionComplete, sessionSummary, handleTopicChange, handleDifficultyChange,
-    handleStatusFilter, handleResetFilters, handleResetProgress, handleExportBackup,
-    handleImportBackup, handleStudyReviewQueue, handleStudyWeakestTopic, handleStudyAgain,
-    handleShufflePass, handleJumpToCard, handleStep, handleMark, handleBookmark,
-    handleOpenNoteEditor, handleCloseNoteEditor, handleSaveNote, handleDeleteNote,
-    handleUndo, handleReveal,
+    isSessionComplete, sessionSummary, backupImportNotice, dismissBackupNotice,
+    handleTopicChange, handleDifficultyChange, handleStatusFilter, handleResetFilters,
+    handleResetProgress, handleExportBackup, handleImportBackup, handleStudyReviewQueue,
+    handleStudyWeakestTopic, handleStudyAgain, handleShufflePass, handleJumpToCard,
+    handleStep, handleMark, handleBookmark, handleOpenNoteEditor, handleCloseNoteEditor,
+    handleSaveNote, handleDeleteNote, handleUndo, handleReveal,
   };
 }
