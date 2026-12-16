@@ -2,6 +2,7 @@ import { useId } from "react";
 import { RotateCcw, Shuffle, Target } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { Difficulty, Topic } from "@/lib/cards/schema";
+import type { ProgressBackupParseResult } from "@/lib/progress/backup";
 import { cn } from "@/lib/utils";
 import {
   DIFFICULTIES,
@@ -10,6 +11,7 @@ import {
   type StatusFilter,
   type TopicStats,
 } from "./constants";
+import { ProgressBackupControl } from "./ProgressBackupControl";
 import { ResetProgressControl } from "./ResetProgressControl";
 
 /**
@@ -35,6 +37,8 @@ export interface DeckFiltersSidebarProps {
   onShufflePass: () => void;
   onResetFilters: () => void;
   onResetProgress: () => void;
+  onExportBackup?: () => string;
+  onImportBackup?: (rawJson: string) => ProgressBackupParseResult;
 }
 
 /**
@@ -60,6 +64,8 @@ export function DeckFiltersSidebar({
   onShufflePass,
   onResetFilters,
   onResetProgress,
+  onExportBackup,
+  onImportBackup,
 }: DeckFiltersSidebarProps) {
   const weakestDescriptionId = useId();
   // Derive at the component boundary so standalone renders stay consistent without an extra boolean prop.
@@ -209,46 +215,26 @@ export function DeckFiltersSidebar({
           Queue
         </h2>
         <div className="flex flex-col gap-1.5">
-          <Button
-            variant={statusFilter === "unseen" ? "primary" : "secondary"}
-            size="sm"
-            onClick={() => onStatusFilter("unseen")}
-            aria-pressed={statusFilter === "unseen"}
-            className="justify-between"
-          >
-            <span>Unseen</span>
-            <span className="font-mono text-[11px]">{unseenCount}</span>
-          </Button>
-          <Button
-            variant={statusFilter === "review" ? "warning" : "secondary"}
-            size="sm"
-            onClick={() => onStatusFilter("review")}
-            aria-pressed={statusFilter === "review"}
-            className="justify-between"
-          >
-            <span>Needs review</span>
-            <span className="font-mono text-[11px]">{reviewCount}</span>
-          </Button>
-          <Button
-            variant={statusFilter === "mastered" ? "success" : "secondary"}
-            size="sm"
-            onClick={() => onStatusFilter("mastered")}
-            aria-pressed={statusFilter === "mastered"}
-            className="justify-between"
-          >
-            <span>Mastered</span>
-            <span className="font-mono text-[11px]">{masteredCount}</span>
-          </Button>
-          <Button
-            variant={statusFilter === "bookmarked" ? "warning" : "secondary"}
-            size="sm"
-            onClick={() => onStatusFilter("bookmarked")}
-            aria-pressed={statusFilter === "bookmarked"}
-            className="justify-between"
-          >
-            <span>Bookmarked</span>
-            <span className="font-mono text-[11px]">{bookmarkedCount}</span>
-          </Button>
+          {(
+            [
+              ["unseen", "Unseen", "primary", unseenCount],
+              ["review", "Needs review", "warning", reviewCount],
+              ["mastered", "Mastered", "success", masteredCount],
+              ["bookmarked", "Bookmarked", "warning", bookmarkedCount],
+            ] as const
+          ).map(([filter, label, activeVariant, count]) => (
+            <Button
+              key={filter}
+              variant={statusFilter === filter ? activeVariant : "secondary"}
+              size="sm"
+              onClick={() => onStatusFilter(filter)}
+              aria-pressed={statusFilter === filter}
+              className="justify-between"
+            >
+              <span>{label}</span>
+              <span className="font-mono text-[11px]">{count}</span>
+            </Button>
+          ))}
         </div>
 
         <div className="my-3 border-t border-border" />
@@ -265,6 +251,17 @@ export function DeckFiltersSidebar({
           <Shuffle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           Shuffle pass
         </Button>
+
+        {onExportBackup && onImportBackup && (
+          <>
+            <div className="my-3 border-t border-border" />
+            <ProgressBackupControl
+              onExportBackup={onExportBackup}
+              onImportBackup={onImportBackup}
+              layout="sidebar"
+            />
+          </>
+        )}
 
         {hasProgress && (
           <>

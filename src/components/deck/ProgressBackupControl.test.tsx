@@ -1,0 +1,525 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ConceptDeck } from "@/components/ConceptDeck";
+import { DeckFiltersSidebar } from "@/components/deck/DeckFiltersSidebar";
+import { ProgressBackupControl } from "@/components/deck/ProgressBackupControl";
+import { SessionSummaryCard } from "@/components/deck/SessionSummaryCard";
+import { CAP_CARD, TEST_CARDS, getCardArticle } from "@/components/deck/testFixtures";
+import {
+  MAX_BACKUP_BYTES,
+  parseProgressBackup,
+  serializeProgressBackup,
+} from "@/lib/progress/backup";
+import {
+  PROGRESS_STORAGE_KEY,
+  resetProgressCache,
+} from "@/lib/progress/storage";
+import { resetSoundPreferenceCache } from "@/lib/sound/storage";
+import {
+  STREAK_STORAGE_KEY,
+  getLocalDateString,
+  resetStreakCache,
+} from "@/lib/streak/storage";
+import { resetThemeCache } from "@/lib/theme/storage";
+
+function createJsonFile(content: string, name = "flick-backup.json"): File {
+  return new File([content], name, { type: "application/json" });
+}
+
+describe("ProgressBackupControl and ConceptDeck backup integration", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    resetProgressCache();
+    resetStreakCache();
+    resetSoundPreferenceCache();
+    resetThemeCache();
+  });
+
+  it("exports a JSON file download with status feedback and revokes the object URL", () => {
+    const payload = serializeProgressBackup(
+      { masteredIds: ["card-web"], reviewIds: [], bookmarkedIds: [] },
+      { lastActiveDate: "2026-04-15", todayCount: 1, streakDays: 2 },
+      "2026-04-15T12:00:00.000Z",
+    );
+    const onExportBackup = vi.fn(() => payload);
+    const onImportBackup = vi.fn((raw: string) => parseProgressBackup(raw));
+
+    const createObjectURL = vi.fn(() => "blob:flick-test-url");
+    const revokeObjectURL = vi.fn();
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    Object.defineProperty(URL, "createObjectURL", {
+      value: createObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+      writable: true,
+    });
+
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    try {
+      render(
+        <ProgressBackupControl
+          onExportBackup={onExportBackup}
+          onImportBackup={onImportBackup}
+          layout="sidebar"
+        />,
+      );
+
+      const exportBtn = screen.getByRole("button", { name: "Export backup" });
+      const importBtn = screen.getByRole("button", { name: "Import backup" });
+      expect(exportBtn.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+      expect(importBtn.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+      expect(exportBtn.parentElement).toHaveClass("flex-wrap");
+
+      fireEvent.click(exportBtn);
+
+      expect(onExportBackup).toHaveBeenCalledTimes(1);
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:flick-test-url");
+      expect(screen.getByRole("status")).toHaveTextContent("Backup exported.");
+    } finally {
+      clickSpy.mockRestore();
+      Object.defineProperty(URL, "createObjectURL", {
+        value: originalCreate,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(URL, "revokeObjectURL", {
+        value: originalRevoke,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
+
+  it("shows an accessible alert on invalid JSON, schema errors, and oversized files", async () => {
+    const onImportBackup = vi.fn((raw: string) => parseProgressBackup(raw));
+
+    render(
+      <ProgressBackupControl
+        onExportBackup={() => "{}"}
+        onImportBackup={onImportBackup}
+        layout="summary"
+      />,
+    );
+
+    const fileInput = screen.getByLabelText("Import backup JSON file");
+    expect(fileInput).toHaveAttribute("accept", "application/json,.json");
+
+    // Malformed JSON
+    fireEvent.change(fileInput, {
+      target: { files: [createJsonFile("{bad")] },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /not valid JSON/i,
+    );
+
+    // Oversized file (> 1 MB) fails before invoking onImportBackup
+    const bigFile = createJsonFile("a".repeat(MAX_BACKUP_BYTES + 1));
+    fireEvent.change(fileInput, { target: { files: [bigFile] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /too large/i,
+    );
+    expect(onImportBackup).toHaveBeenCalledTimes(1);
+
+    // Valid import replaces alert with role="status" summary
+    const validJson = serializeProgressBackup(
+      { masteredIds: ["card-web"], reviewIds: ["card-db"], bookmarkedIds: [] },
+      { lastActiveDate: "2026-04-15", todayCount: 2, streakDays: 3 },
+      "2026-04-15T12:00:00.000Z",
+    );
+    fireEvent.change(fileInput, {
+      target: { files: [createJsonFile(validJson)] },
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /Backup imported \(1 mastered, 1 review, 3d streak\)\./i,
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("wires ProgressBackupControl in DeckFiltersSidebar and SessionSummaryCard", () => {
+    const noop = vi.fn();
+    const onExportBackup = vi.fn(() => "{}");
+    const onImportBackup = vi.fn((raw: string) => parseProgressBackup(raw));
+
+    render(
+      <>
+        <DeckFiltersSidebar
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={0}
+          reviewCount={0}
+          bookmarkedCount={0}
+          unseenCount={5}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="all"
+          weakestTopic="backend-apis"
+          canShuffle={true}
+          getTopicStats={() => ({ mastered: 0, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+          onShufflePass={noop}
+          onResetFilters={noop}
+          onResetProgress={noop}
+          onExportBackup={onExportBackup}
+          onImportBackup={onImportBackup}
+        />
+        <SessionSummaryCard
+          summary={{
+            masteredCount: 1,
+            reviewCount: 0,
+            totalTriaged: 1,
+            reason: "deck-pass",
+          }}
+          reviewQueueCount={0}
+          weakestTopic={null}
+          hasActiveFilters={false}
+          hasProgress={false}
+          canStudyAgain={true}
+          onStudyReviewQueue={noop}
+          onStudyWeakestTopic={noop}
+          onStudyAgain={noop}
+          onResetFilters={noop}
+          onExportBackup={onExportBackup}
+          onImportBackup={onImportBackup}
+        />
+      </>,
+    );
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const summary = screen.getByRole("article", { name: "Session complete" });
+
+    expect(
+      within(desktop).getByRole("button", { name: "Export backup" }),
+    ).toBeInTheDocument();
+    expect(
+      within(desktop).getByRole("button", { name: "Import backup" }),
+    ).toBeInTheDocument();
+    expect(
+      within(summary).getByRole("button", { name: "Export backup" }),
+    ).toBeInTheDocument();
+    expect(
+      within(summary).getByRole("button", { name: "Import backup" }),
+    ).toBeInTheDocument();
+  });
+
+  it("imports valid backup in ConceptDeck, updates stores/UI, clears summary, and leaves storage untouched on invalid files", async () => {
+    const today = getLocalDateString();
+    render(<ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />);
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const fileInput = within(desktop).getByLabelText("Import backup JSON file");
+
+    // Invalid JSON leaves localStorage untouched and shows alert
+    fireEvent.change(fileInput, {
+      target: { files: [createJsonFile("not valid json")] },
+    });
+    expect(await within(desktop).findByRole("alert")).toHaveTextContent(
+      /not valid JSON/i,
+    );
+    expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(STREAK_STORAGE_KEY)).toBeNull();
+
+    // Valid backup with overlap restores normalized progress and streak into UI
+    const validPayload = serializeProgressBackup(
+      {
+        masteredIds: ["card-web", "card-db"],
+        reviewIds: ["card-db"],
+        bookmarkedIds: ["card-cap"],
+      },
+      {
+        lastActiveDate: today,
+        todayCount: 4,
+        streakDays: 5,
+      },
+      "2026-04-15T12:00:00.000Z",
+    );
+
+    fireEvent.change(fileInput, {
+      target: { files: [createJsonFile(validPayload)] },
+    });
+
+    await waitFor(() => {
+      expect(within(desktop).getByRole("status")).toHaveTextContent(
+        /Backup imported \(1 mastered, 1 review, 5d streak\)\./i,
+      );
+    });
+
+    expect(
+      JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? "{}"),
+    ).toEqual({
+      masteredIds: ["card-web"],
+      reviewIds: ["card-db"],
+      bookmarkedIds: ["card-cap"],
+    });
+    expect(
+      JSON.parse(window.localStorage.getItem(STREAK_STORAGE_KEY) ?? "{}"),
+    ).toEqual({
+      lastActiveDate: today,
+      todayCount: 4,
+      streakDays: 5,
+    });
+    expect(screen.getAllByText(/5-day streak/i).length).toBeGreaterThan(0);
+    // Review priority surfaces card-db first after import
+    expect(
+      screen.getByRole("heading", { name: "PostgreSQL MVCC" }),
+    ).toBeInTheDocument();
+  });
+
+  it("exits SessionSummaryCard cleanly when importing a valid backup from the summary view", async () => {
+    const today = getLocalDateString();
+    render(<ConceptDeck cards={TEST_CARDS} />);
+
+    // Complete the 2-card pass to mount SessionSummaryCard
+    const firstCard = getCardArticle("Idempotent HTTP Methods");
+    fireEvent.click(within(firstCard).getByRole("button", { name: /Reveal explanation/i }));
+    fireEvent.click(within(firstCard).getByRole("button", { name: /Got it/i }));
+
+    const secondCard = getCardArticle("PostgreSQL MVCC");
+    fireEvent.click(within(secondCard).getByRole("button", { name: /Reveal explanation/i }));
+    fireEvent.click(within(secondCard).getByRole("button", { name: /Got it/i }));
+
+    const summary = screen.getByRole("article", { name: "Session complete" });
+    const summaryFileInput = within(summary).getByLabelText(
+      "Import backup JSON file",
+    );
+
+    const payload = serializeProgressBackup(
+      {
+        masteredIds: [],
+        reviewIds: ["card-db"],
+        bookmarkedIds: [],
+      },
+      {
+        lastActiveDate: today,
+        todayCount: 5,
+        streakDays: 7,
+      },
+      "2026-04-15T12:00:00.000Z",
+    );
+
+    fireEvent.change(summaryFileInput, {
+      target: { files: [createJsonFile(payload)] },
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("article", { name: "Session complete" }),
+      ).not.toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole("heading", { name: "PostgreSQL MVCC" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/7-day streak/i).length).toBeGreaterThan(0);
+  });
+
+  it("hydrates ConceptDeck backup controls deterministically from SSR without mismatch warnings", async () => {
+    const today = getLocalDateString();
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+    window.localStorage.setItem(
+      STREAK_STORAGE_KEY,
+      JSON.stringify({
+        lastActiveDate: today,
+        todayCount: 2,
+        streakDays: 3,
+      }),
+    );
+
+    const ssrHtml = renderToString(<ConceptDeck cards={TEST_CARDS} />);
+    expect(ssrHtml).toContain("Export backup");
+    expect(ssrHtml).toContain("Import backup");
+
+    const container = document.createElement("div");
+    container.innerHTML = ssrHtml;
+    document.body.appendChild(container);
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, <ConceptDeck cards={TEST_CARDS} />);
+      });
+      expect(errorSpy).not.toHaveBeenCalled();
+    } finally {
+      if (root) {
+        await act(async () => {
+          root?.unmount();
+        });
+      }
+      errorSpy.mockRestore();
+      container.remove();
+    }
+  });
+
+  it("triggers hidden file input from Import button, handles export/read failures, supports FileReader fallback, and hydrates SessionSummaryCard cleanly", async () => {
+    const onImportBackup = vi.fn((raw: string) => parseProgressBackup(raw));
+    const throwingExport = vi.fn(() => {
+      throw new Error("boom");
+    });
+
+    const { unmount } = render(
+      <ProgressBackupControl
+        onExportBackup={throwingExport}
+        onImportBackup={onImportBackup}
+        layout="summary"
+      />,
+    );
+
+    const exportBtn = screen.getByRole("button", { name: "Export backup" });
+    const importBtn = screen.getByRole("button", { name: "Import backup" });
+    const fileInput = screen.getByLabelText(
+      "Import backup JSON file",
+    ) as HTMLInputElement;
+
+    // 375px layout safety classes on summary buttons
+    expect(exportBtn).toHaveClass("max-w-full");
+    expect(importBtn).toHaveClass("max-w-full");
+    expect(exportBtn.parentElement).toHaveClass("flex-wrap");
+
+    // Visible Import button triggers click on the hidden file input
+    const inputClickSpy = vi
+      .spyOn(fileInput, "click")
+      .mockImplementation(() => {});
+    fireEvent.click(importBtn);
+    expect(inputClickSpy).toHaveBeenCalledTimes(1);
+    inputClickSpy.mockRestore();
+
+    // Throwing export surfaces accessible alert feedback with break-words wrapping
+    fireEvent.click(exportBtn);
+    const exportAlert = screen.getByRole("alert");
+    expect(exportAlert).toHaveTextContent("Could not export backup file.");
+    expect(exportAlert).toHaveClass("break-words");
+
+    // Empty file picker cancellation is a safe no-op
+    fireEvent.change(fileInput, { target: { files: [] } });
+    expect(onImportBackup).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Could not export backup file.",
+    );
+
+    // Rejecting file.text() surfaces file-read alert without invoking onImportBackup
+    const unreadableFile = createJsonFile("{}");
+    Object.defineProperty(unreadableFile, "text", {
+      value: () => Promise.reject(new Error("disk read error")),
+    });
+    fireEvent.change(fileInput, { target: { files: [unreadableFile] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not read the selected backup file.",
+    );
+    expect(onImportBackup).not.toHaveBeenCalled();
+
+    // FileReader fallback path when File.prototype.text is unavailable
+    const validPayload = serializeProgressBackup(
+      { masteredIds: ["card-web"], reviewIds: [], bookmarkedIds: [] },
+      { lastActiveDate: "2026-04-15", todayCount: 1, streakDays: 2 },
+      "2026-04-15T12:00:00.000Z",
+    );
+    const fallbackFile = createJsonFile(validPayload);
+    Object.defineProperty(fallbackFile, "text", { value: undefined });
+    fireEvent.change(fileInput, { target: { files: [fallbackFile] } });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /Backup imported \(1 mastered, 0 review, 2d streak\)\./i,
+    );
+    expect(fileInput.value).toBe("");
+    unmount();
+
+    // Unavailable URL.createObjectURL surfaces browser-unavailable alert
+    const originalCreate = URL.createObjectURL;
+    Object.defineProperty(URL, "createObjectURL", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const { unmount: unmountUnavailable } = render(
+        <ProgressBackupControl
+          onExportBackup={() => validPayload}
+          onImportBackup={onImportBackup}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Export backup" }));
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Export is unavailable in this browser.",
+      );
+      unmountUnavailable();
+    } finally {
+      Object.defineProperty(URL, "createObjectURL", {
+        value: originalCreate,
+        configurable: true,
+        writable: true,
+      });
+    }
+
+    // SessionSummaryCard with backup controls hydrates cleanly from SSR
+    const noop = () => {};
+    const summaryEl = (
+      <SessionSummaryCard
+        summary={{
+          masteredCount: 2,
+          reviewCount: 0,
+          totalTriaged: 2,
+          reason: "deck-pass",
+        }}
+        reviewQueueCount={0}
+        weakestTopic={null}
+        hasActiveFilters={false}
+        hasProgress={true}
+        canStudyAgain={true}
+        onStudyReviewQueue={noop}
+        onStudyWeakestTopic={noop}
+        onStudyAgain={noop}
+        onResetFilters={noop}
+        onResetProgress={noop}
+        onExportBackup={() => "{}"}
+        onImportBackup={parseProgressBackup}
+      />
+    );
+    const summaryHtml = renderToString(summaryEl);
+    expect(summaryHtml).toContain("Export backup");
+    expect(summaryHtml).toContain("Import backup");
+
+    const container = document.createElement("div");
+    container.innerHTML = summaryHtml;
+    document.body.appendChild(container);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, summaryEl);
+      });
+      expect(errorSpy).not.toHaveBeenCalled();
+    } finally {
+      if (root) {
+        await act(async () => {
+          root?.unmount();
+        });
+      }
+      errorSpy.mockRestore();
+      container.remove();
+    }
+  });
+});

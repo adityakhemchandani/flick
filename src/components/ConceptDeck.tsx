@@ -71,6 +71,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     handleStatusFilter,
     handleResetFilters,
     handleResetProgress,
+    handleExportBackup,
+    handleImportBackup,
     handleStudyReviewQueue,
     handleStudyWeakestTopic,
     handleStudyAgain,
@@ -130,6 +132,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             onShufflePass={handleShufflePass}
             onResetFilters={handleResetFilters}
             onResetProgress={handleResetProgress}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
           />
 
           {/* Center: Mobile Filters + Prominent 3-Card Physical Stack */}
@@ -173,6 +177,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                   onStudyAgain={handleStudyAgain}
                   onResetFilters={handleResetFilters}
                   onResetProgress={handleResetProgress}
+                  onExportBackup={handleExportBackup}
+                  onImportBackup={handleImportBackup}
                 />
               ) : !activeCard ? (
                 <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-border bg-surface p-10 text-center">
