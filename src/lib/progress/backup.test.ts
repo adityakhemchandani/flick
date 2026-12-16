@@ -209,4 +209,63 @@ describe("progress & streak backup helpers", () => {
       "flick-backup-2026-04-05.json",
     );
   });
+
+  it("round-trips default exportedAt timestamps and preserves unknown card IDs while deduping overlaps", () => {
+    const serialized = serializeProgressBackup(
+      {
+        masteredIds: ["unknown-legacy-1", "card-web", "overlap-unknown"],
+        reviewIds: ["overlap-unknown", "future-card-99"],
+        bookmarkedIds: ["future-card-99", "future-card-99"],
+      },
+      EMPTY_STREAK,
+    );
+
+    const parsed = parseProgressBackup(serialized);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.data.version).toBe(BACKUP_SCHEMA_VERSION);
+      expect(Number.isNaN(Date.parse(parsed.data.exportedAt))).toBe(false);
+      expect(parsed.data.progress).toEqual({
+        masteredIds: ["unknown-legacy-1", "card-web"],
+        reviewIds: ["overlap-unknown", "future-card-99"],
+        bookmarkedIds: ["future-card-99"],
+      });
+    }
+  });
+
+  it("rejects missing version/sections, JSON primitives, and offset-less timestamps", () => {
+    expect(parseProgressBackup("42")).toEqual({
+      ok: false,
+      error: "Invalid backup format: expected a JSON object.",
+    });
+    expect(parseProgressBackup('"string-payload"')).toEqual({
+      ok: false,
+      error: "Invalid backup format: expected a JSON object.",
+    });
+
+    const missingVersion = parseProgressBackup(
+      JSON.stringify({
+        exportedAt: "2026-04-15T12:00:00.000Z",
+        progress: EMPTY_PROGRESS,
+        streak: EMPTY_STREAK,
+      }),
+    );
+    expect(missingVersion.ok).toBe(false);
+    if (!missingVersion.ok) {
+      expect(missingVersion.error).toMatch(/version/i);
+    }
+
+    const noOffsetTimestamp = parseProgressBackup(
+      JSON.stringify({
+        version: 1,
+        exportedAt: "2026-04-15T12:00:00",
+        progress: EMPTY_PROGRESS,
+        streak: EMPTY_STREAK,
+      }),
+    );
+    expect(noOffsetTimestamp.ok).toBe(false);
+    if (!noOffsetTimestamp.ok) {
+      expect(noOffsetTimestamp.error).toMatch(/exportedAt/i);
+    }
+  });
 });

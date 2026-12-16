@@ -374,4 +374,152 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
       container.remove();
     }
   });
+
+  it("triggers hidden file input from Import button, handles export/read failures, supports FileReader fallback, and hydrates SessionSummaryCard cleanly", async () => {
+    const onImportBackup = vi.fn((raw: string) => parseProgressBackup(raw));
+    const throwingExport = vi.fn(() => {
+      throw new Error("boom");
+    });
+
+    const { unmount } = render(
+      <ProgressBackupControl
+        onExportBackup={throwingExport}
+        onImportBackup={onImportBackup}
+        layout="summary"
+      />,
+    );
+
+    const exportBtn = screen.getByRole("button", { name: "Export backup" });
+    const importBtn = screen.getByRole("button", { name: "Import backup" });
+    const fileInput = screen.getByLabelText(
+      "Import backup JSON file",
+    ) as HTMLInputElement;
+
+    // 375px layout safety classes on summary buttons
+    expect(exportBtn).toHaveClass("max-w-full");
+    expect(importBtn).toHaveClass("max-w-full");
+    expect(exportBtn.parentElement).toHaveClass("flex-wrap");
+
+    // Visible Import button triggers click on the hidden file input
+    const inputClickSpy = vi
+      .spyOn(fileInput, "click")
+      .mockImplementation(() => {});
+    fireEvent.click(importBtn);
+    expect(inputClickSpy).toHaveBeenCalledTimes(1);
+    inputClickSpy.mockRestore();
+
+    // Throwing export surfaces accessible alert feedback with break-words wrapping
+    fireEvent.click(exportBtn);
+    const exportAlert = screen.getByRole("alert");
+    expect(exportAlert).toHaveTextContent("Could not export backup file.");
+    expect(exportAlert).toHaveClass("break-words");
+
+    // Empty file picker cancellation is a safe no-op
+    fireEvent.change(fileInput, { target: { files: [] } });
+    expect(onImportBackup).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Could not export backup file.",
+    );
+
+    // Rejecting file.text() surfaces file-read alert without invoking onImportBackup
+    const unreadableFile = createJsonFile("{}");
+    Object.defineProperty(unreadableFile, "text", {
+      value: () => Promise.reject(new Error("disk read error")),
+    });
+    fireEvent.change(fileInput, { target: { files: [unreadableFile] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not read the selected backup file.",
+    );
+    expect(onImportBackup).not.toHaveBeenCalled();
+
+    // FileReader fallback path when File.prototype.text is unavailable
+    const validPayload = serializeProgressBackup(
+      { masteredIds: ["card-web"], reviewIds: [], bookmarkedIds: [] },
+      { lastActiveDate: "2026-04-15", todayCount: 1, streakDays: 2 },
+      "2026-04-15T12:00:00.000Z",
+    );
+    const fallbackFile = createJsonFile(validPayload);
+    Object.defineProperty(fallbackFile, "text", { value: undefined });
+    fireEvent.change(fileInput, { target: { files: [fallbackFile] } });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /Backup imported \(1 mastered, 0 review, 2d streak\)\./i,
+    );
+    expect(fileInput.value).toBe("");
+    unmount();
+
+    // Unavailable URL.createObjectURL surfaces browser-unavailable alert
+    const originalCreate = URL.createObjectURL;
+    Object.defineProperty(URL, "createObjectURL", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const { unmount: unmountUnavailable } = render(
+        <ProgressBackupControl
+          onExportBackup={() => validPayload}
+          onImportBackup={onImportBackup}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Export backup" }));
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Export is unavailable in this browser.",
+      );
+      unmountUnavailable();
+    } finally {
+      Object.defineProperty(URL, "createObjectURL", {
+        value: originalCreate,
+        configurable: true,
+        writable: true,
+      });
+    }
+
+    // SessionSummaryCard with backup controls hydrates cleanly from SSR
+    const noop = () => {};
+    const summaryEl = (
+      <SessionSummaryCard
+        summary={{
+          masteredCount: 2,
+          reviewCount: 0,
+          totalTriaged: 2,
+          reason: "deck-pass",
+        }}
+        reviewQueueCount={0}
+        weakestTopic={null}
+        hasActiveFilters={false}
+        hasProgress={true}
+        canStudyAgain={true}
+        onStudyReviewQueue={noop}
+        onStudyWeakestTopic={noop}
+        onStudyAgain={noop}
+        onResetFilters={noop}
+        onResetProgress={noop}
+        onExportBackup={() => "{}"}
+        onImportBackup={parseProgressBackup}
+      />
+    );
+    const summaryHtml = renderToString(summaryEl);
+    expect(summaryHtml).toContain("Export backup");
+    expect(summaryHtml).toContain("Import backup");
+
+    const container = document.createElement("div");
+    container.innerHTML = summaryHtml;
+    document.body.appendChild(container);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, summaryEl);
+      });
+      expect(errorSpy).not.toHaveBeenCalled();
+    } finally {
+      if (root) {
+        await act(async () => {
+          root?.unmount();
+        });
+      }
+      errorSpy.mockRestore();
+      container.remove();
+    }
+  });
 });

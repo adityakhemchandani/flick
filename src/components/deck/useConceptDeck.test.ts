@@ -1808,4 +1808,100 @@ describe("useConceptDeck", () => {
       playSpy.mockRestore();
     }
   });
+
+  it("handles unknown card IDs on import while deterministically unlocking sessionOrderIds, resetting sessionTriage, and disabling stale Undo", () => {
+    const today = getLocalDateString();
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+    const playSpy = vi.spyOn(sfxModule, "playSound").mockImplementation(() => {});
+
+    try {
+      const threeCards = [...TEST_CARDS, CAP_CARD];
+      const { result } = renderHook(() => useConceptDeck(threeCards));
+
+      // Deterministically lock shuffled sessionOrderIds to [card-db, card-cap, card-web] and record 1 triage
+      act(() => {
+        result.current.handleShufflePass();
+      });
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-db",
+        "card-cap",
+        "card-web",
+      ]);
+
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      expect(result.current.undoSnapshot).not.toBeNull();
+
+      // Import backup containing unknown card IDs + overlap (card-cap in both masteredIds and reviewIds -> review wins)
+      const payloadWithUnknowns = serializeProgressBackup(
+        {
+          masteredIds: ["unknown-mastered-1", "card-db", "card-cap"],
+          reviewIds: ["unknown-review-99", "card-cap"],
+          bookmarkedIds: ["unknown-bookmark-7", "card-web"],
+        },
+        {
+          lastActiveDate: today,
+          todayCount: 2,
+          streakDays: 3,
+        },
+        "2026-04-15T12:00:00.000Z",
+      );
+
+      act(() => {
+        result.current.handleImportBackup(payloadWithUnknowns);
+      });
+
+      // Unknown IDs remain persisted in progress while reviewIds wins overlap on card-cap
+      expect(result.current.progress).toEqual({
+        masteredIds: ["unknown-mastered-1", "card-db"],
+        reviewIds: ["unknown-review-99", "card-cap"],
+        bookmarkedIds: ["unknown-bookmark-7", "card-web"],
+      });
+
+      // Active deck counts intersect strictly with active cards (no inflation from unknown IDs)
+      expect(result.current.masteredCount).toBe(1);
+      expect(result.current.reviewCount).toBe(1);
+      expect(result.current.bookmarkedCount).toBe(1);
+      expect(result.current.unseenCount).toBe(1);
+
+      // Unlocked sessionOrderIds re-sorts active cards by priority: review (card-cap) -> unseen (card-web) -> mastered (card-db)
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        "card-cap",
+        "card-web",
+        "card-db",
+      ]);
+      expect(result.current.activeCard?.id).toBe("card-cap");
+
+      // Undo immediately after import is a strict no-op (cannot revert imported progress or streak)
+      playSpy.mockClear();
+      act(() => {
+        result.current.handleUndo();
+      });
+      expect(playSpy).not.toHaveBeenCalled();
+      expect(result.current.dailyStreak.streakDays).toBe(3);
+      expect(result.current.progress.reviewIds).toEqual([
+        "unknown-review-99",
+        "card-cap",
+      ]);
+
+      // Triaging 2 of 3 cards after import proves pre-import sessionTriage was reset (pass needs all 3 active cards)
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      expect(result.current.isSessionComplete).toBe(false);
+
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      expect(result.current.isSessionComplete).toBe(true);
+      expect(result.current.sessionSummary?.totalTriaged).toBe(3);
+    } finally {
+      randomSpy.mockRestore();
+      playSpy.mockRestore();
+    }
+  });
 });
