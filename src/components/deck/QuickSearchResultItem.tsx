@@ -1,4 +1,4 @@
-import { Bookmark, CheckCircle2, RotateCcw } from "lucide-react";
+import { Bookmark, CheckCircle2, RotateCcw, StickyNote } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import type { Card } from "@/lib/cards/schema";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,7 @@ const MATCH_CONTEXT_LABELS: Record<SearchMatchContext, string> = {
   explanation: "Matched in explanation",
   example: "Matched in example",
   "explanation-and-example": "Matched in explanation & example",
+  note: "Matched in note",
 };
 
 /**
@@ -23,6 +24,7 @@ export interface QuickSearchResultItemProps {
   isMastered: boolean;
   isReview: boolean;
   isBookmarked: boolean;
+  hasNote?: boolean;
   onHighlight: () => void;
   onSelect: () => void;
 }
@@ -40,6 +42,7 @@ export function QuickSearchResultItem({
   isMastered,
   isReview,
   isBookmarked,
+  hasNote = false,
   onHighlight,
   onSelect,
 }: QuickSearchResultItemProps) {
@@ -86,6 +89,15 @@ export function QuickSearchResultItem({
                 aria-hidden="true"
               />
               <span className="sr-only">Bookmarked</span>
+            </span>
+          )}{" "}
+          {hasNote && (
+            <span className="inline-flex items-center">
+              <StickyNote
+                className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400"
+                aria-hidden="true"
+              />
+              <span className="sr-only">Has note</span>
             </span>
           )}{" "}
           {isActive && <Badge variant="info">Current</Badge>}

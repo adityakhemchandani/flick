@@ -16,14 +16,15 @@ export interface DeckKeyboardShortcutOptions {
   onStep: (delta: number) => void;
   onMark: (status: "mastered" | "review") => void;
   onBookmark: () => void;
+  onEditNote?: () => void;
   onUndo: () => void;
   onShuffle?: () => void;
   onToggleSearch?: () => void;
 }
 
 /**
- * Registers global keyboard shortcuts (`Cmd/Ctrl+K`, `/`, `Space`, `←`/`→`, `1`, `2`, `B`, `Z`, `S`, `M`)
- * for quick search, deck navigation, triage, shuffling, and sound mute while ignoring inputs, modifier keys, and focused controls.
+ * Registers global keyboard shortcuts (`Cmd/Ctrl+K`, `/`, `Space`, `←`/`→`, `1`, `2`, `B`, `N`, `Z`, `S`, `M`)
+ * for quick search, deck navigation, triage, personal notes, shuffling, and sound mute while ignoring inputs, modifier keys, and focused controls.
  */
 export function useDeckKeyboardShortcuts({
   hasActiveCard,
@@ -35,6 +36,7 @@ export function useDeckKeyboardShortcuts({
   onStep,
   onMark,
   onBookmark,
+  onEditNote,
   onUndo,
   onShuffle,
   onToggleSearch,
@@ -114,6 +116,14 @@ export function useDeckKeyboardShortcuts({
       } else if (event.key.toLowerCase() === "b" && hasActiveCard) {
         event.preventDefault();
         onBookmark();
+      } else if (
+        event.key.toLowerCase() === "n" &&
+        hasActiveCard &&
+        revealed &&
+        onEditNote
+      ) {
+        event.preventDefault();
+        onEditNote();
       } else if (event.key.toLowerCase() === "z" && canUndo) {
         event.preventDefault();
         onUndo();
@@ -138,6 +148,7 @@ export function useDeckKeyboardShortcuts({
     hasActiveCard,
     isSearchOpen,
     onBookmark,
+    onEditNote,
     onMark,
     onReveal,
     onShuffle,

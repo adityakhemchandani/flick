@@ -377,4 +377,113 @@ describe("searchDeckCards", () => {
       searchDeckCards(cards, "compare-and-swap").map((card) => card.id),
     ).toEqual(["first-example-tie", "second-example-tie"]);
   });
+
+  it("matches personal notes below primary, explanation, and example tiers and sets matchContext to note", () => {
+    const notesByCardId = {
+      "card-web": "Interview mnemonic: retry-safe webhook delivery",
+      "card-db": "Compare with Oracle rollback segments during snapshots",
+      "card-cap": "   ",
+    };
+
+    // Note-only match surfaces matchContext: "note"
+    expect(
+      searchDeckCardMatches(THREE_CARDS, "WEBHOOK", notesByCardId).map(
+        (entry) => ({ id: entry.card.id, matchContext: entry.matchContext }),
+      ),
+    ).toEqual([{ id: "card-web", matchContext: "note" }]);
+
+    // Multi-token note match (non-contiguous) surfaces matchContext: "note"
+    expect(
+      searchDeckCardMatches(
+        THREE_CARDS,
+        "mnemonic delivery",
+        notesByCardId,
+      ).map((entry) => ({
+        id: entry.card.id,
+        matchContext: entry.matchContext,
+      })),
+    ).toEqual([{ id: "card-web", matchContext: "note" }]);
+
+    // Cross-field primary + note and explanation + note both attribute matchContext: "note"
+    expect(
+      searchDeckCardMatches(
+        THREE_CARDS,
+        "idempotent webhook",
+        notesByCardId,
+      ).map((entry) => ({
+        id: entry.card.id,
+        matchContext: entry.matchContext,
+      })),
+    ).toEqual([{ id: "card-web", matchContext: "note" }]);
+
+    expect(
+      searchDeckCardMatches(
+        THREE_CARDS,
+        "consistent rollback",
+        notesByCardId,
+      ).map((entry) => ({
+        id: entry.card.id,
+        matchContext: entry.matchContext,
+      })),
+    ).toEqual([{ id: "card-db", matchContext: "note" }]);
+
+    // Ranking keeps primary > explanation > example > note
+    const rankingCards = [
+      {
+        ...TEST_CARDS[0],
+        id: "note-hit",
+        title: "Card Alpha",
+        prompt: "General prompt",
+        explanation: "General explanation",
+        example: { kind: "scenario" as const, label: "Ex", body: "General body" },
+      },
+      {
+        ...TEST_CARDS[0],
+        id: "example-hit",
+        title: "Card Beta",
+        prompt: "General prompt",
+        explanation: "General explanation",
+        example: {
+          kind: "scenario" as const,
+          label: "Ex",
+          body: "Mentions quorum here",
+        },
+      },
+      {
+        ...TEST_CARDS[0],
+        id: "explanation-hit",
+        title: "Card Gamma",
+        prompt: "General prompt",
+        explanation: "Explains quorum reads.",
+        example: { kind: "scenario" as const, label: "Ex", body: "General body" },
+      },
+      {
+        ...TEST_CARDS[0],
+        id: "title-hit",
+        title: "Quorum Consensus",
+        prompt: "General prompt",
+        explanation: "General explanation",
+        example: { kind: "scenario" as const, label: "Ex", body: "General body" },
+      },
+    ];
+    const rankingMatches = searchDeckCardMatches(rankingCards, "quorum", {
+      "note-hit": "Remember quorum N/2 + 1",
+      "title-hit": "Also mentions quorum in note",
+    });
+    expect(rankingMatches.map((entry) => entry.card.id)).toEqual([
+      "title-hit",
+      "explanation-hit",
+      "example-hit",
+      "note-hit",
+    ]);
+    expect(rankingMatches.map((entry) => entry.matchContext)).toEqual([
+      undefined,
+      "explanation",
+      "example",
+      "note",
+    ]);
+
+    // Existing callers omitting notesByCardId ignore note text
+    expect(searchDeckCardMatches(THREE_CARDS, "webhook")).toEqual([]);
+  });
 });

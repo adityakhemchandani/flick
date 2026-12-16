@@ -223,4 +223,57 @@ describe("useDeckKeyboardShortcuts", () => {
     fireEvent.keyDown(window, { key: "s" });
     expect(enabledOptions.onShuffle).toHaveBeenCalledTimes(2);
   });
+
+  it("dispatches N/n to onEditNote only when hasActiveCard && revealed and ignores modifiers, editable targets, and open search", () => {
+    const onEditNote = vi.fn();
+    const { rerender } = renderHook(
+      (props: DeckKeyboardShortcutOptions) => useDeckKeyboardShortcuts(props),
+      { initialProps: createOptions({ revealed: false, onEditNote }) },
+    );
+
+    // Unrevealed card ignores N without preventing default
+    const unrevealedEvent = new KeyboardEvent("keydown", {
+      key: "n",
+      cancelable: true,
+    });
+    window.dispatchEvent(unrevealedEvent);
+    expect(onEditNote).not.toHaveBeenCalled();
+    expect(unrevealedEvent.defaultPrevented).toBe(false);
+
+    // No active card ignores N even if revealed is true
+    rerender(createOptions({ hasActiveCard: false, revealed: true, onEditNote }));
+    fireEvent.keyDown(window, { key: "n" });
+    expect(onEditNote).not.toHaveBeenCalled();
+
+    // Active + revealed dispatches both n and N
+    rerender(createOptions({ hasActiveCard: true, revealed: true, onEditNote }));
+    fireEvent.keyDown(window, { key: "n" });
+    fireEvent.keyDown(window, { key: "N" });
+    expect(onEditNote).toHaveBeenCalledTimes(2);
+
+    // Modifier chords (Cmd+N / Ctrl+N / Alt+N) are ignored
+    fireEvent.keyDown(window, { key: "n", metaKey: true });
+    fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "n", altKey: true });
+    expect(onEditNote).toHaveBeenCalledTimes(2);
+
+    // Editable targets (textarea/input) ignore N so learners can type "n"
+    const textarea = document.createElement("textarea");
+    document.body.appendChild(textarea);
+    fireEvent.keyDown(textarea, { key: "n" });
+    expect(onEditNote).toHaveBeenCalledTimes(2);
+    textarea.remove();
+
+    // Open Quick Search suppresses N
+    rerender(
+      createOptions({
+        hasActiveCard: true,
+        revealed: true,
+        isSearchOpen: true,
+        onEditNote,
+      }),
+    );
+    fireEvent.keyDown(window, { key: "n" });
+    expect(onEditNote).toHaveBeenCalledTimes(2);
+  });
 });

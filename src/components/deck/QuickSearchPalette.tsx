@@ -23,6 +23,7 @@ export interface QuickSearchPaletteProps {
   cards: readonly Card[];
   activeCardId?: string;
   progress: ProgressState;
+  notesByCardId?: Readonly<Record<string, string>>;
   onSelectCard: (cardId: string) => void;
   onClose: () => void;
 }
@@ -32,12 +33,13 @@ const FOCUSABLE_SELECTOR =
 
 /**
  * Local-first command palette modal for searching concepts by title, prompt, topic,
- * explanation, or example and jumping directly to any card via keyboard or pointer.
+ * explanation, example, or personal notes and jumping directly to any card via keyboard or pointer.
  */
 export function QuickSearchPalette({
   cards,
   activeCardId,
   progress,
+  notesByCardId,
   onSelectCard,
   onClose,
 }: QuickSearchPaletteProps) {
@@ -50,8 +52,8 @@ export function QuickSearchPalette({
   const optionPrefix = useId();
 
   const results = useMemo(
-    () => searchDeckCardMatches(cards, query),
-    [cards, query],
+    () => searchDeckCardMatches(cards, query, notesByCardId),
+    [cards, notesByCardId, query],
   );
   const hasResults = results.length > 0;
   const safeActiveIndex = hasResults
@@ -188,7 +190,7 @@ export function QuickSearchPalette({
               setQuery(event.target.value);
               setActiveIndex(0);
             }}
-            placeholder="Search concepts, explanations, or examples..."
+            placeholder="Search concepts, explanations, examples, or notes..."
             className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
           {query.length > 0 && (
@@ -241,6 +243,14 @@ export function QuickSearchPalette({
                   isMastered={progress.masteredIds.includes(card.id)}
                   isReview={progress.reviewIds.includes(card.id)}
                   isBookmarked={progress.bookmarkedIds.includes(card.id)}
+                  hasNote={Boolean(
+                    notesByCardId &&
+                      Object.prototype.hasOwnProperty.call(
+                        notesByCardId,
+                        card.id,
+                      ) &&
+                      notesByCardId[card.id].trim().length > 0,
+                  )}
                   onHighlight={() => setActiveIndex(index)}
                   onSelect={() => onSelectCard(card.id)}
                 />

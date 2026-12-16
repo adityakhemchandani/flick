@@ -3,19 +3,17 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
 import {
-  parseProgressBackup, serializeProgressBackup, type ProgressBackupParseResult,
-} from "@/lib/progress/backup";
-import {
   EMPTY_PROGRESS, getProgressSnapshot, getServerProgressSnapshot,
   markCardStatus, saveProgress, subscribeProgress, toggleBookmark,
 } from "@/lib/progress/storage";
-import { getStreakSnapshot } from "@/lib/streak/storage";
 import { playSound } from "@/lib/sound";
 import type {
   SessionCompleteReason, SessionTriageMap, StatusFilter, UndoSnapshot,
 } from "./constants";
 import { resolveRestoredUndo } from "./filterDeckCards";
 import { buildSessionSummary, resolveSessionTriageTransition } from "./sessionSummary";
+import { useCardNotes } from "./useCardNotes";
+import { useDeckBackup } from "./useDeckBackup";
 import { useDeckCardView } from "./useDeckCardView";
 import { useDeckFilters } from "./useDeckFilters";
 import { useDeckKeyboardShortcuts } from "./useDeckKeyboardShortcuts";
@@ -65,6 +63,10 @@ export function useConceptDeck(
     safeIndex, activeCard, revealed, revealFocusSignal, dragX, nextCardScale,
     resetCardView, restoreCardView, handleStep, handleReveal,
   } = useDeckCardView(filteredCards, isSessionComplete);
+  const {
+    notes, activeCardNote, isNoteEditorOpen, noteEditorFocusSignal,
+    handleOpenNoteEditor, handleCloseNoteEditor, handleSaveNote, handleDeleteNote,
+  } = useCardNotes(isSessionComplete ? undefined : activeCard?.id, revealed);
 
   const resetSession = useCallback(() => {
     setSessionTriage({});
@@ -105,27 +107,15 @@ export function useConceptDeck(
     playSound("tick");
   }, [clearFilters, restartPass]);
 
-  const handleExportBackup = useCallback((): string => {
-    // Read live store snapshots so exports right after a triage never capture stale state.
-    const serialized = serializeProgressBackup(getProgressSnapshot(), getStreakSnapshot());
-    playSound("tick");
-    return serialized;
-  }, []);
+  const handleBackupRestored = useCallback(() => {
+    setUndoSnapshot(null);
+    restartPass();
+  }, [restartPass]);
 
-  const handleImportBackup = useCallback(
-    (rawJson: string): ProgressBackupParseResult => {
-      const result = parseProgressBackup(rawJson);
-      if (!result.ok) return result;
-      // Restore both stores and clear stale undo/session/card state cleanly without touching filters.
-      saveProgress(result.data.progress);
-      restoreStreak(result.data.streak);
-      setUndoSnapshot(null);
-      restartPass();
-      playSound("tick");
-      return result;
-    },
-    [restartPass, restoreStreak],
-  );
+  const { handleExportBackup, handleImportBackup } = useDeckBackup({
+    restoreStreak,
+    onRestored: handleBackupRestored,
+  });
 
   const handleStudyReviewQueue = useCallback(() => {
     // Clear topic/difficulty narrowing so every card in progress.reviewIds is immediately reachable.
@@ -274,6 +264,7 @@ export function useConceptDeck(
     onStep: handleStep,
     onMark: handleMark,
     onBookmark: handleBookmark,
+    onEditNote: handleOpenNoteEditor,
     onUndo: handleUndo,
     onShuffle: handleShufflePass,
     onToggleSearch: options.onToggleSearch,
@@ -285,11 +276,13 @@ export function useConceptDeck(
 
   return {
     ...filterState, revealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
-    progress, dailyStreak, safeIndex, activeCard, isBookmarked, isMastered, isReview,
+    progress, notes, activeCardNote, isNoteEditorOpen, noteEditorFocusSignal,
+    dailyStreak, safeIndex, activeCard, isBookmarked, isMastered, isReview,
     isSessionComplete, sessionSummary, handleTopicChange, handleDifficultyChange,
     handleStatusFilter, handleResetFilters, handleResetProgress, handleExportBackup,
     handleImportBackup, handleStudyReviewQueue, handleStudyWeakestTopic, handleStudyAgain,
     handleShufflePass, handleJumpToCard, handleStep, handleMark, handleBookmark,
+    handleOpenNoteEditor, handleCloseNoteEditor, handleSaveNote, handleDeleteNote,
     handleUndo, handleReveal,
   };
 }
