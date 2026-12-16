@@ -49,6 +49,8 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(within(shortcuts).getByText("⌘K")).toBeInTheDocument();
     expect(within(shortcuts).getByText("/")).toBeInTheDocument();
     expect(within(shortcuts).getByText("Space")).toBeInTheDocument();
+    expect(within(shortcuts).getByText("Personal note")).toBeInTheDocument();
+    expect(within(shortcuts).getByText("N")).toBeInTheDocument();
     expect(within(shortcuts).getByText("Shuffle pass")).toBeInTheDocument();
     expect(within(shortcuts).getByText("S")).toBeInTheDocument();
     expect(within(shortcuts).getByText("M")).toBeInTheDocument();
@@ -1507,6 +1509,65 @@ describe("Extracted ConceptDeck sub-components", () => {
     ).toBeInTheDocument();
     expect(
       within(summaryCard).getByRole("button", { name: "Reset filters" }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders Noted badge before and after reveal, CardNotePanel only when revealed, and preserves CardAttributionFooter", () => {
+    const onSaveNote = vi.fn();
+    const onDeleteNote = vi.fn();
+    const dragX = motionValue(0);
+
+    const { rerender } = render(
+      <ActiveStudyCard
+        card={TEST_CARDS[0]}
+        cardPosition={1}
+        totalFiltered={2}
+        revealed={false}
+        isBookmarked={false}
+        isMastered={false}
+        isReview={false}
+        note="Remember retry safety"
+        dragX={dragX}
+        onReveal={vi.fn()}
+        onMark={vi.fn()}
+        onBookmark={vi.fn()}
+        onSaveNote={onSaveNote}
+        onDeleteNote={onDeleteNote}
+      />,
+    );
+
+    // Noted badge is visible before reveal, while note panel stays hidden until revealed
+    expect(screen.getByText("Noted")).toBeInTheDocument();
+    expect(screen.queryByText("Remember retry safety")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /MDN Web Docs — Idempotent/i }),
+    ).toHaveAttribute("href", TEST_CARDS[0].sourceUrl);
+    expect(screen.getByText("License: CC-BY-SA-2.5")).toBeInTheDocument();
+
+    // After reveal, both Noted badge and CardNotePanel render
+    rerender(
+      <ActiveStudyCard
+        card={TEST_CARDS[0]}
+        cardPosition={1}
+        totalFiltered={2}
+        revealed={true}
+        isBookmarked={false}
+        isMastered={false}
+        isReview={false}
+        note="Remember retry safety"
+        dragX={dragX}
+        onReveal={vi.fn()}
+        onMark={vi.fn()}
+        onBookmark={vi.fn()}
+        onSaveNote={onSaveNote}
+        onDeleteNote={onDeleteNote}
+      />,
+    );
+
+    expect(screen.getByText("Noted")).toBeInTheDocument();
+    expect(screen.getByText("Remember retry safety")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Edit note" }),
     ).toBeInTheDocument();
   });
 });

@@ -8,7 +8,8 @@ import { TOPIC_LABELS } from "./constants";
 export type SearchMatchContext =
   | "explanation"
   | "example"
-  | "explanation-and-example";
+  | "explanation-and-example"
+  | "note";
 
 /**
  * Ranked Quick Search result pairing a concept card with optional secondary-field context.
@@ -32,6 +33,7 @@ function scoreCardMatch(
   card: Card,
   normalizedQuery: string,
   tokens: readonly string[],
+  rawNote: string,
 ): MatchScore | null {
   const title = card.title.toLowerCase();
   const prompt = card.prompt.toLowerCase();
@@ -40,6 +42,7 @@ function scoreCardMatch(
   const explanation = card.explanation.toLowerCase();
   const exampleLabel = card.example.label.toLowerCase();
   const exampleBody = card.example.body.toLowerCase();
+  const note = rawNote.trim().toLowerCase();
 
   const matchesPrimary = (token: string): boolean =>
     title.includes(token) ||
@@ -50,20 +53,24 @@ function scoreCardMatch(
   const matchesExample = (token: string): boolean =>
     exampleLabel.includes(token) || exampleBody.includes(token);
 
+  const matchesNote = (token: string): boolean =>
+    note.length > 0 && note.includes(token);
+
   // Require every query token to match at least one searchable field so multi-word
   // queries narrow results predictably without needing backend fuzzy search.
   const allTokensMatch = tokens.every(
     (token) =>
       matchesPrimary(token) ||
       explanation.includes(token) ||
-      matchesExample(token),
+      matchesExample(token) ||
+      matchesNote(token),
   );
   if (!allTokensMatch) {
     return null;
   }
 
-  // Keep primary fields (title, topic, prompt) strictly ahead of explanation and
-  // example fallbacks so direct concept hits always rank first.
+  // Keep primary fields (title, topic, prompt) strictly ahead of explanation,
+  // example, and personal note fallbacks so direct concept hits always rank first.
   if (title.startsWith(normalizedQuery)) {
     return { score: 0 };
   }
@@ -101,6 +108,12 @@ function scoreCardMatch(
   if (tokens.every(matchesExample)) {
     return { score: 10, matchContext: "example" };
   }
+  if (note.length > 0 && note.includes(normalizedQuery)) {
+    return { score: 11, matchContext: "note" };
+  }
+  if (note.length > 0 && tokens.every(matchesNote)) {
+    return { score: 12, matchContext: "note" };
+  }
 
   // Attribute cross-field fallback matches to whichever secondary field(s) resolved
   // the tokens missing from primary fields so the UI hint stays accurate.
@@ -109,23 +122,31 @@ function scoreCardMatch(
     explanation.includes(token),
   );
   const resolvedByExample = secondaryOnlyTokens.every(matchesExample);
+  const resolvedByNote =
+    note.length > 0 && secondaryOnlyTokens.every(matchesNote);
+  const needsNote = secondaryOnlyTokens.some(
+    (token) => !explanation.includes(token) && !matchesExample(token),
+  );
   const matchContext: SearchMatchContext = resolvedByExplanation
     ? "explanation"
     : resolvedByExample
       ? "example"
-      : "explanation-and-example";
+      : resolvedByNote || needsNote
+        ? "note"
+        : "explanation-and-example";
 
-  return { score: 11, matchContext };
+  return { score: 13, matchContext };
 }
 
 /**
  * Filters and ranks concept cards locally by title, prompt, topic (slug or display label),
- * explanation, and example (label or body), returning secondary-field match metadata.
+ * explanation, example (label or body), and optional personal notes, returning secondary-field match metadata.
  * Returns all cards in deck order when the query is blank, preserving deck order on ties.
  */
 export function searchDeckCardMatches(
   cards: readonly Card[],
   query: string,
+  notesByCardId?: Readonly<Record<string, string>>,
 ): CardSearchMatch[] {
   const normalizedQuery = query.trim().toLowerCase();
   if (normalizedQuery.length === 0) {
@@ -140,7 +161,12 @@ export function searchDeckCardMatches(
   }> = [];
 
   for (const [index, card] of cards.entries()) {
-    const result = scoreCardMatch(card, normalizedQuery, tokens);
+    const rawNote =
+      notesByCardId &&
+      Object.prototype.hasOwnProperty.call(notesByCardId, card.id)
+        ? notesByCardId[card.id]
+        : "";
+    const result = scoreCardMatch(card, normalizedQuery, tokens, rawNote);
     if (result !== null) {
       scored.push({
         match: result.matchContext
@@ -159,12 +185,15 @@ export function searchDeckCardMatches(
 
 /**
  * Filters and ranks concept cards locally by title, prompt, topic (slug or display label),
- * explanation, and example (label or body).
+ * explanation, example (label or body), and optional personal notes.
  * Returns all cards in deck order when the query is blank, preserving deck order on ties.
  */
 export function searchDeckCards(
   cards: readonly Card[],
   query: string,
+  notesByCardId?: Readonly<Record<string, string>>,
 ): Card[] {
-  return searchDeckCardMatches(cards, query).map((entry) => entry.card);
+  return searchDeckCardMatches(cards, query, notesByCardId).map(
+    (entry) => entry.card,
+  );
 }

@@ -1,29 +1,23 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import {
-  Bookmark,
-  Check,
-  ExternalLink,
-  Eye,
-  RotateCcw,
-} from "lucide-react";
+import { Check, Eye, RotateCcw } from "lucide-react";
 import {
   motion,
   useTransform,
   type MotionValue,
   type PanInfo,
 } from "motion/react";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ExampleBlock } from "@/components/ui/ExampleBlock";
 import type { Card } from "@/lib/cards/schema";
 import { cn } from "@/lib/utils";
+import { CardAttributionFooter } from "./CardAttributionFooter";
+import { CardHeaderBar } from "./CardHeaderBar";
+import { CardNotePanel } from "./CardNotePanel";
 import {
-  DIFFICULTY_LABELS,
   SWIPE_OFFSET_THRESHOLD,
   SWIPE_VELOCITY_THRESHOLD,
-  TOPIC_LABELS,
 } from "./constants";
 
 /**
@@ -42,10 +36,17 @@ export interface ActiveStudyCardProps {
   isBookmarked: boolean;
   isMastered: boolean;
   isReview: boolean;
+  note?: string;
+  isNoteEditorOpen?: boolean;
+  noteEditorFocusSignal?: number;
   dragX: MotionValue<number>;
   onReveal: () => void;
   onMark: (status: "mastered" | "review", direction: 1 | -1) => void;
   onBookmark: () => void;
+  onOpenNoteEditor?: () => void;
+  onCloseNoteEditor?: () => void;
+  onSaveNote?: (note: string) => void;
+  onDeleteNote?: () => void;
 }
 
 /**
@@ -61,11 +62,19 @@ export function ActiveStudyCard({
   isBookmarked,
   isMastered,
   isReview,
+  note = "",
+  isNoteEditorOpen,
+  noteEditorFocusSignal,
   dragX,
   onReveal,
   onMark,
   onBookmark,
+  onOpenNoteEditor,
+  onCloseNoteEditor,
+  onSaveNote,
+  onDeleteNote,
 }: ActiveStudyCardProps) {
+  const hasNote = note.trim().length > 0;
   const rotate = useTransform(dragX, [-220, 0, 220], [-7, 0, 7]);
   const rightStampOpacity = useTransform(dragX, [25, 110], [0, 1]);
   const leftStampOpacity = useTransform(dragX, [-110, -25], [1, 0]);
@@ -164,36 +173,17 @@ export function ActiveStudyCard({
       )}
 
       {/* Card Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="neutral">{TOPIC_LABELS[card.topic]}</Badge>
-          <Badge variant="outline">{DIFFICULTY_LABELS[card.difficulty]}</Badge>
-          {isMastered && <Badge variant="success">Mastered</Badge>}
-          {isReview && <Badge variant="warning">Needs review</Badge>}
-        </div>
-
-        {/* Stop pointer capture on interactive controls so clicks do not start a card drag. */}
-        <div
-          className="flex items-center gap-2"
-          onPointerDownCapture={(e) => e.stopPropagation()}
-        >
-          <span className="font-mono text-xs text-muted-foreground">
-            {cardPosition} / {totalFiltered}
-          </span>
-          <Button
-            variant={isBookmarked ? "warning" : "secondary"}
-            size="sm"
-            onClick={onBookmark}
-            aria-pressed={isBookmarked}
-            aria-label={isBookmarked ? "Remove bookmark" : "Bookmark card"}
-          >
-            <Bookmark
-              className={cn("h-3.5 w-3.5", isBookmarked && "fill-current")}
-            />
-            {isBookmarked ? "Bookmarked" : "Bookmark"}
-          </Button>
-        </div>
-      </div>
+      <CardHeaderBar
+        topic={card.topic}
+        difficulty={card.difficulty}
+        cardPosition={cardPosition}
+        totalFiltered={totalFiltered}
+        isBookmarked={isBookmarked}
+        isMastered={isMastered}
+        isReview={isReview}
+        hasNote={hasNote}
+        onBookmark={onBookmark}
+      />
 
       {/* Prompt */}
       <div className="flex flex-col gap-2.5">
@@ -242,6 +232,18 @@ export function ActiveStudyCard({
 
             <ExampleBlock example={card.example} />
 
+            {onSaveNote && onDeleteNote && (
+              <CardNotePanel
+                note={note}
+                isEditing={isNoteEditorOpen}
+                focusSignal={noteEditorFocusSignal}
+                onOpenEditor={onOpenNoteEditor}
+                onCloseEditor={onCloseNoteEditor}
+                onSaveNote={onSaveNote}
+                onDeleteNote={onDeleteNote}
+              />
+            )}
+
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>Swipe left to review, right if you got it</span>
             </div>
@@ -274,26 +276,11 @@ export function ActiveStudyCard({
       )}
 
       {/* Mandatory Source & License Attribution */}
-      <footer
-        className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3 text-xs text-muted-foreground"
-        onPointerDownCapture={(e) => e.stopPropagation()}
-      >
-        <span className="inline-flex items-center gap-1">
-          Source:{" "}
-          <a
-            href={card.sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-medium text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-foreground"
-          >
-            {card.sourceTitle}
-            <ExternalLink className="h-3 w-3" />
-          </a>
-        </span>
-        <Badge variant="outline" className="font-mono text-[11px]">
-          License: {card.license}
-        </Badge>
-      </footer>
+      <CardAttributionFooter
+        sourceUrl={card.sourceUrl}
+        sourceTitle={card.sourceTitle}
+        license={card.license}
+      />
     </motion.article>
   );
 }

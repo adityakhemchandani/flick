@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { ChevronLeft, ChevronRight, RotateCcw, Undo2 } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { ActiveStudyCard } from "@/components/deck/ActiveStudyCard";
 import { DeckFiltersSidebar } from "@/components/deck/DeckFiltersSidebar";
 import { DeckHeader } from "@/components/deck/DeckHeader";
 import { DeckMobileFilters } from "@/components/deck/DeckMobileFilters";
+import { DeckNavigationControls } from "@/components/deck/DeckNavigationControls";
 import { DeckShortcutsSidebar } from "@/components/deck/DeckShortcutsSidebar";
 import { QuickSearchPalette } from "@/components/deck/QuickSearchPalette";
 import { SessionSummaryCard } from "@/components/deck/SessionSummaryCard";
@@ -45,6 +46,10 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     dragX,
     nextCardScale,
     progress,
+    notes,
+    activeCardNote,
+    isNoteEditorOpen,
+    noteEditorFocusSignal,
     dailyStreak,
     masteredCount,
     reviewCount,
@@ -81,6 +86,10 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     handleStep,
     handleMark,
     handleBookmark,
+    handleOpenNoteEditor,
+    handleCloseNoteEditor,
+    handleSaveNote,
+    handleDeleteNote,
     handleUndo,
     handleReveal,
   } = useConceptDeck(cards, {
@@ -230,47 +239,30 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                       isBookmarked={isBookmarked}
                       isMastered={isMastered}
                       isReview={isReview}
+                      note={activeCardNote}
+                      isNoteEditorOpen={isNoteEditorOpen}
+                      noteEditorFocusSignal={noteEditorFocusSignal}
                       dragX={dragX}
                       onReveal={handleReveal}
                       onMark={(status) => handleMark(status)}
                       onBookmark={handleBookmark}
+                      onOpenNoteEditor={handleOpenNoteEditor}
+                      onCloseNoteEditor={handleCloseNoteEditor}
+                      onSaveNote={handleSaveNote}
+                      onDeleteNote={handleDeleteNote}
                     />
                   </AnimatePresence>
                 </div>
               )}
 
               {/* Navigation & Undo Controls */}
-              <div className="flex items-center justify-between gap-2">
-                <Button
-                  variant="secondary"
-                  size="md"
-                  onClick={() => handleStep(-1)}
-                  disabled={isSessionComplete || filteredCards.length <= 1}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                  Previous
-                </Button>
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleUndo}
-                  disabled={!undoSnapshot}
-                >
-                  <Undo2 className="h-3.5 w-3.5" />
-                  Undo
-                </Button>
-
-                <Button
-                  variant="secondary"
-                  size="md"
-                  onClick={() => handleStep(1)}
-                  disabled={isSessionComplete || filteredCards.length <= 1}
-                >
-                  Next
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
+              <DeckNavigationControls
+                canStep={!isSessionComplete && filteredCards.length > 1}
+                canUndo={Boolean(undoSnapshot)}
+                onPrevious={() => handleStep(-1)}
+                onUndo={handleUndo}
+                onNext={() => handleStep(1)}
+              />
             </section>
           </main>
 
@@ -282,6 +274,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             cards={cards}
             activeCardId={activeCard?.id}
             progress={progress}
+            notesByCardId={notes}
             onSelectCard={handleSelectSearchCard}
             onClose={handleCloseSearch}
           />

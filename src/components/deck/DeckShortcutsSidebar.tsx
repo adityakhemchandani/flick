@@ -40,6 +40,10 @@ export function DeckShortcutsSidebar() {
             <Kbd>B</Kbd>
           </li>
           <li className="flex items-center justify-between">
+            <span>Personal note</span>
+            <Kbd>N</Kbd>
+          </li>
+          <li className="flex items-center justify-between">
             <span>Undo last</span>
             <Kbd>Z</Kbd>
           </li>

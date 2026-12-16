@@ -33,6 +33,10 @@ import {
   TEST_CARDS,
 } from "@/components/deck/testFixtures";
 import {
+  NOTES_STORAGE_KEY,
+  resetNotesCache,
+} from "@/lib/notes/storage";
+import {
   EMPTY_PROGRESS,
   PROGRESS_STORAGE_KEY,
   resetProgressCache,
@@ -116,6 +120,7 @@ describe("ConceptDeck", () => {
     document.documentElement.classList.remove("dark");
     setReducedMotionPreference(false);
     resetProgressCache();
+    resetNotesCache();
     resetStreakCache();
     resetSoundPreferenceCache();
     resetThemeCache();
@@ -1974,6 +1979,208 @@ describe("ConceptDeck", () => {
       expect(
         within(mobile).getByRole("button", { name: /^All\s*0\/3$/i }),
       ).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
+  it("hydrates personal notes cleanly from EMPTY_NOTES SSR, supports N shortcut, save/edit/delete, drag-guard, Reset progress preservation, and Quick Search note lookup", async () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+
+    // Server render must stay deterministic (EMPTY_NOTES -> no Noted badge during SSR)
+    const serverHtml = renderToString(<ConceptDeck cards={threeCards} />);
+    expect(serverHtml).not.toContain("Noted");
+
+    // Pre-populate persisted notes and progress before client hydration
+    window.localStorage.setItem(
+      NOTES_STORAGE_KEY,
+      JSON.stringify({
+        "card-db": "Postgres snapshot isolation hook",
+      }),
+    );
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, <ConceptDeck cards={threeCards} />);
+      });
+
+      const hydrationErrors = consoleErrorSpy.mock.calls.filter((args) =>
+        args.some(
+          (arg) => typeof arg === "string" && /hydrat/i.test(arg),
+        ),
+      );
+      expect(hydrationErrors).toHaveLength(0);
+
+      // Post-hydration priority order places unseen card-db first, showing its Noted badge before reveal
+      const dbCard = getCardArticle("PostgreSQL MVCC");
+      expect(within(dbCard).getByText("Noted")).toBeInTheDocument();
+
+      // N shortcut is ignored before reveal
+      fireEvent.keyDown(window, { key: "n" });
+      expect(
+        within(container).queryByRole("textbox", { name: "Personal note" }),
+      ).not.toBeInTheDocument();
+
+      // Reveal card-db -> shows saved note with select-text/cursor-text, then press N to open and focus editor
+      fireEvent.click(
+        within(dbCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      const savedNoteEl = within(dbCard).getByText(
+        "Postgres snapshot isolation hook",
+      );
+      expect(savedNoteEl).toHaveClass("select-text", "cursor-text");
+
+      fireEvent.keyDown(window, { key: "n" });
+      const textarea = within(dbCard).getByRole("textbox", {
+        name: "Personal note",
+      });
+      expect(document.activeElement).toBe(textarea);
+      expect(textarea).toHaveValue("Postgres snapshot isolation hook");
+
+      // Typing 'n' inside the textarea is ignored by global shortcut handler; Escape closes ONLY the editor without unrevealing
+      fireEvent.keyDown(textarea, { key: "n" });
+      expect(
+        within(dbCard).getByRole("textbox", { name: "Personal note" }),
+      ).toBeInTheDocument();
+      fireEvent.keyDown(textarea, { key: "Escape" });
+      expect(
+        within(dbCard).queryByRole("textbox", { name: "Personal note" }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(dbCard).getByRole("region", { name: "Explanation" }),
+      ).toBeInTheDocument();
+      expect(document.activeElement).toBe(
+        within(dbCard).getByRole("button", { name: "Edit note" }),
+      );
+
+      // Re-open with N, edit and save via Cmd+Enter -> persists to flick.notes.v1
+      fireEvent.keyDown(window, { key: "n" });
+      const reopenedTextarea = within(dbCard).getByRole("textbox", {
+        name: "Personal note",
+      });
+      fireEvent.change(reopenedTextarea, {
+        target: { value: "MVCC readers never block writers" },
+      });
+      fireEvent.keyDown(reopenedTextarea, { key: "Enter", metaKey: true });
+      expect(
+        within(dbCard).getByText("MVCC readers never block writers"),
+      ).toBeInTheDocument();
+      expect(
+        JSON.parse(window.localStorage.getItem(NOTES_STORAGE_KEY) ?? "{}"),
+      ).toEqual({
+        "card-db": "MVCC readers never block writers",
+      });
+
+      // Mandatory attribution footer stays intact with saved note
+      const attributionLink = within(dbCard).getByRole("link", {
+        name: TEST_CARDS[1].sourceTitle,
+      });
+      expect(attributionLink).toHaveAttribute("href", TEST_CARDS[1].sourceUrl);
+      expect(
+        within(dbCard).getByText(`License: ${TEST_CARDS[1].license}`),
+      ).toBeInTheDocument();
+
+      // Reset progress clears card progress but preserves personal notes (Out of Scope invariant)
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: "Reset progress" }),
+      );
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: "Confirm reset" }),
+      );
+      expect(
+        JSON.parse(window.localStorage.getItem(NOTES_STORAGE_KEY) ?? "{}"),
+      ).toEqual({
+        "card-db": "MVCC readers never block writers",
+      });
+
+      // Quick Search locates card-db by its personal note with "Matched in note" and "Has note", suppresses N while open, then jumps to it
+      fireEvent.keyDown(window, { key: "/" });
+      fireEvent.keyDown(window, { key: "n" });
+      const searchInput = within(container).getByRole("combobox", {
+        name: "Search concepts",
+      });
+      fireEvent.change(searchInput, { target: { value: "never block" } });
+      const option = within(container).getByRole("option", {
+        name: /PostgreSQL MVCC.*\bHas note\b.*\bMatched in note\b/i,
+      });
+      fireEvent.click(option);
+      expect(
+        within(container).getByRole("heading", { name: "PostgreSQL MVCC" }),
+      ).toBeInTheDocument();
+      expect(
+        within(container).queryByRole("textbox", { name: "Personal note" }),
+      ).not.toBeInTheDocument();
+
+      // Reveal, save whitespace-only to clear via trim/delete, then re-add and delete via Delete note -> removes Noted badge and updates flick.notes.v1
+      const jumpedCard = getCardArticle("PostgreSQL MVCC");
+      fireEvent.click(
+        within(jumpedCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(
+        within(jumpedCard).getByRole("button", { name: "Edit note" }),
+      );
+      fireEvent.change(
+        within(jumpedCard).getByRole("textbox", { name: "Personal note" }),
+        { target: { value: "   " } },
+      );
+      fireEvent.click(
+        within(jumpedCard).getByRole("button", { name: "Save note" }),
+      );
+      expect(within(jumpedCard).queryByText("Noted")).not.toBeInTheDocument();
+      expect(window.localStorage.getItem(NOTES_STORAGE_KEY)).toBe("{}");
+
+      // Re-add and delete via Delete note button
+      fireEvent.click(
+        within(jumpedCard).getByRole("button", { name: "Add note" }),
+      );
+      fireEvent.change(
+        within(jumpedCard).getByRole("textbox", { name: "Personal note" }),
+        { target: { value: "Temporary note" } },
+      );
+      fireEvent.click(
+        within(jumpedCard).getByRole("button", { name: "Save note" }),
+      );
+      expect(within(jumpedCard).getByText("Noted")).toBeInTheDocument();
+
+      fireEvent.click(
+        within(jumpedCard).getByRole("button", { name: "Edit note" }),
+      );
+      fireEvent.click(
+        within(jumpedCard).getByRole("button", { name: "Delete note" }),
+      );
+      expect(within(jumpedCard).queryByText("Noted")).not.toBeInTheDocument();
+      expect(
+        within(jumpedCard).getByRole("button", { name: "Add note" }),
+      ).toBeInTheDocument();
+      expect(window.localStorage.getItem(NOTES_STORAGE_KEY)).toBe("{}");
+      expect(
+        within(jumpedCard).getByRole("link", {
+          name: TEST_CARDS[1].sourceTitle,
+        }),
+      ).toHaveAttribute("href", TEST_CARDS[1].sourceUrl);
     } finally {
       act(() => {
         root?.unmount();

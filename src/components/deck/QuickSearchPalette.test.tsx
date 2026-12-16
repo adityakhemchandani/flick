@@ -469,7 +469,7 @@ describe("QuickSearchPalette", () => {
     const input = screen.getByRole("combobox", { name: "Search concepts" });
     expect(input).toHaveAttribute(
       "placeholder",
-      "Search concepts, explanations, or examples...",
+      "Search concepts, explanations, examples, or notes...",
     );
 
     // Blank query omits all secondary match-context hints
@@ -620,5 +620,74 @@ describe("QuickSearchPalette", () => {
     for (const svg of svgs) {
       expect(svg).toHaveAttribute("aria-hidden", "true");
     }
+  });
+
+  it("matches personal notes with Matched in note badge and exposes sr-only Has note label with space separation", () => {
+    const onSelectCard = vi.fn();
+
+    render(
+      <QuickSearchPalette
+        cards={THREE_CARDS}
+        activeCardId="card-web"
+        progress={{
+          masteredIds: ["card-web"],
+          reviewIds: [],
+          bookmarkedIds: ["card-web"],
+        }}
+        notesByCardId={{
+          "card-web": "Retry-safe PUT mental hook",
+          "card-db": "Snapshot isolation beats read locks",
+        }}
+        onSelectCard={onSelectCard}
+        onClose={vi.fn()}
+      />,
+    );
+
+    // Mastered + Bookmarked + Has note + Current labels are cleanly space-separated (LESSONS.md #28)
+    const notedWebOption = screen.getByRole("option", {
+      name: /Idempotent HTTP Methods.*\bMastered Bookmarked Has note Current\b/i,
+    });
+    expect(within(notedWebOption).getByText("Has note")).toHaveClass("sr-only");
+    const webSvgs = notedWebOption.querySelectorAll("svg");
+    expect(webSvgs).toHaveLength(3);
+    for (const svg of webSvgs) {
+      expect(svg).toHaveAttribute("aria-hidden", "true");
+    }
+
+    // Unnoted and whitespace-only noted cards omit Has note
+    const capOption = screen.getByRole("option", { name: /CAP Theorem/i });
+    expect(within(capOption).queryByText("Has note")).not.toBeInTheDocument();
+
+    // Querying whitespace or note-matched text still works cleanly
+    const input = screen.getByRole("combobox", { name: "Search concepts" });
+    fireEvent.change(input, { target: { value: "mental hook" } });
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent("Idempotent HTTP Methods");
+    expect(
+      within(options[0]).getByText("Matched in note"),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelectCard).toHaveBeenCalledWith("card-web");
+  });
+
+  it("ignores whitespace-only entries in notesByCardId for Has note badges and matching", () => {
+    render(
+      <QuickSearchPalette
+        cards={THREE_CARDS}
+        progress={EMPTY_PROGRESS}
+        notesByCardId={{
+          "card-web": "   \n  ",
+        }}
+        onSelectCard={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const webOption = screen.getByRole("option", {
+      name: /Idempotent HTTP Methods/i,
+    });
+    expect(within(webOption).queryByText("Has note")).not.toBeInTheDocument();
   });
 });
