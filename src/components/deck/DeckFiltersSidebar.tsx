@@ -39,6 +39,7 @@ export interface DeckFiltersSidebarProps {
   onResetProgress: () => void;
   onExportBackup?: () => string;
   onImportBackup?: (rawJson: string) => ProgressBackupParseResult;
+  suppressImportSuccessFeedback?: boolean;
 }
 
 /**
@@ -66,6 +67,7 @@ export function DeckFiltersSidebar({
   onResetProgress,
   onExportBackup,
   onImportBackup,
+  suppressImportSuccessFeedback = false,
 }: DeckFiltersSidebarProps) {
   const weakestDescriptionId = useId();
   // Derive at the component boundary so standalone renders stay consistent without an extra boolean prop.
@@ -259,6 +261,7 @@ export function DeckFiltersSidebar({
               onExportBackup={onExportBackup}
               onImportBackup={onImportBackup}
               layout="sidebar"
+              suppressImportSuccessFeedback={suppressImportSuccessFeedback}
             />
           </>
         )}

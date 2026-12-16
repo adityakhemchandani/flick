@@ -42,12 +42,19 @@ export type ProgressBackupParseResult =
   | { ok: true; data: ProgressBackup }
   | { ok: false; error: string };
 
-function dedupeNonEmptyIds(ids: readonly string[]): string[] {
+function dedupeNonEmptyIds(
+  ids: readonly string[],
+  allowedIds?: ReadonlySet<string>,
+): string[] {
   const seen = new Set<string>();
   const normalized: string[] = [];
 
   for (const id of ids) {
     if (id.trim().length === 0 || seen.has(id)) {
+      continue;
+    }
+    // Drop stale/unknown IDs when an active card allowlist is provided (e.g., on deck backup import).
+    if (allowedIds && !allowedIds.has(id)) {
       continue;
     }
     seen.add(id);
@@ -58,19 +65,25 @@ function dedupeNonEmptyIds(ids: readonly string[]): string[] {
 }
 
 /**
- * Deduplicates persisted card IDs and drops blank entries while preserving
- * `reviewIds` precedence over `masteredIds` when an ID appears in both lists.
+ * Deduplicates persisted card IDs and drops blank entries (and unknown IDs when
+ * `allowedCardIds` is provided) while preserving `reviewIds` precedence over
+ * `masteredIds` when an ID appears in both lists.
  */
 export function normalizeProgressState(
   progress: ProgressState,
+  allowedCardIds?: ReadonlySet<string>,
 ): ProgressState {
-  const reviewIds = dedupeNonEmptyIds(progress.reviewIds);
+  const reviewIds = dedupeNonEmptyIds(progress.reviewIds, allowedCardIds);
   const reviewSet = new Set(reviewIds);
   // Enforce review precedence over mastered on overlap to match priority.ts and markCardStatus().
-  const masteredIds = dedupeNonEmptyIds(progress.masteredIds).filter(
-    (id) => !reviewSet.has(id),
+  const masteredIds = dedupeNonEmptyIds(
+    progress.masteredIds,
+    allowedCardIds,
+  ).filter((id) => !reviewSet.has(id));
+  const bookmarkedIds = dedupeNonEmptyIds(
+    progress.bookmarkedIds,
+    allowedCardIds,
   );
-  const bookmarkedIds = dedupeNonEmptyIds(progress.bookmarkedIds);
 
   return {
     masteredIds,
@@ -123,10 +136,23 @@ export function buildBackupFilename(date: Date = new Date()): string {
 }
 
 /**
- * Parses and validates raw backup JSON against `ProgressBackupSchema`, returning
- * normalized progress/streak state on success or a structured error message on failure.
+ * Formats a concise confirmation message summarizing restored progress and streak counts.
  */
-export function parseProgressBackup(raw: string): ProgressBackupParseResult {
+export function formatBackupImportMessage(backup: ProgressBackup): string {
+  const { masteredIds, reviewIds } = backup.progress;
+  const { streakDays } = backup.streak;
+  return `Backup imported (${masteredIds.length} mastered, ${reviewIds.length} review, ${streakDays}d streak).`;
+}
+
+/**
+ * Parses and validates raw backup JSON against `ProgressBackupSchema`, returning
+ * normalized progress/streak state (filtered against `allowedCardIds` when provided)
+ * on success or a structured error message on failure.
+ */
+export function parseProgressBackup(
+  raw: string,
+  allowedCardIds?: ReadonlySet<string>,
+): ProgressBackupParseResult {
   if (raw.length > MAX_BACKUP_BYTES) {
     return {
       ok: false,
@@ -187,7 +213,7 @@ export function parseProgressBackup(raw: string): ProgressBackupParseResult {
     ok: true,
     data: {
       ...validated.data,
-      progress: normalizeProgressState(validated.data.progress),
+      progress: normalizeProgressState(validated.data.progress, allowedCardIds),
     },
   };
 }

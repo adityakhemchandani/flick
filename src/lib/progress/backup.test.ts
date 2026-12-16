@@ -4,6 +4,7 @@ import {
   MAX_BACKUP_BYTES,
   buildBackupFilename,
   createProgressBackup,
+  formatBackupImportMessage,
   normalizeProgressState,
   parseProgressBackup,
   serializeProgressBackup,
@@ -24,6 +25,65 @@ describe("progress & streak backup helpers", () => {
       reviewIds: ["card-b", "card-d"],
       bookmarkedIds: ["card-c", "card-b"],
     });
+  });
+
+  it("filters unknown IDs against allowedCardIds while preserving deduping and reviewIds precedence", () => {
+    const allowed = new Set(["card-a", "card-b", "card-c"]);
+    const filtered = normalizeProgressState(
+      {
+        masteredIds: ["unknown-1", "card-a", "card-b", "card-a", ""],
+        reviewIds: ["unknown-2", "card-b", "card-b"],
+        bookmarkedIds: ["unknown-3", "card-c", "card-c"],
+      },
+      allowed,
+    );
+
+    expect(filtered).toEqual({
+      masteredIds: ["card-a"],
+      reviewIds: ["card-b"],
+      bookmarkedIds: ["card-c"],
+    });
+
+    // Empty allowlist strips every ID cleanly
+    expect(
+      normalizeProgressState(
+        {
+          masteredIds: ["card-a"],
+          reviewIds: ["card-b"],
+          bookmarkedIds: ["card-c"],
+        },
+        new Set(),
+      ),
+    ).toEqual(EMPTY_PROGRESS);
+  });
+
+  it("filters unknown IDs during parseProgressBackup when allowedCardIds is passed and formats filtered counts", () => {
+    const raw = serializeProgressBackup(
+      {
+        masteredIds: ["card-web", "stale-mastered", "card-db", "card-web"],
+        reviewIds: ["card-db", "stale-review"],
+        bookmarkedIds: ["stale-bookmark", "card-web"],
+      },
+      {
+        lastActiveDate: "2026-04-15",
+        todayCount: 2,
+        streakDays: 4,
+      },
+      "2026-04-15T12:00:00.000Z",
+    );
+
+    const parsed = parseProgressBackup(raw, new Set(["card-web", "card-db"]));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.data.progress).toEqual({
+        masteredIds: ["card-web"],
+        reviewIds: ["card-db"],
+        bookmarkedIds: ["card-web"],
+      });
+      expect(formatBackupImportMessage(parsed.data)).toBe(
+        "Backup imported (1 mastered, 1 review, 4d streak).",
+      );
+    }
   });
 
   it("round-trips valid v1 progress and streak backups cleanly", () => {

@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { RotateCcw } from "lucide-react";
-import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { ActiveStudyCard } from "@/components/deck/ActiveStudyCard";
+import { MotionConfig } from "motion/react";
+import { BackupStatusBanner } from "@/components/deck/BackupStatusBanner";
+import { DeckCardStack } from "@/components/deck/DeckCardStack";
 import { DeckFiltersSidebar } from "@/components/deck/DeckFiltersSidebar";
 import { DeckHeader } from "@/components/deck/DeckHeader";
 import { DeckMobileFilters } from "@/components/deck/DeckMobileFilters";
@@ -12,7 +12,6 @@ import { DeckShortcutsSidebar } from "@/components/deck/DeckShortcutsSidebar";
 import { QuickSearchPalette } from "@/components/deck/QuickSearchPalette";
 import { SessionSummaryCard } from "@/components/deck/SessionSummaryCard";
 import { useConceptDeck } from "@/components/deck/useConceptDeck";
-import { Button } from "@/components/ui/Button";
 import type { Card } from "@/lib/cards/schema";
 
 /**
@@ -66,6 +65,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     isReview,
     isSessionComplete,
     sessionSummary,
+    backupImportNotice,
+    dismissBackupNotice,
     hasActiveFilters,
     hasProgress,
     canShuffle,
@@ -143,6 +144,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             onResetProgress={handleResetProgress}
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
+            suppressImportSuccessFeedback
           />
 
           {/* Center: Mobile Filters + Prominent 3-Card Physical Stack */}
@@ -172,6 +174,11 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
 
             {/* Prominent 3-Card Physical Stack */}
             <section aria-label="Concept deck" className="flex flex-col gap-6">
+              <BackupStatusBanner
+                message={backupImportNotice}
+                onDismiss={dismissBackupNotice}
+              />
+
               {sessionSummary ? (
                 <SessionSummaryCard
                   summary={sessionSummary}
@@ -188,71 +195,33 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                   onResetProgress={handleResetProgress}
                   onExportBackup={handleExportBackup}
                   onImportBackup={handleImportBackup}
+                  suppressImportSuccessFeedback
                 />
-              ) : !activeCard ? (
-                <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-border bg-surface p-10 text-center">
-                  <p className="text-sm text-muted-foreground">
-                    No cards match the current filter.
-                  </p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={handleResetFilters}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    Reset filters
-                  </Button>
-                </div>
               ) : (
-                <div className="relative pb-10">
-                  {/* 3rd card in stack (deepest) */}
-                  {peekCount >= 3 && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 top-0 z-0 h-full translate-y-9 scale-[0.89] -rotate-[1.5deg] rounded-2xl border border-border bg-surface-muted/80 shadow-sm"
-                    />
-                  )}
-                  {/* 2nd card in stack */}
-                  {peekCount >= 2 && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 top-0 z-10 h-full translate-y-6 scale-[0.93] rotate-[1.2deg] rounded-2xl border border-border bg-surface-muted shadow-sm"
-                    />
-                  )}
-                  {/* Next card right behind active card (scales up on drag) */}
-                  {peekCount >= 1 && (
-                    <motion.div
-                      style={{ scale: nextCardScale }}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 top-0 z-20 h-full translate-y-3 rounded-2xl border border-border bg-surface/95 shadow-md"
-                    />
-                  )}
-
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    <ActiveStudyCard
-                      key={activeCard.id}
-                      card={activeCard}
-                      cardPosition={safeIndex + 1}
-                      totalFiltered={filteredCards.length}
-                      revealed={revealed}
-                      revealFocusSignal={revealFocusSignal}
-                      isBookmarked={isBookmarked}
-                      isMastered={isMastered}
-                      isReview={isReview}
-                      note={activeCardNote}
-                      isNoteEditorOpen={isNoteEditorOpen}
-                      noteEditorFocusSignal={noteEditorFocusSignal}
-                      dragX={dragX}
-                      onReveal={handleReveal}
-                      onMark={(status) => handleMark(status)}
-                      onBookmark={handleBookmark}
-                      onOpenNoteEditor={handleOpenNoteEditor}
-                      onCloseNoteEditor={handleCloseNoteEditor}
-                      onSaveNote={handleSaveNote}
-                      onDeleteNote={handleDeleteNote}
-                    />
-                  </AnimatePresence>
-                </div>
+                <DeckCardStack
+                  activeCard={activeCard}
+                  cardPosition={safeIndex + 1}
+                  totalFiltered={filteredCards.length}
+                  peekCount={peekCount}
+                  revealed={revealed}
+                  revealFocusSignal={revealFocusSignal}
+                  isBookmarked={isBookmarked}
+                  isMastered={isMastered}
+                  isReview={isReview}
+                  note={activeCardNote}
+                  isNoteEditorOpen={isNoteEditorOpen}
+                  noteEditorFocusSignal={noteEditorFocusSignal}
+                  dragX={dragX}
+                  nextCardScale={nextCardScale}
+                  onReveal={handleReveal}
+                  onMark={(status) => handleMark(status)}
+                  onBookmark={handleBookmark}
+                  onOpenNoteEditor={handleOpenNoteEditor}
+                  onCloseNoteEditor={handleCloseNoteEditor}
+                  onSaveNote={handleSaveNote}
+                  onDeleteNote={handleDeleteNote}
+                  onResetFilters={handleResetFilters}
+                />
               )}
 
               {/* Navigation & Undo Controls */}

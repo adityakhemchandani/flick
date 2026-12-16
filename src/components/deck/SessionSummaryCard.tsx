@@ -38,6 +38,7 @@ export interface SessionSummaryCardProps {
   onResetProgress?: () => void;
   onExportBackup?: () => string;
   onImportBackup?: (rawJson: string) => ProgressBackupParseResult;
+  suppressImportSuccessFeedback?: boolean;
 }
 
 /**
@@ -59,6 +60,7 @@ export function SessionSummaryCard({
   onResetProgress,
   onExportBackup,
   onImportBackup,
+  suppressImportSuccessFeedback = false,
 }: SessionSummaryCardProps) {
   const { masteredCount, reviewCount, totalTriaged, reason } = summary;
   const isQueueCleared =
@@ -237,6 +239,7 @@ export function SessionSummaryCard({
               onExportBackup={onExportBackup}
               onImportBackup={onImportBackup}
               layout="summary"
+              suppressImportSuccessFeedback={suppressImportSuccessFeedback}
             />
           )}
           {hasProgress && onResetProgress && (
