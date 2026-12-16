@@ -1932,6 +1932,18 @@ describe("useConceptDeck", () => {
       });
       expect(result.current.backupImportNotice).toBeNull();
 
+      // Re-import then export clears the persistent import notice before resetting progress
+      act(() => {
+        result.current.handleImportBackup(payloadWithUnknowns);
+      });
+      expect(result.current.backupImportNotice).toBe(
+        "Backup imported (1 mastered, 1 review, 3d streak).",
+      );
+      act(() => {
+        result.current.handleExportBackup();
+      });
+      expect(result.current.backupImportNotice).toBeNull();
+
       // Re-import then reset progress clears the notice too
       act(() => {
         result.current.handleImportBackup(payloadWithUnknowns);

@@ -374,6 +374,24 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
       "Import backup JSON file",
     );
 
+    // Invalid JSON from SessionSummaryCard keeps summary mounted, shows inline alert, and leaves storage untouched
+    fireEvent.change(summaryFileInput, {
+      target: { files: [createJsonFile("{bad-summary-json")] },
+    });
+    expect(await within(summary).findByRole("alert")).toHaveTextContent(
+      /not valid JSON/i,
+    );
+    expect(
+      screen.getByRole("article", { name: "Session complete" }),
+    ).toBeInTheDocument();
+    expect(
+      JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? "{}"),
+    ).toEqual({
+      masteredIds: ["card-web", "card-db"],
+      reviewIds: [],
+      bookmarkedIds: [],
+    });
+
     const payload = serializeProgressBackup(
       {
         masteredIds: ["unknown-legacy-mastered"],
