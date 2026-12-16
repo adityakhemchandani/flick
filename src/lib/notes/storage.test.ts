@@ -101,10 +101,33 @@ describe("notes storage", () => {
     const afterBlank = saveCardNote("card-web", "   \n  ");
     expect(afterBlank).toEqual({ "card-db": "x".repeat(MAX_NOTE_LENGTH) });
 
+    // Saving blank text for a card without an existing note is a referential no-op
+    expect(saveCardNote("nonexistent", "   ")).toBe(afterBlank);
+
+    // Leading/trailing whitespace outside the 500-char body is trimmed before clamping
+    const paddedMax = saveCardNote(
+      "card-padded",
+      `   ${"y".repeat(MAX_NOTE_LENGTH)}   `,
+    );
+    expect(paddedMax["card-padded"]).toBe("y".repeat(MAX_NOTE_LENGTH));
+    const afterPaddedClear = clearCardNote("card-padded");
+
     // Clearing a missing or invalid key is a no-op
-    expect(clearCardNote("nonexistent")).toBe(afterBlank);
-    expect(clearCardNote("   ")).toBe(afterBlank);
-    expect(saveCardNote("   ", "ignored")).toBe(afterBlank);
+    expect(clearCardNote("nonexistent")).toBe(afterPaddedClear);
+    expect(clearCardNote("   ")).toBe(afterPaddedClear);
+    expect(saveCardNote("   ", "ignored")).toBe(afterPaddedClear);
+
+    // Forbidden prototype-pollution keys are ignored by schema and mutators
+    expect(
+      NotesMapSchema.parse(
+        JSON.parse(
+          '{"__proto__":"evil","constructor":"evil","prototype":"evil","card-ok":"safe"}',
+        ),
+      ),
+    ).toEqual({ "card-ok": "safe" });
+    expect(saveCardNote("__proto__", "evil")).toBe(afterPaddedClear);
+    expect(saveCardNote("constructor", "evil")).toBe(afterPaddedClear);
+    expect(clearCardNote("prototype")).toBe(afterPaddedClear);
 
     // Clearing the final note restores EMPTY_NOTES and persists "{}"
     const emptied = clearCardNote("card-db");

@@ -1904,4 +1904,98 @@ describe("useConceptDeck", () => {
       playSpy.mockRestore();
     }
   });
+
+  it("manages personal notes lifecycle, editor reveal gating, focusSignal increments, tick SFX, and preservation across triage/undo/reset", () => {
+    const playSpy = vi.spyOn(sfxModule, "playSound").mockImplementation(() => {});
+
+    try {
+      const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+
+      // Editor cannot open while card is unrevealed
+      act(() => {
+        result.current.handleOpenNoteEditor();
+      });
+      expect(result.current.isNoteEditorOpen).toBe(false);
+      expect(result.current.noteEditorFocusSignal).toBe(0);
+
+      // Reveal card-web and open editor twice -> noteEditorFocusSignal increments monotonically
+      act(() => {
+        result.current.handleReveal();
+      });
+      act(() => {
+        result.current.handleOpenNoteEditor();
+      });
+      expect(result.current.isNoteEditorOpen).toBe(true);
+      expect(result.current.noteEditorFocusSignal).toBe(1);
+
+      act(() => {
+        result.current.handleOpenNoteEditor();
+      });
+      expect(result.current.noteEditorFocusSignal).toBe(2);
+
+      // Closing editor clears isNoteEditorOpen without writing
+      act(() => {
+        result.current.handleCloseNoteEditor();
+      });
+      expect(result.current.isNoteEditorOpen).toBe(false);
+      expect(result.current.activeCardNote).toBe("");
+
+      // Saving trims, clamps to 500 chars, closes editor, and plays tick SFX
+      playSpy.mockClear();
+      act(() => {
+        result.current.handleSaveNote(`  ${"n".repeat(520)}  `);
+      });
+      expect(result.current.activeCardNote).toHaveLength(500);
+      expect(result.current.notes["card-web"]).toHaveLength(500);
+      expect(result.current.isNoteEditorOpen).toBe(false);
+      expect(playSpy).toHaveBeenCalledWith("tick");
+
+      // Stepping to card-db clears activeCardNote while keeping card-web's note persisted
+      act(() => {
+        result.current.handleStep(1);
+      });
+      expect(result.current.activeCard?.id).toBe("card-db");
+      expect(result.current.activeCardNote).toBe("");
+
+      // Returning to card-web, triaging, undoing, and resetting progress all preserve notes
+      act(() => {
+        result.current.handleStep(-1);
+        result.current.handleReveal();
+      });
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      act(() => {
+        result.current.handleUndo();
+      });
+      expect(result.current.notes["card-web"]).toHaveLength(500);
+
+      act(() => {
+        result.current.handleResetProgress();
+      });
+      expect(result.current.notes["card-web"]).toHaveLength(500);
+
+      // Saving whitespace-only deletes the note and plays tick SFX
+      playSpy.mockClear();
+      act(() => {
+        result.current.handleSaveNote("   \n ");
+      });
+      expect(result.current.activeCardNote).toBe("");
+      expect(result.current.notes).toEqual({});
+      expect(playSpy).toHaveBeenCalledWith("tick");
+
+      // Saving and deleting via handleDeleteNote also clears and plays tick SFX
+      act(() => {
+        result.current.handleSaveNote("Temporary note");
+      });
+      playSpy.mockClear();
+      act(() => {
+        result.current.handleDeleteNote();
+      });
+      expect(result.current.activeCardNote).toBe("");
+      expect(playSpy).toHaveBeenCalledWith("tick");
+    } finally {
+      playSpy.mockRestore();
+    }
+  });
 });

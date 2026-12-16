@@ -654,11 +654,11 @@ describe("QuickSearchPalette", () => {
       expect(svg).toHaveAttribute("aria-hidden", "true");
     }
 
-    // Unnoted card omits Has note
+    // Unnoted and whitespace-only noted cards omit Has note
     const capOption = screen.getByRole("option", { name: /CAP Theorem/i });
     expect(within(capOption).queryByText("Has note")).not.toBeInTheDocument();
 
-    // Querying note text matches the card with "Matched in note" badge and selects on Enter
+    // Querying whitespace or note-matched text still works cleanly
     const input = screen.getByRole("combobox", { name: "Search concepts" });
     fireEvent.change(input, { target: { value: "mental hook" } });
     const options = screen.getAllByRole("option");
@@ -670,5 +670,24 @@ describe("QuickSearchPalette", () => {
 
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onSelectCard).toHaveBeenCalledWith("card-web");
+  });
+
+  it("ignores whitespace-only entries in notesByCardId for Has note badges and matching", () => {
+    render(
+      <QuickSearchPalette
+        cards={THREE_CARDS}
+        progress={EMPTY_PROGRESS}
+        notesByCardId={{
+          "card-web": "   \n  ",
+        }}
+        onSelectCard={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const webOption = screen.getByRole("option", {
+      name: /Idempotent HTTP Methods/i,
+    });
+    expect(within(webOption).queryByText("Has note")).not.toBeInTheDocument();
   });
 });

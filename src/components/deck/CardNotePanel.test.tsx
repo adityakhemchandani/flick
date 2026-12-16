@@ -168,4 +168,51 @@ describe("CardNotePanel", () => {
     fireEvent.click(cancelBtn);
     expect(onCloseEditor).toHaveBeenCalledTimes(1);
   });
+
+  it("allows saving whitespace-only drafts on existing notes to clear them, displays 500/500 count, and stops Add note pointerDown propagation", () => {
+    const onSaveNote = vi.fn();
+    const onDeleteNote = vi.fn();
+    const parentPointerDown = vi.fn();
+
+    const { rerender } = render(
+      <div onPointerDown={parentPointerDown}>
+        <CardNotePanel
+          note=""
+          onSaveNote={onSaveNote}
+          onDeleteNote={onDeleteNote}
+        />
+      </div>,
+    );
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Add note" }));
+    expect(parentPointerDown).not.toHaveBeenCalled();
+
+    rerender(
+      <div onPointerDown={parentPointerDown}>
+        <CardNotePanel
+          note="Initial hook"
+          onSaveNote={onSaveNote}
+          onDeleteNote={onDeleteNote}
+        />
+      </div>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+    const textarea = screen.getByRole("textbox", { name: "Personal note" });
+
+    // 500-character value displays exact limit counter
+    fireEvent.change(textarea, {
+      target: { value: "a".repeat(MAX_NOTE_LENGTH) },
+    });
+    expect(
+      screen.getByText(`${MAX_NOTE_LENGTH} / ${MAX_NOTE_LENGTH}`),
+    ).toBeInTheDocument();
+
+    // Clearing to whitespace on an existing note keeps Save note enabled so saveCardNote can trim & delete
+    fireEvent.change(textarea, { target: { value: "   " } });
+    const saveButton = screen.getByRole("button", { name: "Save note" });
+    expect(saveButton).toBeEnabled();
+    fireEvent.click(saveButton);
+    expect(onSaveNote).toHaveBeenCalledWith("   ");
+  });
 });
