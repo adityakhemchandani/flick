@@ -12,6 +12,8 @@ export interface DeckKeyboardShortcutOptions {
   canUndo: boolean;
   canShuffle?: boolean;
   isSearchOpen?: boolean;
+  isShortcutsOpen?: boolean;
+  isNoteEditorOpen?: boolean;
   onReveal: () => void;
   onStep: (delta: number) => void;
   onMark: (status: "mastered" | "review") => void;
@@ -20,11 +22,12 @@ export interface DeckKeyboardShortcutOptions {
   onUndo: () => void;
   onShuffle?: () => void;
   onToggleSearch?: () => void;
+  onToggleShortcuts?: () => void;
 }
 
 /**
- * Registers global keyboard shortcuts (`Cmd/Ctrl+K`, `/`, `Space`, `←`/`→`, `1`, `2`, `B`, `N`, `Z`, `S`, `M`)
- * for quick search, deck navigation, triage, personal notes, shuffling, and sound mute while ignoring inputs, modifier keys, and focused controls.
+ * Registers global keyboard shortcuts (`Cmd/Ctrl+K`, `/`, `?`, `Space`, `←`/`→`, `1`, `2`, `B`, `N`, `Z`, `S`, `M`)
+ * for quick search, shortcuts help, deck navigation, triage, personal notes, shuffling, and sound mute while ignoring inputs, modifier keys, and focused controls.
  */
 export function useDeckKeyboardShortcuts({
   hasActiveCard,
@@ -32,6 +35,8 @@ export function useDeckKeyboardShortcuts({
   canUndo,
   canShuffle = false,
   isSearchOpen = false,
+  isShortcutsOpen = false,
+  isNoteEditorOpen = false,
   onReveal,
   onStep,
   onMark,
@@ -40,6 +45,7 @@ export function useDeckKeyboardShortcuts({
   onUndo,
   onShuffle,
   onToggleSearch,
+  onToggleShortcuts,
 }: DeckKeyboardShortcutOptions): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -50,6 +56,7 @@ export function useDeckKeyboardShortcuts({
         target &&
           (target.tagName === "INPUT" ||
             target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
             target.isContentEditable),
       );
       const isSearchChord =
@@ -57,12 +64,27 @@ export function useDeckKeyboardShortcuts({
         !event.altKey &&
         !event.shiftKey &&
         event.key.toLowerCase() === "k";
+      // Match `?` regardless of shiftKey because `Shift+/` produces `?` on US/ISO keyboards while other layouts have a dedicated `?` key.
+      const isHelpKey =
+        event.key === "?" &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey;
 
-      // While Quick Search is open, allow Cmd/Ctrl+K to toggle it closed and suppress all deck shortcuts.
+      // While Quick Search is open, allow Cmd/Ctrl+K to toggle it closed and suppress all deck shortcuts (including `?`).
       if (isSearchOpen) {
         if (isSearchChord && onToggleSearch) {
           event.preventDefault();
           onToggleSearch();
+        }
+        return;
+      }
+
+      // While the Shortcuts Help dialog is open, pause deck shortcuts and allow `?` to toggle it closed.
+      if (isShortcutsOpen) {
+        if (!isEditableTarget && isHelpKey && onToggleShortcuts) {
+          event.preventDefault();
+          onToggleShortcuts();
         }
         return;
       }
@@ -79,6 +101,12 @@ export function useDeckKeyboardShortcuts({
       }
 
       if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+
+      if (isHelpKey && !isNoteEditorOpen && onToggleShortcuts) {
+        event.preventDefault();
+        onToggleShortcuts();
         return;
       }
 
@@ -146,7 +174,9 @@ export function useDeckKeyboardShortcuts({
     canShuffle,
     canUndo,
     hasActiveCard,
+    isNoteEditorOpen,
     isSearchOpen,
+    isShortcutsOpen,
     onBookmark,
     onEditNote,
     onMark,
@@ -154,6 +184,7 @@ export function useDeckKeyboardShortcuts({
     onShuffle,
     onStep,
     onToggleSearch,
+    onToggleShortcuts,
     onUndo,
     revealed,
   ]);

@@ -8,6 +8,7 @@ import { DeckFiltersSidebar } from "@/components/deck/DeckFiltersSidebar";
 import { DeckHeader } from "@/components/deck/DeckHeader";
 import { DeckMobileFilters } from "@/components/deck/DeckMobileFilters";
 import { DeckNavigationControls } from "@/components/deck/DeckNavigationControls";
+import { DeckShortcutsDialog } from "@/components/deck/DeckShortcutsDialog";
 import { DeckShortcutsSidebar } from "@/components/deck/DeckShortcutsSidebar";
 import { QuickSearchPalette } from "@/components/deck/QuickSearchPalette";
 import { SessionSummaryCard } from "@/components/deck/SessionSummaryCard";
@@ -27,11 +28,26 @@ export interface ConceptDeckProps {
  */
 export function ConceptDeck({ cards }: ConceptDeckProps) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
 
-  const handleOpenSearch = useCallback(() => setIsSearchOpen(true), []);
+  const handleOpenSearch = useCallback(() => {
+    // Keep overlays mutually exclusive so focus traps never stack.
+    setIsShortcutsOpen(false);
+    setIsSearchOpen(true);
+  }, []);
   const handleCloseSearch = useCallback(() => setIsSearchOpen(false), []);
-  const handleToggleSearch = useCallback(
-    () => setIsSearchOpen((prev) => !prev),
+  const handleToggleSearch = useCallback(() => {
+    setIsShortcutsOpen(false);
+    setIsSearchOpen((prev) => !prev);
+  }, []);
+
+  const handleOpenShortcuts = useCallback(() => {
+    setIsSearchOpen(false);
+    setIsShortcutsOpen(true);
+  }, []);
+  const handleCloseShortcuts = useCallback(() => setIsShortcutsOpen(false), []);
+  const handleToggleShortcuts = useCallback(
+    () => setIsShortcutsOpen((prev) => !prev),
     [],
   );
 
@@ -100,6 +116,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
   } = useConceptDeck(cards, {
     isSearchOpen,
     onToggleSearch: handleToggleSearch,
+    isShortcutsOpen,
+    onToggleShortcuts: handleToggleShortcuts,
   });
 
   const actionableWeakestTopic = canStudyWeakestTopic ? weakestTopic : null;
@@ -179,6 +197,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               onShufflePass={handleShufflePass}
               onResetFilters={handleResetFilters}
               onResetProgress={handleResetProgress}
+              isShortcutsOpen={isShortcutsOpen}
+              onOpenShortcuts={handleOpenShortcuts}
             />
 
             {/* Prominent 3-Card Physical Stack */}
@@ -258,6 +278,10 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             onSelectCard={handleSelectSearchCard}
             onClose={handleCloseSearch}
           />
+        )}
+
+        {isShortcutsOpen && (
+          <DeckShortcutsDialog onClose={handleCloseShortcuts} />
         )}
       </div>
     </MotionConfig>

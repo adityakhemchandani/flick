@@ -54,7 +54,12 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(within(shortcuts).getByText("Shuffle pass")).toBeInTheDocument();
     expect(within(shortcuts).getByText("S")).toBeInTheDocument();
     expect(within(shortcuts).getByText("M")).toBeInTheDocument();
+    expect(within(shortcuts).getByText("Shortcuts help")).toBeInTheDocument();
+    expect(within(shortcuts).getByText("?")).toBeInTheDocument();
     expect(within(shortcuts).getByText("Swipe Gesture")).toBeInTheDocument();
+    for (const svg of shortcuts.querySelectorAll("svg")) {
+      expect(svg).toHaveAttribute("aria-hidden", "true");
+    }
   });
 
   it("wires topic, difficulty, queue, and reset callbacks in DeckFiltersSidebar and DeckMobileFilters", () => {
@@ -64,6 +69,7 @@ describe("Extracted ConceptDeck sub-components", () => {
     const onStudyWeakestTopic = vi.fn();
     const onShufflePass = vi.fn();
     const onResetFilters = vi.fn();
+    const onOpenShortcuts = vi.fn();
     const getTopicStats = (topic: string) =>
       topic === "backend-apis"
         ? { mastered: 2, total: 5 }
@@ -92,7 +98,11 @@ describe("Extracted ConceptDeck sub-components", () => {
     render(
       <>
         <DeckFiltersSidebar {...sharedProps} onResetProgress={vi.fn()} />
-        <DeckMobileFilters {...sharedProps} />
+        <DeckMobileFilters
+          {...sharedProps}
+          isShortcutsOpen={false}
+          onOpenShortcuts={onOpenShortcuts}
+        />
       </>,
     );
 
@@ -204,6 +214,19 @@ describe("Extracted ConceptDeck sub-components", () => {
     );
     fireEvent.click(mobileShuffleBtn);
     expect(onShufflePass).toHaveBeenCalledTimes(2);
+
+    const mobileShortcutsBtn = within(mobile).getByRole("button", {
+      name: "Shortcuts & gestures",
+    });
+    expect(mobileShortcutsBtn).toHaveAttribute("aria-haspopup", "dialog");
+    expect(mobileShortcutsBtn).toHaveAttribute("aria-expanded", "false");
+    expect(mobileShortcutsBtn).toHaveAttribute("aria-keyshortcuts", "?");
+    expect(mobileShortcutsBtn.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    fireEvent.click(mobileShortcutsBtn);
+    expect(onOpenShortcuts).toHaveBeenCalledTimes(1);
 
     const desktopMasteredBtn = within(desktop).getByRole("button", {
       name: /Mastered\s*4/i,

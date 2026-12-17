@@ -21,11 +21,13 @@ import { useDeckTriage } from "./useDeckTriage";
 import { useStudyStreak } from "./useStudyStreak";
 
 /**
- * Optional quick-search overlay controls wired into the deck's global keyboard shortcuts.
+ * Optional overlay controls (Quick Search & Shortcuts Help) wired into global keyboard shortcuts.
  */
 export interface UseConceptDeckOptions {
   isSearchOpen?: boolean;
   onToggleSearch?: () => void;
+  isShortcutsOpen?: boolean;
+  onToggleShortcuts?: () => void;
 }
 
 /**
@@ -250,6 +252,8 @@ export function useConceptDeck(
     canUndo: Boolean(undoSnapshot),
     canShuffle,
     isSearchOpen: options.isSearchOpen,
+    isShortcutsOpen: options.isShortcutsOpen,
+    isNoteEditorOpen,
     onReveal: handleReveal,
     onStep: handleStep,
     onMark: handleMark,
@@ -258,6 +262,7 @@ export function useConceptDeck(
     onUndo: handleUndo,
     onShuffle: handleShufflePass,
     onToggleSearch: options.onToggleSearch,
+    onToggleShortcuts: options.onToggleShortcuts,
   });
 
   const isBookmarked = Boolean(activeCard && progress.bookmarkedIds.includes(activeCard.id));
