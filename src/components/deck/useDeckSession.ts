@@ -7,9 +7,7 @@ import { buildSessionSummary } from "./sessionSummary";
 /**
  * Manages per-pass triage records and end-of-session completion summary state.
  */
-export function useDeckSession(
-  setSessionOrderIds: (ids: readonly string[] | null) => void,
-) {
+export function useDeckSession(onUnlockPassOrder: () => void) {
   const [sessionTriage, setSessionTriage] = useState<SessionTriageMap>({});
   const [sessionCompleteReason, setSessionCompleteReason] =
     useState<SessionCompleteReason | null>(null);
@@ -22,9 +20,9 @@ export function useDeckSession(
   const resetSession = useCallback(() => {
     setSessionTriage({});
     setSessionCompleteReason(null);
-    // Unlock session order so the new pass re-prioritizes cards from live progress.
-    setSessionOrderIds(null);
-  }, [setSessionOrderIds]);
+    // Unlock session order and sprint slice so the new pass re-prioritizes cards from live progress.
+    onUnlockPassOrder();
+  }, [onUnlockPassOrder]);
 
   const clearSessionState = useCallback(() => {
     setSessionTriage({});

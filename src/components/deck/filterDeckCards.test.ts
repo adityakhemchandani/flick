@@ -6,6 +6,7 @@ import {
   filterDeckCards,
   findWeakestTopic,
   resolveDeckJump,
+  resolveRestoredUndo,
 } from "./filterDeckCards";
 
 const ALL_CARDS = [...TEST_CARDS, CAP_CARD];
@@ -451,5 +452,60 @@ describe("findWeakestTopic", () => {
       bookmarkedIds: [],
     };
     expect(findWeakestTopic(multiCardDeck, tiedProgress)).toBe("backend-apis");
+  });
+});
+
+describe("sprint-aware resolveDeckJump & resolveRestoredUndo", () => {
+  const sevenCards = Array.from({ length: 7 }, (_, index) => ({
+    ...TEST_CARDS[index % TEST_CARDS.length],
+    id: `s-${index + 1}`,
+    title: `Sprint Card ${index + 1}`,
+  }));
+
+  it("resolveDeckJump respects passSize on completed sessions (in-sprint stays scoped, out-of-sprint resets filters)", () => {
+    const criteria = {
+      selectedTopic: "all" as const,
+      selectedDifficulty: "all" as const,
+      statusFilter: "all" as const,
+      progress: {
+        masteredIds: ["s-1", "s-2"],
+        reviewIds: ["s-6"],
+        bookmarkedIds: [],
+      },
+    };
+    // Fresh priority order: [s-6 (review), s-3, s-4, s-5, s-7 (unseen), s-1, s-2 (mastered)]
+    // Fresh 5-card sprint: [s-6, s-3, s-4, s-5, s-7]
+    expect(
+      resolveDeckJump(sevenCards, [], criteria, true, "s-7", 5),
+    ).toEqual({ index: 4, resetFilters: false });
+
+    // s-1 is mastered -> index 5 in full priority order -> outside the 5-card sprint -> resetFilters: true
+    expect(
+      resolveDeckJump(sevenCards, [], criteria, true, "s-1", 5),
+    ).toEqual({ index: 5, resetFilters: true });
+  });
+
+  it("resolveRestoredUndo clamps index against the snapshotted sprint slice length", () => {
+    const result = resolveRestoredUndo(
+      sevenCards,
+      {
+        masteredIds: [],
+        reviewIds: [],
+        previousStreak: { lastActiveDate: null, streakDays: 0, todayCount: 0 },
+        sessionTriage: {},
+        sessionOrderIds: null,
+        passSize: 5,
+        sprintCardIds: ["s-1", "s-2", "s-3", "s-4", "s-5"],
+        index: 4,
+        revealed: true,
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "bookmarked",
+      },
+      ["s-1", "s-2", "s-6", "s-7"],
+    );
+    // Only s-1 and s-2 are both bookmarked AND inside the snapshotted sprint slice -> clamp index 4 -> 1
+    expect(result.clampedIndex).toBe(1);
+    expect(result.restoredProgress.bookmarkedIds).toEqual(["s-1", "s-2", "s-6", "s-7"]);
   });
 });

@@ -8,7 +8,7 @@ import {
   shuffleCardsByPriority,
 } from "@/lib/progress/priority";
 import type { ProgressState } from "@/lib/progress/storage";
-import type { StatusFilter, TopicStats } from "./constants";
+import type { PassSize, StatusFilter, TopicStats } from "./constants";
 import {
   computeProgressCounts,
   computeTopicStats,
@@ -16,6 +16,7 @@ import {
   findWeakestTopic,
   resolveDeckJump,
 } from "./filterDeckCards";
+import { applySprintSlice, selectSprintCardIds } from "./sprint";
 
 /**
  * Filter state snapshot applied atomically during resets, review queue switches, or undo.
@@ -24,11 +25,13 @@ export interface DeckFilterPatch {
   selectedTopic: Topic | "all";
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
+  passSize?: PassSize;
+  sprintCardIds?: readonly string[] | null;
 }
 
 /**
- * Manages active topic, difficulty, and queue status filters along with priority-ordered
- * cards, session-locked ordering, derived topic lists, and per-topic mastery statistics.
+ * Manages active topic, difficulty, queue status, and sprint pass-size filters along with
+ * priority-ordered cards, session-locked ordering, derived topic lists, and mastery stats.
  */
 export function useDeckFilters(
   cards: readonly Card[],
@@ -39,6 +42,13 @@ export function useDeckFilters(
     Difficulty | "all"
   >("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  // Default to "all" so SSR hydration and existing full-deck study flows stay deterministic.
+  const [passSize, setPassSize] = useState<PassSize>("all");
+  // Unlocked (null) between passes so batched filter changes and live progress always derive
+  // the freshest priority slice; pinned on first triage, shuffle, or bookmarked removal.
+  const [sprintCardIds, setSprintCardIds] = useState<readonly string[] | null>(
+    null,
+  );
   const [sessionOrderIds, setSessionOrderIds] = useState<
     readonly string[] | null
   >(null);
@@ -50,18 +60,29 @@ export function useDeckFilters(
   const orderedCards = sessionOrderIds
     ? applyCardOrder(cards, sessionOrderIds)
     : orderCardsByPriority(cards, progress);
-  const filteredCards = filterDeckCards(orderedCards, {
+  const baseFilteredCards = filterDeckCards(orderedCards, {
     selectedTopic,
     selectedDifficulty,
     statusFilter,
     progress,
   });
+  const filteredCards = applySprintSlice(
+    baseFilteredCards,
+    passSize,
+    sprintCardIds,
+  );
+  const availableCardCount = baseFilteredCards.length;
+  const nextSprintCount =
+    passSize === "all"
+      ? availableCardCount
+      : Math.min(passSize, availableCardCount);
   const peekCount = Math.min(3, Math.max(0, filteredCards.length - 1));
   const canShuffle = filteredCards.length > 1;
   const hasActiveFilters =
     selectedTopic !== "all" ||
     selectedDifficulty !== "all" ||
-    statusFilter !== "all";
+    statusFilter !== "all" ||
+    passSize !== "all";
   // Intersect persisted IDs with active cards so stale localStorage entries cannot inflate counts or badges.
   const { masteredCount, reviewCount, bookmarkedCount, unseenCount } =
     computeProgressCounts(cards, progress);
@@ -81,34 +102,53 @@ export function useDeckFilters(
     setSelectedTopic(patch.selectedTopic);
     setSelectedDifficulty(patch.selectedDifficulty);
     setStatusFilter(patch.statusFilter);
+    if (patch.passSize !== undefined) {
+      setPassSize(patch.passSize);
+    }
+    if (patch.sprintCardIds !== undefined) {
+      setSprintCardIds(patch.sprintCardIds);
+    }
   }, []);
 
   const clearFilters = useCallback(() => {
     setSelectedTopic("all");
     setSelectedDifficulty("all");
     setStatusFilter("all");
+    setPassSize("all");
+    setSprintCardIds(null);
   }, []);
 
   const toggleStatusFilter = useCallback((next: StatusFilter) => {
     setStatusFilter((prev) => (prev === next ? "all" : next));
   }, []);
 
+  const unlockPassOrder = useCallback(() => {
+    setSessionOrderIds(null);
+    setSprintCardIds(null);
+  }, []);
+
+  const lockSprintSlice = useCallback(() => {
+    if (passSize === "all") return;
+    // Pin the current sprint IDs before mutating progress so queue removals never refill past N.
+    setSprintCardIds(
+      (prev) => prev ?? selectSprintCardIds(filteredCards, passSize),
+    );
+  }, [filteredCards, passSize]);
+
   const lockSessionOrder = useCallback(() => {
     // Freeze the active priority order for the current pass so triaging never reshuffles mid-step.
-    setSessionOrderIds((prev) =>
-      prev ?? orderedCards.map((card) => card.id),
-    );
-  }, [orderedCards]);
+    setSessionOrderIds((prev) => prev ?? orderedCards.map((card) => card.id));
+    lockSprintSlice();
+  }, [lockSprintSlice, orderedCards]);
 
   const shuffleFilteredOrder = useCallback(() => {
-    if (filteredCards.length <= 1) {
-      return false;
-    }
+    if (filteredCards.length <= 1) return false;
     // Shuffle within each priority tier (review -> unseen -> mastered) into sessionOrderIds
-    // on explicit user action only so SSR hydration stays deterministic and mid-pass triage stays stable.
+    // on explicit user action only so SSR hydration stays deterministic and active sprints stay bounded.
     setSessionOrderIds(shuffleCardsByPriority(filteredCards, progress));
+    lockSprintSlice();
     return true;
-  }, [filteredCards, progress]);
+  }, [filteredCards, lockSprintSlice, progress]);
 
   const resolveJump = useCallback(
     (cardId: string, isSessionComplete: boolean) =>
@@ -118,8 +158,17 @@ export function useDeckFilters(
         { selectedTopic, selectedDifficulty, statusFilter, progress },
         isSessionComplete,
         cardId,
+        passSize,
       ),
-    [cards, filteredCards, progress, selectedDifficulty, selectedTopic, statusFilter],
+    [
+      cards,
+      filteredCards,
+      passSize,
+      progress,
+      selectedDifficulty,
+      selectedTopic,
+      statusFilter,
+    ],
   );
 
   const getTopicStats = (topic: Topic): TopicStats =>
@@ -129,9 +178,13 @@ export function useDeckFilters(
     selectedTopic,
     selectedDifficulty,
     statusFilter,
+    passSize,
+    sprintCardIds,
     sessionOrderIds,
     topics,
     filteredCards,
+    availableCardCount,
+    nextSprintCount,
     peekCount,
     canShuffle,
     hasActiveFilters,
@@ -144,7 +197,10 @@ export function useDeckFilters(
     canStudyWeakestTopic,
     setSelectedTopic,
     setSelectedDifficulty,
+    setPassSize,
     setSessionOrderIds,
+    unlockPassOrder,
+    lockSprintSlice,
     lockSessionOrder,
     shuffleFilteredOrder,
     resolveJump,

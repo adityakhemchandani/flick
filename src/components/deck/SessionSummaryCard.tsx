@@ -15,7 +15,11 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import type { Topic } from "@/lib/cards/schema";
 import type { ProgressBackupParseResult } from "@/lib/progress/backup";
 import type { DailyStreakSummary } from "@/lib/streak/storage";
-import { TOPIC_LABELS, type SessionSummary } from "./constants";
+import {
+  TOPIC_LABELS,
+  type PassSize,
+  type SessionSummary,
+} from "./constants";
 import { ProgressBackupControl } from "./ProgressBackupControl";
 import { ResetProgressControl } from "./ResetProgressControl";
 
@@ -31,6 +35,8 @@ export interface SessionSummaryCardProps {
   hasActiveFilters: boolean;
   hasProgress?: boolean;
   canStudyAgain: boolean;
+  passSize?: PassSize;
+  nextSprintCount?: number;
   onStudyReviewQueue: () => void;
   onStudyWeakestTopic: () => void;
   onStudyAgain: () => void;
@@ -53,6 +59,8 @@ export function SessionSummaryCard({
   hasActiveFilters,
   hasProgress = false,
   canStudyAgain,
+  passSize = "all",
+  nextSprintCount,
   onStudyReviewQueue,
   onStudyWeakestTopic,
   onStudyAgain,
@@ -92,6 +100,9 @@ export function SessionSummaryCard({
             )}
             {isQueueCleared ? "Queue cleared" : "Pass complete"}
           </Badge>
+          {passSize !== "all" && (
+            <Badge variant="info">{passSize}-card sprint</Badge>
+          )}
         </div>
 
         <div className="space-y-1">
@@ -211,7 +222,9 @@ export function SessionSummaryCard({
             onClick={onStudyAgain}
           >
             <Play className="h-4 w-4" aria-hidden="true" />
-            Study again
+            {passSize === "all"
+              ? "Study again"
+              : `Next sprint (${nextSprintCount ?? passSize})`}
           </Button>
         )}
 
