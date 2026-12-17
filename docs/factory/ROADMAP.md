@@ -6,16 +6,16 @@ Managed autonomously by the **Product** and **Manager** agents.
 
 1. **Include Personal Study Notes in JSON Backup Export and Import (Issue #86)**
    - *Why*: Extend `ProgressBackupSchema` and `useDeckBackup` to export and restore personal study notes (`flick.notes.v1`) alongside progress and streak with active-card ID filtering and backwards compatibility (`#86`).
-2. **Derive Dynamic `SEED_CARDS.length` & Canonical Topic Labels in `opengraph-image.tsx` (Issue #72)**
-   - *Why*: Keep social link previews synchronized with the live 60-card deck size and canonical `TOPIC_LABELS` (`#72`).
-3. **Surface `ResetProgressControl` in `DeckMobileFilters` for Mobile Parity (Issue #69)**
+2. **Surface `ResetProgressControl` in `DeckMobileFilters` for Mobile Parity (Issue #69)**
    - *Why*: Bring the two-step confirmed progress reset action to `< lg` mobile viewports alongside desktop sidebar and session summary surfaces (`#69`).
-4. **Accessible Shortcuts & Swipe Gestures Help Dialog for Narrow Viewports (Issue #74)**
+3. **Accessible Shortcuts & Swipe Gestures Help Dialog for Narrow Viewports (Issue #74)**
    - *Why*: Let mobile, tablet, and compact-window learners (`< lg`) inspect keyboard shortcuts and swipe gestures via an accessible `?` / help dialog (`#74`).
-5. **Decorative Lucide Icons `aria-hidden` Polish (Issue #81)**
+4. **Decorative Lucide Icons `aria-hidden` Polish (Issue #81)**
    - *Why*: Add `aria-hidden="true"` to remaining decorative icons in `ConceptDeck.tsx`, `ActiveStudyCard.tsx`, `DeckShortcutsSidebar.tsx`, `ExampleBlock.tsx`, `SoundToggle.tsx`, and `ThemeToggle.tsx` (`#81`).
 
 ## Shipped Log
+
+- **Derive Dynamic `SEED_CARDS.length` & Canonical Topic Labels in `opengraph-image.tsx` (Issue #72 / PR #88)**: Replaced the hardcoded `"1 / 50"` counter in `src/app/opengraph-image.tsx` (246 lines) with `` `1 / ${SEED_CARDS.length}` `` (`@/data/cards`), derived `TOPICS` in canonical `TopicSchema.options` order from `TOPIC_LABELS` (`@/components/deck/constants`) alongside `TOPIC_LABELS["distributed-systems"]` on the preview card badge while documenting the balanced 2-row (`3 + 2`) pill wrap invariant inside the `620px` left column of the `1200x630` `next/og` `ImageResponse`, and expanded Node-environment tests in `src/app/metadata.test.ts` (297 lines, `// @vitest-environment node`) verifying canonical `TOPIC_LABELS` ordering, absence of stale shortened labels and `"1 / 50"`, dynamic `SEED_CARDS.length` derivation (including mocked-length updates), and valid `1200x630` PNG magic/IHDR output; `261/261` tests passing across `27` files (commit `af012ff`) plus production `next start` headless-Chrome (`1280x800`, 0 console/hydration errors) and `/opengraph-image` (`200 image/png`, `1200x630`) smoke verification.
 
 - **Filter Imported Backup IDs Against Active Cards & Preserve Import Feedback (Issue #84 / PR #87)**: Extended `normalizeProgressState` and `parseProgressBackup` in `src/lib/progress/backup.ts` with optional `allowedCardIds` filtering and shared `formatBackupImportMessage` so imported `masteredIds`, `reviewIds`, and `bookmarkedIds` drop unknown/stale card IDs while preserving deduplication, blank removal, and `reviewIds` precedence; wired `useDeckBackup.ts` to filter against active `cards` IDs, lifted `backupImportNotice` / `dismissBackupNotice` out of self-unmounting `SessionSummaryCard` into a dismissible, `375px`-safe `BackupStatusBanner.tsx` (`role="status"` inside `<main>`) with `suppressImportSuccessFeedback` on `ProgressBackupControl.tsx` to prevent duplicate live-region notices while keeping invalid-JSON `role="alert"` errors inline and clearing stale import banners on `handleExportBackup()`, and extracted `DeckCardStack.tsx` (130 lines) and `useDeckSession.ts` (50 lines) to keep all modified/new `src/` modules `<= 282` lines (`useConceptDeck.ts` 282, `DeckFiltersSidebar.tsx` 282, `SessionSummaryCard.tsx` 256, `ConceptDeck.tsx` 254); `259/259` tests passing across `27` files (`backup.test.ts`, `ProgressBackupControl.test.tsx`, `useConceptDeck.test.ts` — commits `5a127e3`, `b27fb7b`) plus headless-Chrome Desktop (`1280x800` Light) and Mobile (`375x812` Dark) UI smoke verification (0 console/hydration errors, 0 overflow, active-ID persistence on reload).
 
