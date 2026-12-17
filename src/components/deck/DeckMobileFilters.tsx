@@ -10,6 +10,7 @@ import {
   type TopicStats,
 } from "./constants";
 import { PassSizeControl } from "./PassSizeControl";
+import { ResetProgressControl } from "./ResetProgressControl";
 
 /**
  * Props for the compact mobile/tablet inline filter bar.
@@ -35,10 +36,11 @@ export interface DeckMobileFiltersProps {
   onStudyWeakestTopic: () => void;
   onShufflePass: () => void;
   onResetFilters: () => void;
+  onResetProgress?: () => void;
 }
 
 /**
- * Compact inline topic, difficulty, and queue filters shown on viewports below `lg`.
+ * Compact inline topic, difficulty, queue, sprint, and progress reset controls shown on viewports below `lg`.
  */
 export function DeckMobileFilters({
   topics,
@@ -61,6 +63,7 @@ export function DeckMobileFilters({
   onStudyWeakestTopic,
   onShufflePass,
   onResetFilters,
+  onResetProgress,
 }: DeckMobileFiltersProps) {
   // Derive at the component boundary so standalone renders stay consistent without an extra boolean prop.
   const hasActiveFilters =
@@ -68,6 +71,9 @@ export function DeckMobileFilters({
     selectedDifficulty !== "all" ||
     statusFilter !== "all" ||
     passSize !== "all";
+  // Derive from active-card progress counts so SSR (EMPTY_PROGRESS) renders deterministically.
+  const hasProgress =
+    masteredCount > 0 || reviewCount > 0 || bookmarkedCount > 0;
   // Guard at the component boundary as well so standalone renders also hide the CTA when solely selected.
   const actionableWeakestTopic =
     weakestTopic !== null &&
@@ -218,6 +224,13 @@ export function DeckMobileFilters({
           <PassSizeControl
             passSize={passSize}
             onPassSizeChange={onPassSizeChange}
+            layout="mobile"
+          />
+        )}
+        {hasProgress && onResetProgress && (
+          <ResetProgressControl
+            hasProgress={hasProgress}
+            onConfirmReset={onResetProgress}
             layout="mobile"
           />
         )}

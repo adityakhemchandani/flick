@@ -1253,13 +1253,34 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(onConfirmReset).toHaveBeenCalledTimes(1);
   });
 
-  it("wires ResetProgressControl in DeckFiltersSidebar and SessionSummaryCard only when progress exists", () => {
+  it("wires ResetProgressControl in DeckFiltersSidebar, DeckMobileFilters, and SessionSummaryCard only when progress exists", () => {
     const onResetProgress = vi.fn();
     const noop = vi.fn();
 
     const { rerender } = render(
       <>
         <DeckFiltersSidebar
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={0}
+          reviewCount={0}
+          bookmarkedCount={0}
+          unseenCount={5}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="all"
+          weakestTopic="backend-apis"
+          canShuffle={true}
+          getTopicStats={() => ({ mastered: 0, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+          onShufflePass={noop}
+          onResetFilters={noop}
+          onResetProgress={onResetProgress}
+        />
+        <DeckMobileFilters
           topics={["backend-apis"]}
           totalCards={5}
           masteredCount={0}
@@ -1305,9 +1326,91 @@ describe("Extracted ConceptDeck sub-components", () => {
       screen.queryByRole("button", { name: "Reset progress" }),
     ).not.toBeInTheDocument();
 
+    // Standalone DeckMobileFilters without onResetProgress keeps Reset progress hidden even with active counts.
+    rerender(
+      <DeckMobileFilters
+        topics={["backend-apis"]}
+        totalCards={5}
+        masteredCount={1}
+        reviewCount={0}
+        bookmarkedCount={0}
+        unseenCount={4}
+        selectedTopic="all"
+        selectedDifficulty="all"
+        statusFilter="all"
+        weakestTopic="backend-apis"
+        canShuffle={true}
+        getTopicStats={() => ({ mastered: 1, total: 5 })}
+        onTopicChange={noop}
+        onDifficultyChange={noop}
+        onStatusFilter={noop}
+        onStudyWeakestTopic={noop}
+        onShufflePass={noop}
+        onResetFilters={noop}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Reset progress" }),
+    ).not.toBeInTheDocument();
+
+    // Review-only or bookmark-only progress also surfaces mobile Reset progress inside a flex-wrap row.
+    for (const counts of [
+      { masteredCount: 0, reviewCount: 1, bookmarkedCount: 0 },
+      { masteredCount: 0, reviewCount: 0, bookmarkedCount: 1 },
+    ]) {
+      rerender(
+        <DeckMobileFilters
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={counts.masteredCount}
+          reviewCount={counts.reviewCount}
+          bookmarkedCount={counts.bookmarkedCount}
+          unseenCount={4}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="all"
+          weakestTopic="backend-apis"
+          canShuffle={true}
+          getTopicStats={() => ({ mastered: 0, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+          onShufflePass={noop}
+          onResetFilters={noop}
+          onResetProgress={onResetProgress}
+        />,
+      );
+      const mobileTrigger = screen.getByRole("button", {
+        name: "Reset progress",
+      });
+      expect(mobileTrigger.parentElement).toHaveClass("flex-wrap");
+    }
+
     rerender(
       <>
         <DeckFiltersSidebar
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={1}
+          reviewCount={0}
+          bookmarkedCount={0}
+          unseenCount={4}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="all"
+          weakestTopic="backend-apis"
+          canShuffle={true}
+          getTopicStats={() => ({ mastered: 1, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+          onShufflePass={noop}
+          onResetFilters={noop}
+          onResetProgress={onResetProgress}
+        />
+        <DeckMobileFilters
           topics={["backend-apis"]}
           totalCards={5}
           masteredCount={1}
@@ -1352,15 +1455,43 @@ describe("Extracted ConceptDeck sub-components", () => {
     const desktop = screen.getByRole("complementary", {
       name: "Topics and filters",
     });
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
     const summary = screen.getByRole("article", { name: "Session complete" });
 
     fireEvent.click(within(desktop).getByRole("button", { name: "Reset progress" }));
     fireEvent.click(within(desktop).getByRole("button", { name: "Confirm reset" }));
     expect(onResetProgress).toHaveBeenCalledTimes(1);
 
+    // Mobile confirmation is compact, full-width inside flex-wrap, restores focus on Escape, and confirms independently.
+    const mobileResetBtn = within(mobile).getByRole("button", {
+      name: "Reset progress",
+    });
+    expect(mobileResetBtn).not.toHaveClass("w-full");
+    expect(mobileResetBtn.parentElement).toHaveClass("flex-wrap");
+    fireEvent.click(mobileResetBtn);
+    const mobileConfirmGroup = within(mobile).getByRole("group", {
+      name: "Reset progress?",
+    });
+    expect(mobileConfirmGroup).toHaveClass("w-full", "p-2.5");
+    expect(document.activeElement).toBe(
+      within(mobileConfirmGroup).getByRole("button", { name: "Cancel" }),
+    );
+    fireEvent.keyDown(mobileConfirmGroup, { key: "Escape" });
+    expect(
+      within(mobile).queryByRole("group", { name: "Reset progress?" }),
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(
+      within(mobile).getByRole("button", { name: "Reset progress" }),
+    );
+    expect(onResetProgress).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(mobile).getByRole("button", { name: "Reset progress" }));
+    fireEvent.click(within(mobile).getByRole("button", { name: "Confirm reset" }));
+    expect(onResetProgress).toHaveBeenCalledTimes(2);
+
     fireEvent.click(within(summary).getByRole("button", { name: "Reset progress" }));
     fireEvent.click(within(summary).getByRole("button", { name: "Confirm reset" }));
-    expect(onResetProgress).toHaveBeenCalledTimes(2);
+    expect(onResetProgress).toHaveBeenCalledTimes(3);
   });
 
   it("disables Shuffle pass buttons in DeckFiltersSidebar and DeckMobileFilters when canShuffle is false", () => {
