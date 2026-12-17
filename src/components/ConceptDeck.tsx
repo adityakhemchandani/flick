@@ -178,6 +178,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               onStudyWeakestTopic={handleStudyWeakestTopic}
               onShufflePass={handleShufflePass}
               onResetFilters={handleResetFilters}
+              onResetProgress={handleResetProgress}
             />
 
             {/* Prominent 3-Card Physical Stack */}

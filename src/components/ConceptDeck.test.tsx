@@ -1681,6 +1681,129 @@ describe("ConceptDeck", () => {
     }
   });
 
+  it("supports confirmed Reset progress in DeckMobileFilters with deterministic SSR hydration, Escape focus restore, and streak/notes/settings preservation", () => {
+    const todayStr = getLocalDateString();
+    const savedStreak = JSON.stringify({
+      lastActiveDate: todayStr,
+      todayCount: 1,
+      streakDays: 2,
+    });
+    const savedNotes = JSON.stringify({
+      "card-web": "PUT updates are idempotent",
+    });
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web"],
+        reviewIds: ["card-db"],
+        bookmarkedIds: ["card-web"],
+      }),
+    );
+    window.localStorage.setItem(NOTES_STORAGE_KEY, savedNotes);
+    window.localStorage.setItem(STREAK_STORAGE_KEY, savedStreak);
+    window.localStorage.setItem(SOUND_STORAGE_KEY, "muted");
+    window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
+
+    // SSR renders deterministic EMPTY_PROGRESS without Reset progress in desktop or mobile filters.
+    const serverHtml = renderToString(<ConceptDeck cards={TEST_CARDS} />);
+    expect(serverHtml).not.toContain("Reset progress");
+
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={TEST_CARDS} />);
+      });
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+
+      // Both responsive filter surfaces expose Reset progress post-hydration without conflicting IDs.
+      expect(
+        within(desktop).getByRole("button", { name: "Reset progress" }),
+      ).toBeInTheDocument();
+      const mobileTrigger = within(mobile).getByRole("button", {
+        name: "Reset progress",
+      });
+      expect(mobileTrigger.parentElement).toHaveClass("flex-wrap");
+
+      // Step 1 -> Escape cancels cleanly, restores focus to trigger, and preserves persisted progress.
+      fireEvent.click(mobileTrigger);
+      const mobileConfirmGroup = within(mobile).getByRole("group", {
+        name: "Reset progress?",
+      });
+      expect(document.activeElement).toBe(
+        within(mobileConfirmGroup).getByRole("button", { name: "Cancel" }),
+      );
+      expect(
+        within(desktop).queryByRole("group", { name: "Reset progress?" }),
+      ).not.toBeInTheDocument();
+
+      fireEvent.keyDown(mobileConfirmGroup, { key: "Escape" });
+      expect(
+        within(mobile).queryByRole("group", { name: "Reset progress?" }),
+      ).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(
+        within(mobile).getByRole("button", { name: "Reset progress" }),
+      );
+      expect(
+        within(container).getByRole("progressbar", { name: "Deck mastery" }),
+      ).toHaveAttribute("aria-valuenow", "1");
+
+      // Narrow mobile topic filter, confirm reset -> clears progress & filters, hides trigger on desktop + mobile, preserves streak/notes/sound/theme.
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: /^Data & Storage/i }),
+      );
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "Reset progress" }),
+      );
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "Confirm reset" }),
+      );
+
+      expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBe(
+        JSON.stringify(EMPTY_PROGRESS),
+      );
+      expect(
+        within(container).getByRole("progressbar", { name: "Deck mastery" }),
+      ).toHaveAttribute("aria-valuenow", "0");
+      expect(
+        within(mobile).getByRole("button", { name: /All\s*0\/2/i }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(
+        within(mobile).queryByRole("button", { name: "Reset progress" }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(desktop).queryByRole("button", { name: "Reset progress" }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(container).getByRole("button", { name: "Undo" }),
+      ).toBeDisabled();
+      expect(window.localStorage.getItem(NOTES_STORAGE_KEY)).toBe(savedNotes);
+      expect(window.localStorage.getItem(STREAK_STORAGE_KEY)).toBe(savedStreak);
+      expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBe("muted");
+      expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
   it("hydrates Shuffle Pass deterministically without Math.random and supports desktop, mobile, S shortcut, and <=1 card guards", () => {
     const threeCards = [...TEST_CARDS, CAP_CARD];
     const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
