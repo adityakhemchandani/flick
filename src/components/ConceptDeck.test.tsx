@@ -2375,4 +2375,180 @@ describe("ConceptDeck", () => {
       consoleErrorSpy.mockRestore();
     }
   });
+
+  it("opens and closes the shortcuts & gestures help dialog via mobile trigger and ? shortcut with focus restoration, paused deck shortcuts, and deterministic SSR hydration", () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const markup = renderToString(<ConceptDeck cards={TEST_CARDS} />);
+    const container = document.createElement("div");
+    container.innerHTML = markup;
+    document.body.appendChild(container);
+
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={TEST_CARDS} />);
+      });
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      // Dialog is closed on deterministic SSR hydration
+      expect(
+        within(container).queryByRole("dialog", {
+          name: "Shortcuts & gestures",
+        }),
+      ).not.toBeInTheDocument();
+
+      // Opening via the DeckMobileFilters trigger updates aria-expanded, focuses Close, and pauses deck shortcuts
+      const mobileFilters = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+      const shortcutsTrigger = within(mobileFilters).getByRole("button", {
+        name: "Shortcuts & gestures",
+      });
+      expect(shortcutsTrigger).toHaveAttribute("aria-haspopup", "dialog");
+      expect(shortcutsTrigger).toHaveAttribute("aria-expanded", "false");
+
+      shortcutsTrigger.focus();
+      fireEvent.click(shortcutsTrigger);
+
+      const dialog = within(container).getByRole("dialog", {
+        name: "Shortcuts & gestures",
+      });
+      expect(shortcutsTrigger).toHaveAttribute("aria-expanded", "true");
+      expect(document.activeElement).toBe(
+        within(dialog).getByRole("button", { name: "Close shortcuts dialog" }),
+      );
+
+      // Deck shortcuts (Space to reveal, ArrowRight to step) are paused while the dialog is open
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      expect(
+        within(container).getByRole("button", { name: "Reveal explanation" }),
+      ).toBeInTheDocument();
+      expect(
+        within(container).getByRole("heading", {
+          name: "Idempotent HTTP Methods",
+        }),
+      ).toBeInTheDocument();
+
+      // Escape dismisses the dialog and restores focus to the trigger button
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(
+        within(container).queryByRole("dialog", {
+          name: "Shortcuts & gestures",
+        }),
+      ).not.toBeInTheDocument();
+      expect(shortcutsTrigger).toHaveAttribute("aria-expanded", "false");
+      expect(document.activeElement).toBe(shortcutsTrigger);
+
+      // Pressing ? opens the dialog, pressing ? again on the focused Close button toggles it closed and restores focus
+      const revealBtn = within(container).getByRole("button", {
+        name: "Reveal explanation",
+      });
+      revealBtn.focus();
+      fireEvent.keyDown(revealBtn, { key: "?", shiftKey: true });
+      const toggledOpen = within(container).getByRole("dialog", {
+        name: "Shortcuts & gestures",
+      });
+      const toggledCloseBtn = within(toggledOpen).getByRole("button", {
+        name: "Close shortcuts dialog",
+      });
+      expect(document.activeElement).toBe(toggledCloseBtn);
+      fireEvent.keyDown(toggledCloseBtn, { key: "?", shiftKey: true });
+      expect(
+        within(container).queryByRole("dialog", {
+          name: "Shortcuts & gestures",
+        }),
+      ).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(revealBtn);
+
+      // Clicking Done button and clicking backdrop also dismiss the dialog and restore focus
+      shortcutsTrigger.focus();
+      fireEvent.click(shortcutsTrigger);
+      const doneDialog = within(container).getByRole("dialog", {
+        name: "Shortcuts & gestures",
+      });
+      fireEvent.click(
+        within(doneDialog).getByRole("button", { name: "Done" }),
+      );
+      expect(
+        within(container).queryByRole("dialog", {
+          name: "Shortcuts & gestures",
+        }),
+      ).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(shortcutsTrigger);
+
+      fireEvent.keyDown(window, { key: "?", shiftKey: true });
+      const reopened = within(container).getByRole("dialog", {
+        name: "Shortcuts & gestures",
+      });
+      fireEvent.click(reopened.parentElement!);
+      expect(
+        within(container).queryByRole("dialog", {
+          name: "Shortcuts & gestures",
+        }),
+      ).not.toBeInTheDocument();
+
+      // Opening Quick Search via header button closes Shortcuts dialog so modal focus traps never stack
+      fireEvent.click(shortcutsTrigger);
+      expect(
+        within(container).getByRole("dialog", {
+          name: "Shortcuts & gestures",
+        }),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        within(container).getByRole("button", { name: "Search concepts" }),
+      );
+      expect(
+        within(container).queryByRole("dialog", {
+          name: "Shortcuts & gestures",
+        }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(container).getByRole("dialog", {
+          name: "Quick search concepts",
+        }),
+      ).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "Escape" });
+
+      // Pressing ? is ignored while Quick Search is open
+      fireEvent.keyDown(window, { key: "/" });
+      expect(
+        within(container).getByRole("dialog", {
+          name: "Quick search concepts",
+        }),
+      ).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "?", shiftKey: true });
+      expect(
+        within(container).queryByRole("dialog", {
+          name: "Shortcuts & gestures",
+        }),
+      ).not.toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "Escape" });
+
+      // Pressing ? is also ignored while the personal note editor is open
+      fireEvent.click(
+        within(container).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(
+        within(container).getByRole("button", { name: "Add note" }),
+      );
+      expect(
+        within(container).getByRole("textbox", { name: "Personal note" }),
+      ).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "?", shiftKey: true });
+      expect(
+        within(container).queryByRole("dialog", {
+          name: "Shortcuts & gestures",
+        }),
+      ).not.toBeInTheDocument();
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
+  });
 });

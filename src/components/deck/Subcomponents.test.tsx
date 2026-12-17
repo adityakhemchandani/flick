@@ -8,6 +8,11 @@ import { DeckMobileFilters } from "@/components/deck/DeckMobileFilters";
 import { DeckShortcutsSidebar } from "@/components/deck/DeckShortcutsSidebar";
 import { ResetProgressControl } from "@/components/deck/ResetProgressControl";
 import { SessionSummaryCard } from "@/components/deck/SessionSummaryCard";
+import {
+  DECK_SHORTCUTS,
+  DECK_SWIPE_GESTURES,
+  SWIPE_GESTURE_HINT,
+} from "@/components/deck/shortcuts";
 import { TEST_CARDS } from "@/components/deck/testFixtures";
 
 describe("Extracted ConceptDeck sub-components", () => {
@@ -45,16 +50,25 @@ describe("Extracted ConceptDeck sub-components", () => {
     const shortcuts = screen.getByRole("complementary", {
       name: "Shortcuts and gestures",
     });
-    expect(within(shortcuts).getByText("Quick search")).toBeInTheDocument();
-    expect(within(shortcuts).getByText("⌘K")).toBeInTheDocument();
-    expect(within(shortcuts).getByText("/")).toBeInTheDocument();
-    expect(within(shortcuts).getByText("Space")).toBeInTheDocument();
-    expect(within(shortcuts).getByText("Personal note")).toBeInTheDocument();
-    expect(within(shortcuts).getByText("N")).toBeInTheDocument();
-    expect(within(shortcuts).getByText("Shuffle pass")).toBeInTheDocument();
-    expect(within(shortcuts).getByText("S")).toBeInTheDocument();
-    expect(within(shortcuts).getByText("M")).toBeInTheDocument();
+    const shortcutsList = within(shortcuts).getByRole("list");
+    for (const item of DECK_SHORTCUTS) {
+      expect(within(shortcutsList).getByText(item.label)).toBeInTheDocument();
+      for (const key of item.keys) {
+        expect(
+          within(shortcutsList).getAllByText(key).length,
+        ).toBeGreaterThanOrEqual(1);
+      }
+    }
     expect(within(shortcuts).getByText("Swipe Gesture")).toBeInTheDocument();
+    for (const gesture of DECK_SWIPE_GESTURES) {
+      expect(
+        within(shortcuts).getAllByText(gesture.label).length,
+      ).toBeGreaterThanOrEqual(1);
+    }
+    expect(within(shortcuts).getByText(SWIPE_GESTURE_HINT)).toBeInTheDocument();
+    for (const svg of shortcuts.querySelectorAll("svg")) {
+      expect(svg).toHaveAttribute("aria-hidden", "true");
+    }
   });
 
   it("wires topic, difficulty, queue, and reset callbacks in DeckFiltersSidebar and DeckMobileFilters", () => {
@@ -64,6 +78,7 @@ describe("Extracted ConceptDeck sub-components", () => {
     const onStudyWeakestTopic = vi.fn();
     const onShufflePass = vi.fn();
     const onResetFilters = vi.fn();
+    const onOpenShortcuts = vi.fn();
     const getTopicStats = (topic: string) =>
       topic === "backend-apis"
         ? { mastered: 2, total: 5 }
@@ -92,7 +107,11 @@ describe("Extracted ConceptDeck sub-components", () => {
     render(
       <>
         <DeckFiltersSidebar {...sharedProps} onResetProgress={vi.fn()} />
-        <DeckMobileFilters {...sharedProps} />
+        <DeckMobileFilters
+          {...sharedProps}
+          isShortcutsOpen={false}
+          onOpenShortcuts={onOpenShortcuts}
+        />
       </>,
     );
 
@@ -204,6 +223,19 @@ describe("Extracted ConceptDeck sub-components", () => {
     );
     fireEvent.click(mobileShuffleBtn);
     expect(onShufflePass).toHaveBeenCalledTimes(2);
+
+    const mobileShortcutsBtn = within(mobile).getByRole("button", {
+      name: "Shortcuts & gestures",
+    });
+    expect(mobileShortcutsBtn).toHaveAttribute("aria-haspopup", "dialog");
+    expect(mobileShortcutsBtn).toHaveAttribute("aria-expanded", "false");
+    expect(mobileShortcutsBtn).toHaveAttribute("aria-keyshortcuts", "?");
+    expect(mobileShortcutsBtn.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    fireEvent.click(mobileShortcutsBtn);
+    expect(onOpenShortcuts).toHaveBeenCalledTimes(1);
 
     const desktopMasteredBtn = within(desktop).getByRole("button", {
       name: /Mastered\s*4/i,

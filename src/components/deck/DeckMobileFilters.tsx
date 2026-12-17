@@ -1,4 +1,4 @@
-import { RotateCcw, Shuffle, Target } from "lucide-react";
+import { CircleHelp, RotateCcw, Shuffle, Target } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { Difficulty, Topic } from "@/lib/cards/schema";
 import {
@@ -37,6 +37,8 @@ export interface DeckMobileFiltersProps {
   onShufflePass: () => void;
   onResetFilters: () => void;
   onResetProgress?: () => void;
+  isShortcutsOpen?: boolean;
+  onOpenShortcuts?: () => void;
 }
 
 /**
@@ -64,6 +66,8 @@ export function DeckMobileFilters({
   onShufflePass,
   onResetFilters,
   onResetProgress,
+  isShortcutsOpen = false,
+  onOpenShortcuts,
 }: DeckMobileFiltersProps) {
   // Derive at the component boundary so standalone renders stay consistent without an extra boolean prop.
   const hasActiveFilters =
@@ -219,6 +223,21 @@ export function DeckMobileFilters({
             <Shuffle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             Shuffle
           </Button>
+          {onOpenShortcuts && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onOpenShortcuts}
+              aria-label="Shortcuts & gestures"
+              aria-haspopup="dialog"
+              aria-expanded={isShortcutsOpen}
+              aria-keyshortcuts="?"
+              title="Shortcuts & gestures (?)"
+            >
+              <CircleHelp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Shortcuts
+            </Button>
+          )}
         </div>
         {onPassSizeChange && (
           <PassSizeControl

@@ -276,4 +276,121 @@ describe("useDeckKeyboardShortcuts", () => {
     fireEvent.keyDown(window, { key: "n" });
     expect(onEditNote).toHaveBeenCalledTimes(2);
   });
+
+  it("dispatches ? to onToggleShortcuts, ignores editable/select targets, modifiers, search, and note editor, and pauses deck shortcuts while open", () => {
+    const onToggleShortcuts = vi.fn();
+    const onToggleSearch = vi.fn();
+    const base = createOptions({
+      revealed: true,
+      canUndo: true,
+      canShuffle: true,
+      onEditNote: vi.fn(),
+      onToggleSearch,
+      onToggleShortcuts,
+    });
+    const { rerender } = renderHook(
+      (props: DeckKeyboardShortcutOptions) => useDeckKeyboardShortcuts(props),
+      { initialProps: base },
+    );
+
+    // Shift+/ produces key "?" and toggles shortcuts help; direct "?" key also works
+    fireEvent.keyDown(window, { key: "?", shiftKey: true });
+    fireEvent.keyDown(window, { key: "?" });
+    expect(onToggleShortcuts).toHaveBeenCalledTimes(2);
+
+    // Modifier chords (Cmd/Ctrl/Alt + ?) are ignored
+    fireEvent.keyDown(window, { key: "?", metaKey: true });
+    fireEvent.keyDown(window, { key: "?", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "?", altKey: true });
+    expect(onToggleShortcuts).toHaveBeenCalledTimes(2);
+
+    // Input, textarea, select, and contentEditable targets ignore ?
+    for (const tag of ["input", "textarea", "select"] as const) {
+      const el = document.createElement(tag);
+      document.body.appendChild(el);
+      fireEvent.keyDown(el, { key: "?", shiftKey: true });
+      el.remove();
+    }
+    const editable = document.createElement("div");
+    Object.defineProperty(editable, "isContentEditable", {
+      value: true,
+      configurable: true,
+    });
+    document.body.appendChild(editable);
+    fireEvent.keyDown(editable, { key: "?", shiftKey: true });
+    editable.remove();
+    expect(onToggleShortcuts).toHaveBeenCalledTimes(2);
+
+    // Ignored when Quick Search or note editor is open
+    rerender({ ...base, isSearchOpen: true });
+    fireEvent.keyDown(window, { key: "?", shiftKey: true });
+    expect(onToggleShortcuts).toHaveBeenCalledTimes(2);
+
+    rerender({ ...base, isNoteEditorOpen: true });
+    fireEvent.keyDown(window, { key: "?", shiftKey: true });
+    expect(onToggleShortcuts).toHaveBeenCalledTimes(2);
+
+    // While Shortcuts Help is open, all deck shortcuts (Space, ←/→, 1, 2, B, N, Z, S, M, /, Cmd+K) are paused and ? toggles it closed
+    window.localStorage.clear();
+    resetSoundPreferenceCache();
+
+    const openUnrevealedOptions = createOptions({
+      revealed: false,
+      canUndo: true,
+      canShuffle: true,
+      isShortcutsOpen: true,
+      onEditNote: vi.fn(),
+      onToggleSearch,
+      onToggleShortcuts,
+    });
+    rerender(openUnrevealedOptions);
+
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    expect(openUnrevealedOptions.onReveal).not.toHaveBeenCalled();
+
+    const openRevealedOptions = createOptions({
+      revealed: true,
+      canUndo: true,
+      canShuffle: true,
+      isShortcutsOpen: true,
+      onEditNote: vi.fn(),
+      onToggleSearch,
+      onToggleShortcuts,
+    });
+    rerender(openRevealedOptions);
+
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "1" });
+    fireEvent.keyDown(window, { key: "2" });
+    fireEvent.keyDown(window, { key: "b" });
+    fireEvent.keyDown(window, { key: "n" });
+    fireEvent.keyDown(window, { key: "z" });
+    fireEvent.keyDown(window, { key: "s" });
+    fireEvent.keyDown(window, { key: "m" });
+    fireEvent.keyDown(window, { key: "/" });
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    expect(openRevealedOptions.onStep).not.toHaveBeenCalled();
+    expect(openRevealedOptions.onMark).not.toHaveBeenCalled();
+    expect(openRevealedOptions.onBookmark).not.toHaveBeenCalled();
+    expect(openRevealedOptions.onEditNote).not.toHaveBeenCalled();
+    expect(openRevealedOptions.onUndo).not.toHaveBeenCalled();
+    expect(openRevealedOptions.onShuffle).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBeNull();
+    expect(onToggleSearch).not.toHaveBeenCalled();
+    expect(onToggleShortcuts).toHaveBeenCalledTimes(2);
+
+    // Modifiers with ? and editable targets still do not toggle while open
+    fireEvent.keyDown(window, { key: "?", metaKey: true });
+    fireEvent.keyDown(window, { key: "?", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "?", altKey: true });
+    const openInput = document.createElement("input");
+    document.body.appendChild(openInput);
+    fireEvent.keyDown(openInput, { key: "?", shiftKey: true });
+    openInput.remove();
+    expect(onToggleShortcuts).toHaveBeenCalledTimes(2);
+
+    fireEvent.keyDown(window, { key: "?", shiftKey: true });
+    expect(onToggleShortcuts).toHaveBeenCalledTimes(3);
+  });
 });
