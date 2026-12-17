@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { DeckShortcutsDialog } from "@/components/deck/DeckShortcutsDialog";
 import {
@@ -80,10 +81,37 @@ describe("DeckShortcutsDialog", () => {
     fireEvent.keyDown(dialog, { key: "Tab" });
     expect(document.activeElement).toBe(closeButton);
 
-    // Tab when focus has left the dialog pulls focus back inside
+    // Tab when focus has left the dialog pulls focus back inside to first focusable
     closeButton.blur();
     fireEvent.keyDown(dialog, { key: "Tab" });
     expect(document.activeElement).toBe(closeButton);
+
+    // Shift+Tab when focus has left the dialog pulls focus back inside to last focusable
+    doneButton.blur();
+    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(doneButton);
+
+    // Non-Tab keys do not hijack focus inside the dialog
+    closeButton.focus();
+    fireEvent.keyDown(dialog, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(closeButton);
+  });
+
+  it("renders deterministically via SSR renderToString and unmounts safely if previous trigger disconnects", () => {
+    const html = renderToString(<DeckShortcutsDialog onClose={vi.fn()} />);
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
+    expect(html).toContain("Shortcuts &amp; gestures");
+    expect(html).toContain(SWIPE_GESTURE_HINT);
+
+    const disconnectedTrigger = document.createElement("button");
+    document.body.appendChild(disconnectedTrigger);
+    disconnectedTrigger.focus();
+
+    const { unmount } = render(<DeckShortcutsDialog onClose={vi.fn()} />);
+    disconnectedTrigger.remove();
+
+    expect(() => unmount()).not.toThrow();
   });
 
   it("dismisses on Escape, Close button, Done button, and direct backdrop click while ignoring clicks or drags starting inside", () => {

@@ -2442,7 +2442,43 @@ describe("ConceptDeck", () => {
       expect(shortcutsTrigger).toHaveAttribute("aria-expanded", "false");
       expect(document.activeElement).toBe(shortcutsTrigger);
 
-      // Pressing ? opens the dialog, and clicking the backdrop closes it
+      // Pressing ? opens the dialog, pressing ? again on the focused Close button toggles it closed and restores focus
+      const revealBtn = within(container).getByRole("button", {
+        name: "Reveal explanation",
+      });
+      revealBtn.focus();
+      fireEvent.keyDown(revealBtn, { key: "?", shiftKey: true });
+      const toggledOpen = within(container).getByRole("dialog", {
+        name: "Shortcuts & gestures",
+      });
+      const toggledCloseBtn = within(toggledOpen).getByRole("button", {
+        name: "Close shortcuts dialog",
+      });
+      expect(document.activeElement).toBe(toggledCloseBtn);
+      fireEvent.keyDown(toggledCloseBtn, { key: "?", shiftKey: true });
+      expect(
+        within(container).queryByRole("dialog", {
+          name: "Shortcuts & gestures",
+        }),
+      ).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(revealBtn);
+
+      // Clicking Done button and clicking backdrop also dismiss the dialog and restore focus
+      shortcutsTrigger.focus();
+      fireEvent.click(shortcutsTrigger);
+      const doneDialog = within(container).getByRole("dialog", {
+        name: "Shortcuts & gestures",
+      });
+      fireEvent.click(
+        within(doneDialog).getByRole("button", { name: "Done" }),
+      );
+      expect(
+        within(container).queryByRole("dialog", {
+          name: "Shortcuts & gestures",
+        }),
+      ).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(shortcutsTrigger);
+
       fireEvent.keyDown(window, { key: "?", shiftKey: true });
       const reopened = within(container).getByRole("dialog", {
         name: "Shortcuts & gestures",
@@ -2453,6 +2489,28 @@ describe("ConceptDeck", () => {
           name: "Shortcuts & gestures",
         }),
       ).not.toBeInTheDocument();
+
+      // Opening Quick Search via header button closes Shortcuts dialog so modal focus traps never stack
+      fireEvent.click(shortcutsTrigger);
+      expect(
+        within(container).getByRole("dialog", {
+          name: "Shortcuts & gestures",
+        }),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        within(container).getByRole("button", { name: "Search concepts" }),
+      );
+      expect(
+        within(container).queryByRole("dialog", {
+          name: "Shortcuts & gestures",
+        }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(container).getByRole("dialog", {
+          name: "Quick search concepts",
+        }),
+      ).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "Escape" });
 
       // Pressing ? is ignored while Quick Search is open
       fireEvent.keyDown(window, { key: "/" });
