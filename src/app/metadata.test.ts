@@ -1,6 +1,7 @@
 // @vitest-environment node
 import fs from "node:fs";
 import path from "node:path";
+import { isValidElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AppleIcon, {
   contentType as appleIconContentType,
@@ -12,6 +13,9 @@ import OpenGraphImage, {
   contentType as ogContentType,
   size as ogSize,
 } from "@/app/opengraph-image";
+import { TOPIC_LABELS } from "@/components/deck/constants";
+import { SEED_CARDS } from "@/data/cards";
+import { TopicSchema } from "@/lib/cards/schema";
 
 vi.mock("next/font/google", () => ({
   Geist: () => ({ variable: "--font-geist-sans" }),
@@ -20,6 +24,38 @@ vi.mock("next/font/google", () => ({
 }));
 
 const REPO_ROOT = path.resolve(__dirname, "../..");
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function collectTextNodes(node: unknown, out: string[] = []): string[] {
+  if (typeof node === "string") {
+    const trimmed = node.trim();
+    if (trimmed.length > 0) {
+      out.push(trimmed);
+    }
+    return out;
+  }
+
+  if (typeof node === "number") {
+    out.push(String(node));
+    return out;
+  }
+
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      collectTextNodes(child, out);
+    }
+    return out;
+  }
+
+  if (isValidElement(node) && isRecord(node.props)) {
+    collectTextNodes(node.props.children, out);
+  }
+
+  return out;
+}
 
 describe("App metadata, viewport, manifest, and brand icons", () => {
   afterEach(() => {
@@ -183,5 +219,79 @@ describe("App metadata, viewport, manifest, and brand icons", () => {
     expect(Array.from(ogBytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
     expect(ogView.getUint32(16)).toBe(1200);
     expect(ogView.getUint32(20)).toBe(630);
+  });
+
+  it("renders dynamic SEED_CARDS.length counter and canonical TOPIC_LABELS in opengraph-image", async () => {
+    let capturedElement: unknown = null;
+    let capturedOptions: unknown = null;
+
+    vi.resetModules();
+    vi.doMock("next/og", () => ({
+      ImageResponse: class MockImageResponse {
+        constructor(element: unknown, options?: unknown) {
+          capturedElement = element;
+          capturedOptions = options;
+        }
+      },
+    }));
+
+    try {
+      const { default: DynamicOpenGraphImage } = await import(
+        "@/app/opengraph-image"
+      );
+      DynamicOpenGraphImage();
+
+      expect(capturedOptions).toEqual({ width: 1200, height: 630 });
+
+      const texts = collectTextNodes(capturedElement);
+      const expectedTopics = TopicSchema.options.map(
+        (topic) => TOPIC_LABELS[topic]
+      );
+
+      expect(texts).toContain(`1 / ${SEED_CARDS.length}`);
+      expect(texts).not.toContain("1 / 50");
+
+      const firstTopicIndex = texts.indexOf(expectedTopics[0]);
+      expect(firstTopicIndex).toBeGreaterThanOrEqual(0);
+      expect(
+        texts.slice(firstTopicIndex, firstTopicIndex + expectedTopics.length)
+      ).toEqual(expectedTopics);
+
+      for (const staleLabel of ["Data Storage", "Frontend", "Concurrency"]) {
+        expect(texts).not.toContain(staleLabel);
+      }
+    } finally {
+      vi.doUnmock("next/og");
+    }
+  });
+
+  it("derives the opengraph card counter dynamically when SEED_CARDS length changes", async () => {
+    let capturedElement: unknown = null;
+
+    vi.resetModules();
+    vi.doMock("next/og", () => ({
+      ImageResponse: class MockImageResponse {
+        constructor(element: unknown) {
+          capturedElement = element;
+        }
+      },
+    }));
+    vi.doMock("@/data/cards", () => ({
+      SEED_CARDS: Array.from({ length: 72 }, () => SEED_CARDS[0]),
+    }));
+
+    try {
+      const { default: DynamicOpenGraphImage } = await import(
+        "@/app/opengraph-image"
+      );
+      DynamicOpenGraphImage();
+
+      const texts = collectTextNodes(capturedElement);
+      expect(texts).toContain("1 / 72");
+      expect(texts).not.toContain(`1 / ${SEED_CARDS.length}`);
+    } finally {
+      vi.doUnmock("@/data/cards");
+      vi.doUnmock("next/og");
+    }
   });
 });

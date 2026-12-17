@@ -1,4 +1,7 @@
 import { ImageResponse } from "next/og";
+import { TOPIC_LABELS } from "@/components/deck/constants";
+import { SEED_CARDS } from "@/data/cards";
+import { TopicSchema } from "@/lib/cards/schema";
 
 /**
  * Accessible alt text for the OpenGraph social preview image.
@@ -18,13 +21,12 @@ export const size = {
  */
 export const contentType = "image/png";
 
-const TOPICS = [
-  "Backend & APIs",
-  "Data Storage",
-  "Distributed Systems",
-  "Frontend",
-  "Concurrency",
-] as const;
+// Derive topic pills in canonical schema order so labels stay in sync with
+// `TOPIC_LABELS`; all 5 pills wrap cleanly into two balanced rows (3 + 2)
+// inside the 620px left column of the 1200x630 canvas without clipping.
+const TOPICS: readonly string[] = TopicSchema.options.map(
+  (topic) => TOPIC_LABELS[topic]
+);
 
 /**
  * Generates the 1200x630 PNG OpenGraph social preview card via `next/og`.
@@ -200,9 +202,11 @@ export default function OpenGraphImage() {
                   fontWeight: 600,
                 }}
               >
-                Distributed Systems
+                {TOPIC_LABELS["distributed-systems"]}
               </div>
-              <span style={{ fontSize: "14px", color: "#71717a" }}>1 / 50</span>
+              <span style={{ fontSize: "14px", color: "#71717a" }}>
+                {`1 / ${SEED_CARDS.length}`}
+              </span>
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
