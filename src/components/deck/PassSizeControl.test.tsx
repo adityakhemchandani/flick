@@ -446,4 +446,241 @@ describe("PassSizeControl & study sprint modes", () => {
       container.remove();
     }
   });
+
+  it("drains review, mastered, and bookmarked 5-card sprints without refilling and completes queues accurately", () => {
+    const deck = buildTwelveCardDeck();
+    saveProgress({
+      masteredIds: [],
+      reviewIds: [
+        "deck-card-1",
+        "deck-card-2",
+        "deck-card-3",
+        "deck-card-4",
+        "deck-card-5",
+        "deck-card-6",
+        "deck-card-7",
+      ],
+      bookmarkedIds: [
+        "deck-card-1",
+        "deck-card-2",
+        "deck-card-3",
+        "deck-card-4",
+        "deck-card-5",
+        "deck-card-6",
+        "deck-card-7",
+      ],
+    });
+
+    const { result } = renderHook(() => useConceptDeck(deck));
+
+    // 1. Bookmarked 5-card sprint: unbookmarking shrinks 5 -> 4 without refilling deck-card-6 and clamps tail index
+    act(() => {
+      result.current.handleStatusFilter("bookmarked");
+      result.current.handlePassSizeChange(5);
+    });
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "deck-card-1",
+      "deck-card-2",
+      "deck-card-3",
+      "deck-card-4",
+      "deck-card-5",
+    ]);
+    act(() => {
+      result.current.handleStep(-1); // wraps to tail index 4 (deck-card-5)
+    });
+    expect(result.current.safeIndex).toBe(4);
+    act(() => {
+      result.current.handleBookmark();
+    });
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "deck-card-1",
+      "deck-card-2",
+      "deck-card-3",
+      "deck-card-4",
+    ]);
+    expect(result.current.safeIndex).toBe(3);
+
+    // 2. Needs review 5-card sprint (7 review cards): keep 1 in review + master 4 -> completes as "deck-pass"
+    act(() => {
+      result.current.handleStatusFilter("review");
+    });
+    expect(result.current.filteredCards).toHaveLength(5);
+    act(() => {
+      result.current.handleMark("review"); // deck-card-1 stays in sprint, steps to deck-card-2
+    });
+    for (let i = 0; i < 4; i += 1) {
+      act(() => {
+        result.current.handleMark("mastered"); // removes deck-card-2..5 without refilling 6 or 7
+      });
+    }
+    expect(result.current.isSessionComplete).toBe(true);
+    expect(result.current.sessionSummary?.reason).toBe("deck-pass");
+    // Remaining review cards: deck-card-1, deck-card-6, deck-card-7 (3 total)
+    expect(result.current.availableCardCount).toBe(3);
+    expect(result.current.nextSprintCount).toBe(3);
+
+    // Next sprint draws the 3 remaining review cards; mastering all 3 clears the review queue
+    act(() => {
+      result.current.handleStudyAgain();
+    });
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "deck-card-1",
+      "deck-card-6",
+      "deck-card-7",
+    ]);
+    for (let i = 0; i < 3; i += 1) {
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+    }
+    expect(result.current.sessionSummary?.reason).toBe("review-cleared");
+
+    // 3. Mastered 5-card sprint (now 7 mastered cards: 1..7): demoting all 5 completes as "deck-pass"
+    act(() => {
+      result.current.handleStatusFilter("mastered");
+    });
+    expect(result.current.filteredCards).toHaveLength(5);
+    for (let i = 0; i < 5; i += 1) {
+      act(() => {
+        result.current.handleMark("review");
+      });
+    }
+    expect(result.current.sessionSummary?.reason).toBe("deck-pass");
+    expect(result.current.nextSprintCount).toBe(2);
+
+    act(() => {
+      result.current.handleStudyAgain();
+    });
+    for (let i = 0; i < 2; i += 1) {
+      act(() => {
+        result.current.handleMark("review");
+      });
+    }
+    expect(result.current.sessionSummary?.reason).toBe("mastered-cleared");
+  });
+
+  it("handles Quick Search jumps from completed sprint summary and resets sprint passSize on Reset filters / Reset progress", () => {
+    const deck = buildTwelveCardDeck();
+    const { result } = renderHook(() => useConceptDeck(deck));
+
+    act(() => {
+      result.current.handlePassSizeChange(5);
+    });
+    for (let i = 0; i < 5; i += 1) {
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+    }
+    expect(result.current.isSessionComplete).toBe(true);
+
+    // Jumping from SessionSummaryCard to deck-card-7 (in fresh next 5-card sprint [6..10]) preserves passSize=5
+    act(() => {
+      result.current.handleJumpToCard("deck-card-7");
+    });
+    expect(result.current.isSessionComplete).toBe(false);
+    expect(result.current.passSize).toBe(5);
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "deck-card-6",
+      "deck-card-7",
+      "deck-card-8",
+      "deck-card-9",
+      "deck-card-10",
+    ]);
+    expect(result.current.activeCard?.id).toBe("deck-card-7");
+
+    // Complete sprint [6..10], then jump from SessionSummaryCard to mastered deck-card-5 (outside fresh sprint [11, 12, 1, 2, 3])
+    for (let i = 0; i < 5; i += 1) {
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+    }
+    expect(result.current.isSessionComplete).toBe(true);
+    act(() => {
+      result.current.handleJumpToCard("deck-card-5");
+    });
+    expect(result.current.isSessionComplete).toBe(false);
+    expect(result.current.passSize).toBe("all");
+    expect(result.current.filteredCards).toHaveLength(12);
+    expect(result.current.activeCard?.id).toBe("deck-card-5");
+
+    // handleResetFilters and handleResetProgress both reset passSize (10 -> "all") and unlock sprintCardIds
+    act(() => {
+      result.current.handlePassSizeChange(10);
+    });
+    act(() => {
+      result.current.handleMark("review");
+    });
+    expect(result.current.passSize).toBe(10);
+    expect(result.current.sprintCardIds).toHaveLength(10);
+
+    act(() => {
+      result.current.handleResetFilters();
+    });
+    expect(result.current.passSize).toBe("all");
+    expect(result.current.sprintCardIds).toBeNull();
+
+    act(() => {
+      result.current.handlePassSizeChange(10);
+    });
+    act(() => {
+      result.current.handleMark("review");
+    });
+    expect(result.current.sprintCardIds).toHaveLength(10);
+    act(() => {
+      result.current.handleResetProgress();
+    });
+    expect(result.current.passSize).toBe("all");
+    expect(result.current.sprintCardIds).toBeNull();
+    expect(result.current.hasProgress).toBe(false);
+  });
+
+  it("renders partial Next sprint (N) count on SessionSummaryCard, omits it once queue clears, and resets via Reset filters", () => {
+    const eightCards = buildTwelveCardDeck().slice(0, 8);
+    render(<ConceptDeck cards={eightCards} />);
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    fireEvent.click(within(desktop).getByRole("button", { name: /Unseen/i }));
+    fireEvent.click(
+      within(desktop).getByRole("button", { name: "5-card sprint" }),
+    );
+    expect(screen.getByText("1 / 5")).toBeInTheDocument();
+
+    for (let i = 0; i < 5; i += 1) {
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      fireEvent.keyDown(window, { key: "2" });
+    }
+    expect(
+      screen.getByRole("heading", { name: "Session complete" }),
+    ).toBeInTheDocument();
+    const nextSprintBtn = screen.getByRole("button", {
+      name: "Next sprint (3)",
+    });
+    fireEvent.click(nextSprintBtn);
+    expect(screen.getByText("1 / 3")).toBeInTheDocument();
+
+    for (let i = 0; i < 3; i += 1) {
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      fireEvent.keyDown(window, { key: "2" });
+    }
+    expect(
+      screen.getByRole("heading", { name: "Unseen queue cleared" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("5-card sprint")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Next sprint/i }),
+    ).not.toBeInTheDocument();
+
+    // Clicking Reset filters from the summary card resets passSize to "all" and statusFilter to "all"
+    fireEvent.click(
+      within(
+        screen.getByRole("article", { name: "Unseen queue cleared" }),
+      ).getByRole("button", { name: "Reset filters" }),
+    );
+    expect(screen.getByText("1 / 8")).toBeInTheDocument();
+    expect(
+      within(desktop).getByRole("button", { name: "All cards" }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
 });

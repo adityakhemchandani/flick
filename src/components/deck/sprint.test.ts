@@ -81,4 +81,15 @@ describe("sprint slicing helpers", () => {
     ]);
     expect(applySprintSlice(deck, 5, [])).toEqual([]);
   });
+
+  it("applySprintSlice supports 10-card sprints across >10, <10, and pinned slices", () => {
+    const twelveCards = makeDeck(12);
+    expect(applySprintSlice(twelveCards, 10, null)).toHaveLength(10);
+    expect(applySprintSlice(twelveCards.slice(0, 6), 10, null)).toHaveLength(6);
+
+    const pinnedTen = selectSprintCardIds(twelveCards, 10);
+    expect(
+      applySprintSlice(twelveCards.slice(3), 10, pinnedTen),
+    ).toHaveLength(7);
+  });
 });
