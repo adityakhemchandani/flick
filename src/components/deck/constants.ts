@@ -52,6 +52,36 @@ export type StatusFilter =
   | "bookmarked";
 
 /**
+ * Maximum number of cards included in a single study pass (`"all"` for the full filtered deck,
+ * or a focused 5-card / 10-card sprint).
+ */
+export type PassSize = "all" | 5 | 10;
+
+/**
+ * Ordered pass-size options rendered in desktop and mobile sprint controls.
+ */
+export const PASS_SIZES: readonly PassSize[] = ["all", 5, 10];
+
+/**
+ * Compact visible button labels for each pass-size option.
+ */
+export const PASS_SIZE_LABELS: Record<PassSize, string> = {
+  all: "All",
+  5: "5",
+  10: "10",
+};
+
+/**
+ * Descriptive accessible names for pass-size buttons (preserving visible labels at the start
+ * for WCAG 2.5.3 Label in Name while avoiding collisions with the Level "All" button).
+ */
+export const PASS_SIZE_ARIA_LABELS: Record<PassSize, string> = {
+  all: "All cards",
+  5: "5-card sprint",
+  10: "10-card sprint",
+};
+
+/**
  * Per-card triage outcomes recorded during the active study session pass.
  */
 export type SessionTriageMap = Record<string, "mastered" | "review">;
@@ -77,8 +107,8 @@ export interface SessionSummary {
 
 /**
  * Triage state captured before a mark action so 1-step undo restores
- * mastered/review progress, daily streak state, session triage counts, card position,
- * reveal state, and the exact filter context without overwriting later bookmark toggles.
+ * mastered/review progress, daily streak state, session triage counts, active sprint slice,
+ * card position, reveal state, and the exact filter context without overwriting later bookmark toggles.
  */
 export interface UndoSnapshot {
   masteredIds: ProgressState["masteredIds"];
@@ -86,6 +116,8 @@ export interface UndoSnapshot {
   previousStreak: StreakState;
   sessionTriage: SessionTriageMap;
   sessionOrderIds: readonly string[] | null;
+  passSize: PassSize;
+  sprintCardIds: readonly string[] | null;
   index: number;
   revealed: boolean;
   selectedTopic: Topic | "all";

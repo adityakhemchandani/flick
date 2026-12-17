@@ -1,7 +1,8 @@
 import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
 import { orderCardsByPriority } from "@/lib/progress/priority";
 import type { ProgressState } from "@/lib/progress/storage";
-import type { StatusFilter, TopicStats, UndoSnapshot } from "./constants";
+import type { PassSize, StatusFilter, TopicStats, UndoSnapshot } from "./constants";
+import { applySprintSlice } from "./sprint";
 
 /**
  * Filter criteria applied to the study deck.
@@ -103,7 +104,7 @@ export function resolveCardJump(
 
 /**
  * Resolves a Quick Search jump against priority-ordered cards when filters must reset
- * or when starting a fresh pass from a completed session summary.
+ * or when starting a fresh pass/sprint from a completed session summary.
  */
 export function resolveDeckJump(
   cards: readonly Card[],
@@ -111,10 +112,15 @@ export function resolveDeckJump(
   criteria: DeckFilterCriteria,
   isSessionComplete: boolean,
   cardId: string,
+  passSize: PassSize = "all",
 ): CardJumpTarget | null {
   const freshOrderedCards = orderCardsByPriority(cards, criteria.progress);
   const jumpFilteredCards = isSessionComplete
-    ? filterDeckCards(freshOrderedCards, criteria)
+    ? applySprintSlice(
+        filterDeckCards(freshOrderedCards, criteria),
+        passSize,
+        null,
+      )
     : filteredCards;
   return resolveCardJump(freshOrderedCards, jumpFilteredCards, cardId);
 }
@@ -250,12 +256,18 @@ export function resolveRestoredUndo(
     reviewIds: snapshot.reviewIds,
     bookmarkedIds: liveBookmarkedIds,
   };
-  const restoredLength = filterDeckCards(cards, {
+  const filtered = filterDeckCards(cards, {
     selectedTopic: snapshot.selectedTopic,
     selectedDifficulty: snapshot.selectedDifficulty,
     statusFilter: snapshot.statusFilter,
     progress: restoredProgress,
-  }).length;
+  });
+  // Respect the snapshotted sprint slice so Undo clamps against the restored sprint length.
+  const restoredLength = applySprintSlice(
+    filtered,
+    snapshot.passSize,
+    snapshot.sprintCardIds,
+  ).length;
   const clampedIndex =
     restoredLength <= 0 ? 0 : Math.min(snapshot.index, restoredLength - 1);
 

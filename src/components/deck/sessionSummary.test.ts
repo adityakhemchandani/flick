@@ -257,6 +257,43 @@ describe("sessionSummary helpers", () => {
     );
   });
 
+  it("completes queue-isolating sprints with 'deck-pass' when additional cards remain outside the sprint", () => {
+    const unseenSprintDone = resolveSessionTriageTransition(
+      [TEST_CARDS[0]],
+      "card-web",
+      0,
+      "unseen",
+      "mastered",
+      { "prior-card": "mastered" },
+      true,
+    );
+    expect(unseenSprintDone.completeReason).toBe("deck-pass");
+    expect(unseenSprintDone.removedFromQueue).toBe(true);
+    expect(unseenSprintDone.nextIndexAfterRemoval).toBe(0);
+
+    const reviewSprintDone = resolveSessionTriageTransition(
+      [TEST_CARDS[0]],
+      "card-web",
+      0,
+      "review",
+      "mastered",
+      {},
+      true,
+    );
+    expect(reviewSprintDone.completeReason).toBe("deck-pass");
+
+    const masteredSprintDone = resolveSessionTriageTransition(
+      [TEST_CARDS[0]],
+      "card-web",
+      0,
+      "mastered",
+      "review",
+      {},
+      true,
+    );
+    expect(masteredSprintDone.completeReason).toBe("deck-pass");
+  });
+
   it("aggregates mastered, review, and total triaged counts", () => {
     expect(
       buildSessionSummary(

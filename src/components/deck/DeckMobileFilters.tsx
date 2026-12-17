@@ -5,9 +5,11 @@ import {
   DIFFICULTIES,
   DIFFICULTY_LABELS,
   TOPIC_LABELS,
+  type PassSize,
   type StatusFilter,
   type TopicStats,
 } from "./constants";
+import { PassSizeControl } from "./PassSizeControl";
 
 /**
  * Props for the compact mobile/tablet inline filter bar.
@@ -22,12 +24,14 @@ export interface DeckMobileFiltersProps {
   selectedTopic: Topic | "all";
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
+  passSize?: PassSize;
   weakestTopic: Topic | null;
   canShuffle: boolean;
   getTopicStats: (topic: Topic) => TopicStats;
   onTopicChange: (topic: Topic | "all") => void;
   onDifficultyChange: (difficulty: Difficulty | "all") => void;
   onStatusFilter: (next: StatusFilter) => void;
+  onPassSizeChange?: (size: PassSize) => void;
   onStudyWeakestTopic: () => void;
   onShufflePass: () => void;
   onResetFilters: () => void;
@@ -46,12 +50,14 @@ export function DeckMobileFilters({
   selectedTopic,
   selectedDifficulty,
   statusFilter,
+  passSize = "all",
   weakestTopic,
   canShuffle,
   getTopicStats,
   onTopicChange,
   onDifficultyChange,
   onStatusFilter,
+  onPassSizeChange,
   onStudyWeakestTopic,
   onShufflePass,
   onResetFilters,
@@ -60,7 +66,8 @@ export function DeckMobileFilters({
   const hasActiveFilters =
     selectedTopic !== "all" ||
     selectedDifficulty !== "all" ||
-    statusFilter !== "all";
+    statusFilter !== "all" ||
+    passSize !== "all";
   // Guard at the component boundary as well so standalone renders also hide the CTA when solely selected.
   const actionableWeakestTopic =
     weakestTopic !== null &&
@@ -207,6 +214,13 @@ export function DeckMobileFilters({
             Shuffle
           </Button>
         </div>
+        {onPassSizeChange && (
+          <PassSizeControl
+            passSize={passSize}
+            onPassSizeChange={onPassSizeChange}
+            layout="mobile"
+          />
+        )}
       </div>
     </section>
   );

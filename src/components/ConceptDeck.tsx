@@ -39,6 +39,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     selectedTopic,
     selectedDifficulty,
     statusFilter,
+    passSize,
     revealed,
     revealFocusSignal,
     undoSnapshot,
@@ -58,6 +59,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     canStudyWeakestTopic,
     topics,
     filteredCards,
+    availableCardCount,
+    nextSprintCount,
     safeIndex,
     activeCard,
     isBookmarked,
@@ -75,6 +78,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     handleTopicChange,
     handleDifficultyChange,
     handleStatusFilter,
+    handlePassSizeChange,
     handleResetFilters,
     handleResetProgress,
     handleExportBackup,
@@ -132,12 +136,14 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             selectedTopic={selectedTopic}
             selectedDifficulty={selectedDifficulty}
             statusFilter={statusFilter}
+            passSize={passSize}
             weakestTopic={actionableWeakestTopic}
             canShuffle={canShuffle}
             getTopicStats={getTopicStats}
             onTopicChange={handleTopicChange}
             onDifficultyChange={handleDifficultyChange}
             onStatusFilter={handleStatusFilter}
+            onPassSizeChange={handlePassSizeChange}
             onStudyWeakestTopic={handleStudyWeakestTopic}
             onShufflePass={handleShufflePass}
             onResetFilters={handleResetFilters}
@@ -161,12 +167,14 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               selectedTopic={selectedTopic}
               selectedDifficulty={selectedDifficulty}
               statusFilter={statusFilter}
+              passSize={passSize}
               weakestTopic={actionableWeakestTopic}
               canShuffle={canShuffle}
               getTopicStats={getTopicStats}
               onTopicChange={handleTopicChange}
               onDifficultyChange={handleDifficultyChange}
               onStatusFilter={handleStatusFilter}
+              onPassSizeChange={handlePassSizeChange}
               onStudyWeakestTopic={handleStudyWeakestTopic}
               onShufflePass={handleShufflePass}
               onResetFilters={handleResetFilters}
@@ -187,7 +195,9 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                   weakestTopic={actionableWeakestTopic}
                   hasActiveFilters={hasActiveFilters}
                   hasProgress={hasProgress}
-                  canStudyAgain={filteredCards.length > 0}
+                  canStudyAgain={availableCardCount > 0}
+                  passSize={passSize}
+                  nextSprintCount={nextSprintCount}
                   onStudyReviewQueue={handleStudyReviewQueue}
                   onStudyWeakestTopic={handleStudyWeakestTopic}
                   onStudyAgain={handleStudyAgain}
