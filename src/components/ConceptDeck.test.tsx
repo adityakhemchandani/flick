@@ -1758,13 +1758,28 @@ describe("ConceptDeck", () => {
       expect(document.activeElement).toBe(
         within(mobile).getByRole("button", { name: "Reset progress" }),
       );
+
+      // Clicking Cancel button directly in mobile confirmation also cancels and restores focus to trigger.
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "Reset progress" }),
+      );
+      fireEvent.click(within(mobile).getByRole("button", { name: "Cancel" }));
+      expect(
+        within(mobile).queryByRole("group", { name: "Reset progress?" }),
+      ).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(
+        within(mobile).getByRole("button", { name: "Reset progress" }),
+      );
       expect(
         within(container).getByRole("progressbar", { name: "Deck mastery" }),
       ).toHaveAttribute("aria-valuenow", "1");
 
-      // Narrow mobile topic filter, confirm reset -> clears progress & filters, hides trigger on desktop + mobile, preserves streak/notes/sound/theme.
+      // Narrow mobile topic + sprint filters, confirm reset -> clears progress & filters, hides trigger on desktop + mobile, preserves streak/notes/sound/theme.
       fireEvent.click(
         within(mobile).getByRole("button", { name: /^Data & Storage/i }),
+      );
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "5-card sprint" }),
       );
       fireEvent.click(
         within(mobile).getByRole("button", { name: "Reset progress" }),
@@ -1783,6 +1798,9 @@ describe("ConceptDeck", () => {
         within(mobile).getByRole("button", { name: /All\s*0\/2/i }),
       ).toHaveAttribute("aria-pressed", "true");
       expect(
+        within(mobile).getByRole("button", { name: "All cards" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(
         within(mobile).queryByRole("button", { name: "Reset progress" }),
       ).not.toBeInTheDocument();
       expect(
@@ -1793,6 +1811,51 @@ describe("ConceptDeck", () => {
       ).toBeDisabled();
       expect(window.localStorage.getItem(NOTES_STORAGE_KEY)).toBe(savedNotes);
       expect(window.localStorage.getItem(STREAK_STORAGE_KEY)).toBe(savedStreak);
+      expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBe("muted");
+      expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+
+      // Dynamically surfaces in DeckMobileFilters after marking cards from empty state, and resets cleanly even while SessionSummaryCard is mounted.
+      const firstCard = getCardArticle("Idempotent HTTP Methods");
+      fireEvent.click(
+        within(firstCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(firstCard).getByRole("button", { name: "Got it" }));
+      expect(
+        within(mobile).getByRole("button", { name: "Reset progress" }),
+      ).toBeInTheDocument();
+
+      const secondCard = getCardArticle("PostgreSQL MVCC");
+      fireEvent.click(
+        within(secondCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(secondCard).getByRole("button", { name: "Got it" }));
+      expect(
+        within(container).getByRole("article", { name: "Session complete" }),
+      ).toBeInTheDocument();
+
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "Reset progress" }),
+      );
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "Confirm reset" }),
+      );
+      expect(
+        within(container).queryByRole("article", { name: "Session complete" }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(container).getByRole("progressbar", { name: "Deck mastery" }),
+      ).toHaveAttribute("aria-valuenow", "0");
+      expect(
+        within(mobile).queryByRole("button", { name: "Reset progress" }),
+      ).not.toBeInTheDocument();
+      expect(window.localStorage.getItem(NOTES_STORAGE_KEY)).toBe(savedNotes);
+      expect(
+        JSON.parse(window.localStorage.getItem(STREAK_STORAGE_KEY) ?? "{}"),
+      ).toEqual({
+        lastActiveDate: todayStr,
+        todayCount: 3,
+        streakDays: 2,
+      });
       expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBe("muted");
       expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
     } finally {
