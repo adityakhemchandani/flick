@@ -37,6 +37,7 @@ export interface UseDeckTriageOptions {
   statusFilter: StatusFilter;
   passSize: PassSize;
   sprintCardIds: readonly string[] | null;
+  retryCardIds?: readonly string[] | null;
   sessionOrderIds: readonly string[] | null;
   sessionTriage: SessionTriageMap;
   recordTriage: () => StreakState;
@@ -70,6 +71,7 @@ export function useDeckTriage({
   statusFilter,
   passSize,
   sprintCardIds,
+  retryCardIds = null,
   sessionOrderIds,
   sessionTriage,
   recordTriage,
@@ -111,6 +113,7 @@ export function useDeckTriage({
         selectedTopic,
         selectedDifficulty,
         statusFilter,
+        retryCardIds,
       });
       lockSessionOrder();
 
@@ -151,6 +154,7 @@ export function useDeckTriage({
       progress,
       recordTriage,
       resetCardView,
+      retryCardIds,
       revealed,
       safeIndex,
       selectedDifficulty,
@@ -210,6 +214,7 @@ export function useDeckTriage({
       statusFilter: undoSnapshot.statusFilter,
       passSize: undoSnapshot.passSize,
       sprintCardIds: undoSnapshot.sprintCardIds,
+      retryCardIds: undoSnapshot.retryCardIds ?? null,
     });
     restoreCardView(clampedIndex, undoSnapshot.revealed);
     restoreSession(undoSnapshot.sessionTriage);

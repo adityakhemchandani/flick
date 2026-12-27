@@ -1,5 +1,6 @@
-import type { Card } from "@/lib/cards/schema";
+import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
 import type {
+  PassSize,
   SessionCompleteReason,
   SessionSummary,
   SessionTriageMap,
@@ -126,4 +127,72 @@ export function buildSessionSummary(
     totalTriaged: masteredCount + reviewCount,
     reason,
   };
+}
+
+/**
+ * Extracts active card IDs marked `"review"` during the current session pass,
+ * intersecting against loaded `cards` so stale IDs are excluded deterministically.
+ */
+export function extractMissedCardIds(
+  sessionTriage: SessionTriageMap,
+  cards: readonly Card[],
+): string[] {
+  const activeCardIds = new Set(cards.map((card) => card.id));
+  const missed: string[] = [];
+  for (const [cardId, outcome] of Object.entries(sessionTriage)) {
+    if (outcome === "review" && activeCardIds.has(cardId)) {
+      missed.push(cardId);
+    }
+  }
+  return missed;
+}
+
+/**
+ * Inputs for deciding whether `Retry missed (N)` adds value alongside `Study review queue`.
+ */
+export interface RetryMissedVisibilityInput {
+  missedCardIds: readonly string[];
+  reviewQueueCount: number;
+  selectedTopic: Topic | "all";
+  selectedDifficulty: Difficulty | "all";
+  statusFilter: StatusFilter;
+  passSize: PassSize;
+  isRetryPass: boolean;
+}
+
+/**
+ * Returns `true` when `Retry missed (N)` should be surfaced in `SessionSummaryCard`,
+ * suppressing it when zero cards were missed or when it would identically duplicate
+ * `Study review queue (N)` (completing the full unfiltered `review` queue with `passSize === "all"`).
+ */
+export function shouldShowRetryMissed({
+  missedCardIds,
+  reviewQueueCount,
+  selectedTopic,
+  selectedDifficulty,
+  statusFilter,
+  passSize,
+  isRetryPass,
+}: RetryMissedVisibilityInput): boolean {
+  if (missedCardIds.length === 0) {
+    return false;
+  }
+
+  // When already studying the full unfiltered Needs review queue without a sprint cap,
+  // every remaining review card equals the missed cards from this pass, making Retry missed redundant.
+  const isFullUnfilteredReviewQueue =
+    !isRetryPass &&
+    selectedTopic === "all" &&
+    selectedDifficulty === "all" &&
+    statusFilter === "review" &&
+    passSize === "all";
+
+  if (
+    isFullUnfilteredReviewQueue &&
+    missedCardIds.length === reviewQueueCount
+  ) {
+    return false;
+  }
+
+  return true;
 }

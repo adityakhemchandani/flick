@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { TEST_CARDS } from "./testFixtures";
+import { CAP_CARD, TEST_CARDS } from "./testFixtures";
 import {
   buildSessionSummary,
+  extractMissedCardIds,
   hasCompletedDeckPass,
   resolveSessionTriageTransition,
+  shouldShowRetryMissed,
 } from "./sessionSummary";
 
 describe("sessionSummary helpers", () => {
@@ -306,5 +308,100 @@ describe("sessionSummary helpers", () => {
       totalTriaged: 3,
       reason: "deck-pass",
     });
+  });
+
+  it("extracts active missed card IDs from sessionTriage while ignoring mastered and stale entries", () => {
+    expect(
+      extractMissedCardIds(
+        {
+          "card-web": "mastered",
+          "card-db": "review",
+          "stale-card": "review",
+          "card-cap": "review",
+        },
+        [...TEST_CARDS, CAP_CARD],
+      ),
+    ).toEqual(["card-db", "card-cap"]);
+
+    expect(extractMissedCardIds({}, TEST_CARDS)).toEqual([]);
+  });
+
+  it("suppresses Retry missed when empty or redundant with full unfiltered Study review queue", () => {
+    // 0 missed cards -> hidden
+    expect(
+      shouldShowRetryMissed({
+        missedCardIds: [],
+        reviewQueueCount: 2,
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "all",
+        passSize: "all",
+        isRetryPass: false,
+      }),
+    ).toBe(false);
+
+    // Already studying full unfiltered review queue with passSize === "all" -> redundant with Study review queue
+    expect(
+      shouldShowRetryMissed({
+        missedCardIds: ["card-web", "card-db"],
+        reviewQueueCount: 2,
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "review",
+        passSize: "all",
+        isRetryPass: false,
+      }),
+    ).toBe(false);
+
+    // Review queue inside a 5-card sprint -> NOT redundant (only 2 missed out of larger sprint/queue)
+    expect(
+      shouldShowRetryMissed({
+        missedCardIds: ["card-web", "card-db"],
+        reviewQueueCount: 2,
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "review",
+        passSize: 5,
+        isRetryPass: false,
+      }),
+    ).toBe(true);
+
+    // Review queue narrowed by topic -> NOT redundant
+    expect(
+      shouldShowRetryMissed({
+        missedCardIds: ["card-web"],
+        reviewQueueCount: 1,
+        selectedTopic: "backend-apis",
+        selectedDifficulty: "all",
+        statusFilter: "review",
+        passSize: "all",
+        isRetryPass: false,
+      }),
+    ).toBe(true);
+
+    // Standard pass, unseen pass, or active retry pass with missed cards -> shown
+    expect(
+      shouldShowRetryMissed({
+        missedCardIds: ["card-web"],
+        reviewQueueCount: 1,
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "all",
+        passSize: "all",
+        isRetryPass: false,
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldShowRetryMissed({
+        missedCardIds: ["card-web"],
+        reviewQueueCount: 1,
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "all",
+        passSize: "all",
+        isRetryPass: true,
+      }),
+    ).toBe(true);
   });
 });

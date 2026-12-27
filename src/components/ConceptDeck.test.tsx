@@ -2551,4 +2551,119 @@ describe("ConceptDeck", () => {
       consoleErrorSpy.mockRestore();
     }
   });
+
+  it("retries missed cards from SessionSummaryCard without pulling unrelated review cards, hides redundant Retry missed in full review queue, and resets cleanly", () => {
+    const fourCards = [
+      ...TEST_CARDS,
+      CAP_CARD,
+      {
+        ...TEST_CARDS[0],
+        id: "card-web-2",
+        title: "HTTP Caching",
+      },
+    ];
+
+    // Seed card-cap in global reviewIds before starting a Backend & APIs topic pass
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: [],
+        reviewIds: ["card-cap"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    render(<ConceptDeck cards={fourCards} />);
+
+    const sidebar = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+
+    // Narrow to Backend & APIs (2 cards: Idempotent HTTP Methods, HTTP Caching)
+    fireEvent.click(
+      within(sidebar).getByRole("button", { name: /Backend & APIs/i }),
+    );
+    const firstCard = getCardArticle("Idempotent HTTP Methods");
+    fireEvent.click(
+      within(firstCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(
+      within(firstCard).getByRole("button", { name: /Review again/i }),
+    );
+
+    const secondCard = getCardArticle("HTTP Caching");
+    fireEvent.click(
+      within(secondCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(
+      within(secondCard).getByRole("button", { name: /Got it/i }),
+    );
+
+    // SessionSummaryCard offers BOTH Retry missed (1) and Study review queue (2)
+    const summary = screen.getByRole("article", { name: "Session complete" });
+    const retryBtn = within(summary).getByRole("button", {
+      name: "Retry missed (1)",
+    });
+    expect(
+      within(summary).getByRole("button", { name: "Study review queue (2)" }),
+    ).toBeInTheDocument();
+
+    // Clicking Retry missed (1) replays ONLY Idempotent HTTP Methods (1 / 1, attribution intact)
+    fireEvent.click(retryBtn);
+    const retryArticle = getCardArticle("Idempotent HTTP Methods");
+    expect(within(retryArticle).getByText("1 / 1")).toBeInTheDocument();
+    expect(
+      within(retryArticle).getByRole("link", {
+        name: /MDN Web Docs — Idempotent/i,
+      }),
+    ).toHaveAttribute("href", TEST_CARDS[0].sourceUrl);
+    expect(
+      within(sidebar).getByRole("button", { name: "Reset filters" }),
+    ).toBeInTheDocument();
+
+    // Master it -> summary omits Retry missed and still offers Study review queue (1) for card-cap
+    fireEvent.click(
+      within(retryArticle).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(
+      within(retryArticle).getByRole("button", { name: /Got it/i }),
+    );
+    const retrySummary = screen.getByRole("article", {
+      name: "Session complete",
+    });
+    expect(
+      within(retrySummary).queryByRole("button", { name: /Retry missed/i }),
+    ).not.toBeInTheDocument();
+
+    // Switching to full unfiltered Study review queue (1) and marking Review again suppresses duplicate Retry missed
+    fireEvent.click(
+      within(retrySummary).getByRole("button", {
+        name: "Study review queue (1)",
+      }),
+    );
+    const capArticle = getCardArticle("CAP Theorem");
+    fireEvent.click(
+      within(capArticle).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(
+      within(capArticle).getByRole("button", { name: /Review again/i }),
+    );
+    const reviewSummary = screen.getByRole("article", {
+      name: "Session complete",
+    });
+    expect(
+      within(reviewSummary).getByRole("button", {
+        name: "Study review queue (1)",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(reviewSummary).queryByRole("button", { name: /Retry missed/i }),
+    ).not.toBeInTheDocument();
+
+    // Reset filters returns cleanly to the full 4-card deck
+    fireEvent.click(
+      within(reviewSummary).getByRole("button", { name: "Reset filters" }),
+    );
+    expect(screen.getByText("1 / 4")).toBeInTheDocument();
+  });
 });

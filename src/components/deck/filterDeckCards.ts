@@ -12,6 +12,7 @@ export interface DeckFilterCriteria {
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
   progress: ProgressState;
+  retryCardIds?: readonly string[] | null;
 }
 
 /**
@@ -42,8 +43,16 @@ export function filterDeckCards(
     selectedDifficulty,
     statusFilter,
     progress,
+    retryCardIds = null,
   }: DeckFilterCriteria,
 ): Card[] {
+  if (retryCardIds !== null) {
+    // When replaying missed cards from a completed pass, restrict exclusively to those IDs
+    // so cards previously missed inside unseen/mastered passes remain reachable after entering reviewIds.
+    const retryIdSet = new Set(retryCardIds);
+    return cards.filter((card) => retryIdSet.has(card.id));
+  }
+
   return cards.filter((card) => {
     if (selectedTopic !== "all" && card.topic !== selectedTopic) {
       return false;
@@ -261,6 +270,7 @@ export function resolveRestoredUndo(
     selectedDifficulty: snapshot.selectedDifficulty,
     statusFilter: snapshot.statusFilter,
     progress: restoredProgress,
+    retryCardIds: snapshot.retryCardIds ?? null,
   });
   // Respect the snapshotted sprint slice so Undo clamps against the restored sprint length.
   const restoredLength = applySprintSlice(

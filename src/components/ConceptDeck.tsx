@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { MotionConfig } from "motion/react";
 import { BackupStatusBanner } from "@/components/deck/BackupStatusBanner";
 import { DeckCardStack } from "@/components/deck/DeckCardStack";
@@ -13,6 +13,7 @@ import { DeckShortcutsSidebar } from "@/components/deck/DeckShortcutsSidebar";
 import { QuickSearchPalette } from "@/components/deck/QuickSearchPalette";
 import { SessionSummaryCard } from "@/components/deck/SessionSummaryCard";
 import { useConceptDeck } from "@/components/deck/useConceptDeck";
+import { useDeckOverlays } from "@/components/deck/useDeckOverlays";
 import type { Card } from "@/lib/cards/schema";
 
 /**
@@ -27,35 +28,24 @@ export interface ConceptDeckProps {
  * a prominent 3-card physical stack, Tinder-style swipe triage, and local progress tracking.
  */
 export function ConceptDeck({ cards }: ConceptDeckProps) {
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-
-  const handleOpenSearch = useCallback(() => {
-    // Keep overlays mutually exclusive so focus traps never stack.
-    setIsShortcutsOpen(false);
-    setIsSearchOpen(true);
-  }, []);
-  const handleCloseSearch = useCallback(() => setIsSearchOpen(false), []);
-  const handleToggleSearch = useCallback(() => {
-    setIsShortcutsOpen(false);
-    setIsSearchOpen((prev) => !prev);
-  }, []);
-
-  const handleOpenShortcuts = useCallback(() => {
-    setIsSearchOpen(false);
-    setIsShortcutsOpen(true);
-  }, []);
-  const handleCloseShortcuts = useCallback(() => setIsShortcutsOpen(false), []);
-  const handleToggleShortcuts = useCallback(
-    () => setIsShortcutsOpen((prev) => !prev),
-    [],
-  );
+  const {
+    isSearchOpen,
+    isShortcutsOpen,
+    handleOpenSearch,
+    handleCloseSearch,
+    handleToggleSearch,
+    handleOpenShortcuts,
+    handleCloseShortcuts,
+    handleToggleShortcuts,
+  } = useDeckOverlays();
 
   const {
     selectedTopic,
     selectedDifficulty,
     statusFilter,
     passSize,
+    isRetryPass,
+    actionableMissedCardIds,
     revealed,
     revealFocusSignal,
     undoSnapshot,
@@ -102,6 +92,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     handleStudyReviewQueue,
     handleStudyWeakestTopic,
     handleStudyAgain,
+    handleRetryMissed,
     handleShufflePass,
     handleJumpToCard,
     handleStep,
@@ -125,9 +116,9 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
   const handleSelectSearchCard = useCallback(
     (cardId: string) => {
       handleJumpToCard(cardId);
-      setIsSearchOpen(false);
+      handleCloseSearch();
     },
-    [handleJumpToCard],
+    [handleCloseSearch, handleJumpToCard],
   );
 
   return (
@@ -155,6 +146,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             selectedDifficulty={selectedDifficulty}
             statusFilter={statusFilter}
             passSize={passSize}
+            hasRetryFilter={isRetryPass}
             weakestTopic={actionableWeakestTopic}
             canShuffle={canShuffle}
             getTopicStats={getTopicStats}
@@ -186,6 +178,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               selectedDifficulty={selectedDifficulty}
               statusFilter={statusFilter}
               passSize={passSize}
+              hasRetryFilter={isRetryPass}
               weakestTopic={actionableWeakestTopic}
               canShuffle={canShuffle}
               getTopicStats={getTopicStats}
@@ -212,6 +205,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                 <SessionSummaryCard
                   summary={sessionSummary}
                   dailyStreak={dailyStreak}
+                  missedCardIds={actionableMissedCardIds}
                   reviewQueueCount={reviewCount}
                   weakestTopic={actionableWeakestTopic}
                   hasActiveFilters={hasActiveFilters}
@@ -219,6 +213,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                   canStudyAgain={availableCardCount > 0}
                   passSize={passSize}
                   nextSprintCount={nextSprintCount}
+                  onRetryMissed={handleRetryMissed}
                   onStudyReviewQueue={handleStudyReviewQueue}
                   onStudyWeakestTopic={handleStudyWeakestTopic}
                   onStudyAgain={handleStudyAgain}

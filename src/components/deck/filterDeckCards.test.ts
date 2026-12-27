@@ -508,4 +508,60 @@ describe("sprint-aware resolveDeckJump & resolveRestoredUndo", () => {
     expect(result.clampedIndex).toBe(1);
     expect(result.restoredProgress.bookmarkedIds).toEqual(["s-1", "s-2", "s-6", "s-7"]);
   });
+
+  it("isolates retryCardIds in filterDeckCards, resolveDeckJump, and resolveRestoredUndo", () => {
+    const progressWithReviews: ProgressState = {
+      masteredIds: ["card-web"],
+      reviewIds: ["card-db", "card-cap"],
+      bookmarkedIds: [],
+    };
+
+    // retryCardIds takes precedence so cards missed during an unseen/topic pass remain reachable
+    expect(
+      filterDeckCards(ALL_CARDS, {
+        selectedTopic: "backend-apis",
+        selectedDifficulty: "beginner",
+        statusFilter: "unseen",
+        progress: progressWithReviews,
+        retryCardIds: ["card-db", "card-cap"],
+      }).map((card) => card.id),
+    ).toEqual(["card-db", "card-cap"]);
+
+    // Quick Search jump stays scoped for cards inside retryCardIds and resets filters otherwise
+    const retryCriteria = {
+      selectedTopic: "all" as const,
+      selectedDifficulty: "all" as const,
+      statusFilter: "all" as const,
+      progress: progressWithReviews,
+      retryCardIds: ["card-db", "card-cap"],
+    };
+    expect(
+      resolveDeckJump(ALL_CARDS, [], retryCriteria, true, "card-cap", "all"),
+    ).toEqual({ index: 1, resetFilters: false });
+    expect(
+      resolveDeckJump(ALL_CARDS, [], retryCriteria, true, "card-web", "all"),
+    ).toEqual({ index: 2, resetFilters: true });
+
+    // resolveRestoredUndo clamps restored index against retryCardIds subset
+    const restored = resolveRestoredUndo(
+      ALL_CARDS,
+      {
+        masteredIds: [],
+        reviewIds: ["card-db"],
+        previousStreak: { lastActiveDate: null, streakDays: 0, todayCount: 0 },
+        sessionTriage: {},
+        sessionOrderIds: null,
+        passSize: "all",
+        sprintCardIds: null,
+        index: 3,
+        revealed: true,
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "all",
+        retryCardIds: ["card-db", "card-cap"],
+      },
+      [],
+    );
+    expect(restored.clampedIndex).toBe(1);
+  });
 });

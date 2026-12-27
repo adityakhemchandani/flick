@@ -1,17 +1,15 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
+import type { Card } from "@/lib/cards/schema";
 import {
-  EMPTY_PROGRESS,
   getProgressSnapshot,
   getServerProgressSnapshot,
-  saveProgress,
   subscribeProgress,
 } from "@/lib/progress/storage";
-import { playSound } from "@/lib/sound";
-import type { PassSize, StatusFilter } from "./constants";
+import { extractMissedCardIds, shouldShowRetryMissed } from "./sessionSummary";
 import { useCardNotes } from "./useCardNotes";
+import { useDeckActions } from "./useDeckActions";
 import { useDeckBackup } from "./useDeckBackup";
 import { useDeckCardView } from "./useDeckCardView";
 import { useDeckFilters } from "./useDeckFilters";
@@ -31,9 +29,9 @@ export interface UseConceptDeckOptions {
 }
 
 /**
- * Manages study deck filtering, sprint slicing, localStorage progress sync, session summary,
- * pass shuffling, swipe motion values, 1-step undo snapshots, bookmarking, direct card jumping,
- * and global keyboard shortcuts.
+ * Manages study deck filtering, sprint slicing, missed-card replay, localStorage progress sync,
+ * session summary, pass shuffling, swipe motion values, 1-step undo snapshots, bookmarking,
+ * direct card jumping, and global keyboard shortcuts.
  */
 export function useConceptDeck(
   cards: readonly Card[],
@@ -51,9 +49,11 @@ export function useConceptDeck(
   const {
     sessionOrderIds,
     sprintCardIds,
+    retryCardIds,
     setSelectedTopic,
     setSelectedDifficulty,
     setPassSize,
+    setRetryCardIds,
     setSessionOrderIds,
     unlockPassOrder,
     lockSprintSlice,
@@ -70,8 +70,10 @@ export function useConceptDeck(
     selectedDifficulty,
     statusFilter,
     passSize,
+    isRetryPass,
     filteredCards,
     availableCardCount,
+    reviewCount,
     weakestTopic,
     canStudyWeakestTopic,
     canShuffle,
@@ -130,6 +132,7 @@ export function useConceptDeck(
     statusFilter,
     passSize,
     sprintCardIds,
+    retryCardIds,
     sessionOrderIds,
     sessionTriage,
     recordTriage,
@@ -146,37 +149,30 @@ export function useConceptDeck(
     handleStep,
   });
 
-  const restartPass = useCallback(() => {
-    resetSession();
-    resetCardView();
-  }, [resetCardView, resetSession]);
-
-  const handleTopicChange = (topic: Topic | "all") => {
-    setSelectedTopic(topic);
-    restartPass();
-  };
-  const handleDifficultyChange = (difficulty: Difficulty | "all") => {
-    setSelectedDifficulty(difficulty);
-    restartPass();
-  };
-  const handleStatusFilter = (next: StatusFilter) => {
-    toggleStatusFilter(next);
-    restartPass();
-  };
-  const handlePassSizeChange = (nextSize: PassSize) => {
-    setPassSize(nextSize);
-    restartPass();
-  };
-
-  const handleResetFilters = useCallback(() => {
-    clearFilters();
-    restartPass();
-  }, [clearFilters, restartPass]);
+  // Derive missed card IDs from the completed pass during render (empty on SSR) and suppress
+  // Retry missed when it would identically duplicate Study review queue.
+  const missedCardIds = isSessionComplete
+    ? extractMissedCardIds(sessionTriage, cards)
+    : [];
+  const actionableMissedCardIds = shouldShowRetryMissed({
+    missedCardIds,
+    reviewQueueCount: reviewCount,
+    selectedTopic,
+    selectedDifficulty,
+    statusFilter,
+    passSize,
+    isRetryPass,
+  })
+    ? missedCardIds
+    : [];
 
   const handleBackupRestored = useCallback(() => {
+    // Exit any ephemeral missed-card replay pass when restoring external backup state.
+    setRetryCardIds(null);
     clearUndoSnapshot();
-    restartPass();
-  }, [clearUndoSnapshot, restartPass]);
+    resetSession();
+    resetCardView();
+  }, [clearUndoSnapshot, resetCardView, resetSession, setRetryCardIds]);
 
   const {
     backupImportNotice,
@@ -189,62 +185,39 @@ export function useConceptDeck(
     onRestored: handleBackupRestored,
   });
 
-  const handleResetProgress = useCallback(() => {
-    // Clear only card progress (mastery, review, bookmarks); preserve daily streak, sound, and theme settings.
-    saveProgress(EMPTY_PROGRESS);
-    clearUndoSnapshot();
-    dismissBackupNotice();
-    clearFilters();
-    restartPass();
-    playSound("tick");
-  }, [clearFilters, clearUndoSnapshot, dismissBackupNotice, restartPass]);
-
-  const handleStudyReviewQueue = useCallback(() => {
-    // Clear topic/difficulty narrowing so every card in progress.reviewIds is immediately reachable.
-    applyFilters({ selectedTopic: "all", selectedDifficulty: "all", statusFilter: "review" });
-    restartPass();
-    playSound("tick");
-  }, [applyFilters, restartPass]);
-
-  const handleStudyWeakestTopic = useCallback(() => {
-    if (!weakestTopic || !canStudyWeakestTopic) return;
-    // Reset difficulty and queue filters so every card in the weakest topic is immediately reachable.
-    applyFilters({ selectedTopic: weakestTopic, selectedDifficulty: "all", statusFilter: "all" });
-    restartPass();
-    playSound("tick");
-  }, [applyFilters, canStudyWeakestTopic, restartPass, weakestTopic]);
-
-  const handleStudyAgain = useCallback(() => {
-    // Restart unlocks sprintCardIds so the next sprint draws freshly against updated progress.
-    restartPass();
-    playSound("tick");
-  }, [restartPass]);
-
-  const handleShufflePass = useCallback(() => {
-    if (!shuffleFilteredOrder()) return;
-    // Start a fresh pass over the shuffled filtered cards so stale triage or completion state is cleared.
-    clearSessionState();
-    resetCardView();
-    playSound("tick");
-  }, [clearSessionState, resetCardView, shuffleFilteredOrder]);
-
-  const handleJumpToCard = useCallback(
-    (cardId: string) => {
-      const target = resolveJump(cardId, sessionCompleteReason !== null);
-      if (!target) return;
-      if (target.resetFilters) {
-        // Reset active filters and sprint size only when the target card is excluded from the current view.
-        clearFilters();
-        resetSession();
-      } else if (sessionCompleteReason) {
-        // Jumping out of a completed session unlocks the sprint slice and clears stale triage counts.
-        resetSession();
-      }
-      resetCardView(target.index);
-      playSound("tick");
-    },
-    [clearFilters, resetCardView, resetSession, resolveJump, sessionCompleteReason],
-  );
+  const {
+    handleTopicChange,
+    handleDifficultyChange,
+    handleStatusFilter,
+    handlePassSizeChange,
+    handleResetFilters,
+    handleResetProgress,
+    handleStudyReviewQueue,
+    handleStudyWeakestTopic,
+    handleStudyAgain,
+    handleRetryMissed,
+    handleShufflePass,
+    handleJumpToCard,
+  } = useDeckActions({
+    weakestTopic,
+    canStudyWeakestTopic,
+    actionableMissedCardIds,
+    sessionCompleteReason,
+    setSelectedTopic,
+    setSelectedDifficulty,
+    setPassSize,
+    setRetryCardIds,
+    toggleStatusFilter,
+    applyFilters,
+    clearFilters,
+    shuffleFilteredOrder,
+    resolveJump,
+    resetSession,
+    clearSessionState,
+    resetCardView,
+    clearUndoSnapshot,
+    dismissBackupNotice,
+  });
 
   useDeckKeyboardShortcuts({
     hasActiveCard: Boolean(activeCard) && !isSessionComplete,
@@ -265,19 +238,27 @@ export function useConceptDeck(
     onToggleShortcuts: options.onToggleShortcuts,
   });
 
-  const isBookmarked = Boolean(activeCard && progress.bookmarkedIds.includes(activeCard.id));
-  const isMastered = Boolean(activeCard && progress.masteredIds.includes(activeCard.id));
-  const isReview = Boolean(activeCard && progress.reviewIds.includes(activeCard.id));
+  const isBookmarked = Boolean(
+    activeCard && progress.bookmarkedIds.includes(activeCard.id),
+  );
+  const isMastered = Boolean(
+    activeCard && progress.masteredIds.includes(activeCard.id),
+  );
+  const isReview = Boolean(
+    activeCard && progress.reviewIds.includes(activeCard.id),
+  );
 
   return {
-    ...filterState, sprintCardIds, revealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
+    ...filterState, sprintCardIds, retryCardIds, missedCardIds, actionableMissedCardIds,
+    revealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
     progress, notes, activeCardNote, isNoteEditorOpen, noteEditorFocusSignal,
     dailyStreak, safeIndex, activeCard, isBookmarked, isMastered, isReview,
     isSessionComplete, sessionSummary, backupImportNotice, dismissBackupNotice,
     handleTopicChange, handleDifficultyChange, handleStatusFilter, handlePassSizeChange,
     handleResetFilters, handleResetProgress, handleExportBackup, handleImportBackup,
-    handleStudyReviewQueue, handleStudyWeakestTopic, handleStudyAgain, handleShufflePass,
-    handleJumpToCard, handleStep, handleMark, handleBookmark, handleOpenNoteEditor,
-    handleCloseNoteEditor, handleSaveNote, handleDeleteNote, handleUndo, handleReveal,
+    handleStudyReviewQueue, handleStudyWeakestTopic, handleStudyAgain, handleRetryMissed,
+    handleShufflePass, handleJumpToCard, handleStep, handleMark, handleBookmark,
+    handleOpenNoteEditor, handleCloseNoteEditor, handleSaveNote, handleDeleteNote,
+    handleUndo, handleReveal,
   };
 }
