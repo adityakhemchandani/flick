@@ -2691,4 +2691,158 @@ describe("ConceptDeck", () => {
       consoleErrorSpy.mockRestore();
     }
   });
+
+  it("hydrates pre-persisted localStorage notes from deterministic SSR Noted 0 counts and supports blank-save shrink, 5-card sprint, SessionSummaryCard, and Undo in Noted filter", () => {
+    const sevenCards = Array.from({ length: 7 }, (_, index) => ({
+      ...TEST_CARDS[index % TEST_CARDS.length],
+      id: `noted-rtl-${index + 1}`,
+      title: `Noted RTL Card ${index + 1}`,
+    }));
+    window.localStorage.setItem(
+      NOTES_STORAGE_KEY,
+      JSON.stringify({
+        "noted-rtl-1": "Note one",
+        "noted-rtl-2": "Note two",
+        "noted-rtl-3": "Note three",
+        "noted-rtl-4": "Note four",
+        "noted-rtl-5": "Note five",
+        "noted-rtl-6": "Note six",
+        "stale-card-id": "Ignored orphan note",
+      }),
+    );
+
+    // SSR must render deterministic EMPTY_NOTES (Noted 0 / Noted (0)) despite pre-populated localStorage
+    const serverHtml = renderToString(<ConceptDeck cards={sevenCards} />);
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+
+    const ssrDesktop = within(container).getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const ssrMobile = within(container).getByRole("region", {
+      name: "Deck filters",
+    });
+    expect(
+      within(ssrDesktop).getByRole("button", { name: /Noted\s*0/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(ssrMobile).getByRole("button", { name: "Noted (0)" }),
+    ).toBeInTheDocument();
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={sevenCards} />);
+      });
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+
+      // Post-hydration intersects active cards only (6 of 7; stale-card-id ignored)
+      const desktopNotedBtn = within(desktop).getByRole("button", {
+        name: /Noted\s*6/i,
+      });
+      const mobileNotedBtn = within(mobile).getByRole("button", {
+        name: "Noted (6)",
+      });
+      expect(desktopNotedBtn).toHaveAttribute("aria-pressed", "false");
+      expect(mobileNotedBtn).toHaveAttribute("aria-pressed", "false");
+
+      // Activate Noted + 5-card sprint -> bounds pass to 5 of 6 noted cards
+      fireEvent.click(desktopNotedBtn);
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: "5-card sprint" }),
+      );
+      expect(within(container).getByText("1 / 5")).toBeInTheDocument();
+      expect(
+        within(container).getByRole("heading", { name: "Noted RTL Card 1" }),
+      ).toBeInTheDocument();
+
+      // Saving a whitespace-only note deletes the note, locks the sprint slice (shrinking 5 -> 4 without refilling card 6), and resets reveal
+      const card1 = getCardArticle("Noted RTL Card 1");
+      fireEvent.click(
+        within(card1).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(card1).getByRole("button", { name: "Edit note" }));
+      fireEvent.change(
+        within(card1).getByRole("textbox", { name: "Personal note" }),
+        { target: { value: "   \n  " } },
+      );
+      fireEvent.click(within(card1).getByRole("button", { name: "Save note" }));
+
+      expect(
+        within(mobile).getByRole("button", { name: "Noted (5)" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(within(container).getByText("1 / 4")).toBeInTheDocument();
+      expect(
+        within(container).getByRole("heading", { name: "Noted RTL Card 2" }),
+      ).toBeInTheDocument();
+      expect(
+        within(container).getByRole("button", { name: "Reveal explanation" }),
+      ).toBeInTheDocument();
+
+      // Triage the 4 remaining in-sprint noted cards -> completes with Session complete + 5-card sprint badge
+      for (const title of [
+        "Noted RTL Card 2",
+        "Noted RTL Card 3",
+        "Noted RTL Card 4",
+        "Noted RTL Card 5",
+      ]) {
+        const currentCard = getCardArticle(title);
+        fireEvent.click(
+          within(currentCard).getByRole("button", {
+            name: "Reveal explanation",
+          }),
+        );
+        fireEvent.click(
+          within(currentCard).getByRole("button", { name: "Got it" }),
+        );
+      }
+
+      const summary = within(container).getByRole("article", {
+        name: "Session complete",
+      });
+      expect(within(summary).getByText("5-card sprint")).toBeInTheDocument();
+      const nextSprintBtn = within(summary).getByRole("button", {
+        name: "Next sprint (5)",
+      });
+      expect(nextSprintBtn).toBeInTheDocument();
+
+      // 1-step Undo from SessionSummaryCard restores Noted RTL Card 5 revealed inside the 4-card sprint
+      fireEvent.keyDown(window, { key: "z" });
+      expect(
+        within(container).queryByRole("article", { name: "Session complete" }),
+      ).not.toBeInTheDocument();
+      expect(within(container).getByText("4 / 4")).toBeInTheDocument();
+      const restoredCard5 = getCardArticle("Noted RTL Card 5");
+      expect(
+        within(restoredCard5).getByRole("button", { name: "Got it" }),
+      ).toBeInTheDocument();
+
+      // Finish sprint again and start Next sprint (5) -> unlocks sprint slice to include all 5 remaining noted cards
+      fireEvent.click(
+        within(restoredCard5).getByRole("button", { name: "Got it" }),
+      );
+      fireEvent.click(
+        within(container).getByRole("button", { name: "Next sprint (5)" }),
+      );
+      expect(within(container).getByText("1 / 5")).toBeInTheDocument();
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
+  });
 });

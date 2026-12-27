@@ -192,10 +192,12 @@ describe("filterDeckCards", () => {
       }).map((card) => card.id),
     ).toEqual(["card-cap"]);
 
-    // Default EMPTY_NOTES and prototype-key card IDs must never match as noted.
+    // Default EMPTY_NOTES, prototype-key card IDs, and inherited prototype properties must never match as noted.
     const protoCards = [
       { ...TEST_CARDS[0], id: "toString" },
       { ...TEST_CARDS[1], id: "constructor" },
+      { ...CAP_CARD, id: "prototype" },
+      { ...CAP_CARD, id: "__proto__" },
     ];
     expect(
       filterDeckCards(protoCards, {
@@ -205,10 +207,31 @@ describe("filterDeckCards", () => {
         progress: EMPTY_PROGRESS,
       }),
     ).toEqual([]);
+
+    const inheritedNotes = Object.assign(
+      Object.create({ "card-web": "Inherited prototype note" }) as Record<
+        string,
+        string
+      >,
+      { "card-cap": "Own note" },
+    );
+    expect(
+      filterDeckCards(ALL_CARDS, {
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "noted",
+        progress: EMPTY_PROGRESS,
+        notes: inheritedNotes,
+      }).map((card) => card.id),
+    ).toEqual(["card-cap"]);
+    expect(hasCardNote(inheritedNotes, "card-web")).toBe(false);
+    expect(hasCardNote(inheritedNotes, "card-cap")).toBe(true);
     expect(hasCardNote(notes, "card-web")).toBe(true);
     expect(hasCardNote(notes, "card-db")).toBe(false);
     expect(hasCardNote(notes, "toString")).toBe(false);
     expect(hasCardNote(notes, "constructor")).toBe(false);
+    expect(hasCardNote(notes, "prototype")).toBe(false);
+    expect(hasCardNote(notes, "__proto__")).toBe(false);
   });
 
   it("returns an empty array when given no cards", () => {
