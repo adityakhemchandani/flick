@@ -91,41 +91,7 @@ export function useCardNotes({
     setEditingCardId(null);
   }, []);
 
-  const handleSaveNote = useCallback(
-    (rawNote: string) => {
-      if (!activeCardId) return;
-      const normalizedNote = rawNote.trim().slice(0, MAX_NOTE_LENGTH).trim();
-      const removedFromNotedQueue =
-        statusFilter === "noted" &&
-        normalizedNote.length === 0 &&
-        hasCardNote(notes, activeCardId);
-      if (removedFromNotedQueue) {
-        // Lock the active sprint before mutating notes so deleting via blank save never refills past N.
-        lockSprintSlice();
-      }
-
-      saveCardNote(activeCardId, rawNote);
-      setEditingCardId(null);
-
-      // Clamp index in place and reset reveal/dragX so the next card never inherits stale reveal state.
-      if (removedFromNotedQueue) {
-        const nextLength = filteredCount - 1;
-        resetCardView(nextLength <= 0 ? 0 : Math.min(safeIndex, nextLength - 1));
-      }
-      playSound("tick");
-    },
-    [
-      activeCardId,
-      filteredCount,
-      lockSprintSlice,
-      notes,
-      resetCardView,
-      safeIndex,
-      statusFilter,
-    ],
-  );
-
-  const handleDeleteNote = useCallback(() => {
+  const removeNoteFromActiveCard = useCallback(() => {
     if (!activeCardId) return;
     const removedFromNotedQueue =
       statusFilter === "noted" && hasCardNote(notes, activeCardId);
@@ -152,6 +118,26 @@ export function useCardNotes({
     safeIndex,
     statusFilter,
   ]);
+
+  const handleSaveNote = useCallback(
+    (rawNote: string) => {
+      if (!activeCardId) return;
+      const normalizedNote = rawNote.trim().slice(0, MAX_NOTE_LENGTH).trim();
+      if (normalizedNote.length === 0) {
+        removeNoteFromActiveCard();
+        return;
+      }
+
+      saveCardNote(activeCardId, rawNote);
+      setEditingCardId(null);
+      playSound("tick");
+    },
+    [activeCardId, removeNoteFromActiveCard],
+  );
+
+  const handleDeleteNote = useCallback(() => {
+    removeNoteFromActiveCard();
+  }, [removeNoteFromActiveCard]);
 
   return {
     activeCardNote,
