@@ -1,0 +1,178 @@
+"use client";
+
+import { useCallback } from "react";
+import type { Difficulty, Topic } from "@/lib/cards/schema";
+import { EMPTY_PROGRESS, saveProgress } from "@/lib/progress/storage";
+import { playSound } from "@/lib/sound";
+import type {
+  PassSize,
+  SessionCompleteReason,
+  StatusFilter,
+} from "./constants";
+import type { CardJumpTarget } from "./filterDeckCards";
+import type { DeckFilterPatch } from "./useDeckFilters";
+
+/**
+ * Inputs for coordinating filter changes, pass restarts, shuffles, progress resets, and card jumps.
+ */
+export interface UseDeckPassActionsOptions {
+  weakestTopic: Topic | null;
+  canStudyWeakestTopic: boolean;
+  sessionCompleteReason: SessionCompleteReason | null;
+  setSelectedTopic: (topic: Topic | "all") => void;
+  setSelectedDifficulty: (difficulty: Difficulty | "all") => void;
+  toggleStatusFilter: (next: StatusFilter) => void;
+  setPassSize: (size: PassSize) => void;
+  applyFilters: (patch: DeckFilterPatch) => void;
+  clearFilters: () => void;
+  shuffleFilteredOrder: () => boolean;
+  resolveJump: (
+    cardId: string,
+    isSessionComplete: boolean,
+  ) => CardJumpTarget | null;
+  resetSession: () => void;
+  clearSessionState: () => void;
+  resetCardView: (index?: number) => void;
+  clearUndoSnapshot: () => void;
+  dismissBackupNotice: () => void;
+}
+
+/**
+ * Encapsulates filter/pass transitions (topic, difficulty, queue, sprint size, shuffle,
+ * weakest topic, review queue, progress reset, and Quick Search card jumps) with consistent
+ * session/card-view resets and `"tick"` SFX feedback.
+ */
+export function useDeckPassActions({
+  weakestTopic,
+  canStudyWeakestTopic,
+  sessionCompleteReason,
+  setSelectedTopic,
+  setSelectedDifficulty,
+  toggleStatusFilter,
+  setPassSize,
+  applyFilters,
+  clearFilters,
+  shuffleFilteredOrder,
+  resolveJump,
+  resetSession,
+  clearSessionState,
+  resetCardView,
+  clearUndoSnapshot,
+  dismissBackupNotice,
+}: UseDeckPassActionsOptions) {
+  const restartPass = useCallback(() => {
+    resetSession();
+    resetCardView();
+  }, [resetCardView, resetSession]);
+
+  const handleTopicChange = (topic: Topic | "all") => {
+    setSelectedTopic(topic);
+    restartPass();
+  };
+
+  const handleDifficultyChange = (difficulty: Difficulty | "all") => {
+    setSelectedDifficulty(difficulty);
+    restartPass();
+  };
+
+  const handleStatusFilter = (next: StatusFilter) => {
+    toggleStatusFilter(next);
+    restartPass();
+  };
+
+  const handlePassSizeChange = (nextSize: PassSize) => {
+    setPassSize(nextSize);
+    restartPass();
+  };
+
+  const handleResetFilters = useCallback(() => {
+    clearFilters();
+    restartPass();
+  }, [clearFilters, restartPass]);
+
+  const handleResetProgress = useCallback(() => {
+    // Clear only card progress (mastery, review, bookmarks); preserve daily streak, notes, sound, and theme settings.
+    saveProgress(EMPTY_PROGRESS);
+    clearUndoSnapshot();
+    dismissBackupNotice();
+    clearFilters();
+    restartPass();
+    playSound("tick");
+  }, [clearFilters, clearUndoSnapshot, dismissBackupNotice, restartPass]);
+
+  const handleStudyReviewQueue = useCallback(() => {
+    // Clear topic/difficulty narrowing so every card in progress.reviewIds is immediately reachable.
+    applyFilters({
+      selectedTopic: "all",
+      selectedDifficulty: "all",
+      statusFilter: "review",
+    });
+    restartPass();
+    playSound("tick");
+  }, [applyFilters, restartPass]);
+
+  const handleStudyWeakestTopic = useCallback(() => {
+    if (!weakestTopic || !canStudyWeakestTopic) return;
+    // Reset difficulty and queue filters so every card in the weakest topic is immediately reachable.
+    applyFilters({
+      selectedTopic: weakestTopic,
+      selectedDifficulty: "all",
+      statusFilter: "all",
+    });
+    restartPass();
+    playSound("tick");
+  }, [applyFilters, canStudyWeakestTopic, restartPass, weakestTopic]);
+
+  const handleStudyAgain = useCallback(() => {
+    // Restart unlocks sprintCardIds so the next sprint draws freshly against updated progress.
+    restartPass();
+    playSound("tick");
+  }, [restartPass]);
+
+  const handleShufflePass = useCallback(() => {
+    if (!shuffleFilteredOrder()) return;
+    // Start a fresh pass over the shuffled filtered cards so stale triage or completion state is cleared.
+    clearSessionState();
+    resetCardView();
+    playSound("tick");
+  }, [clearSessionState, resetCardView, shuffleFilteredOrder]);
+
+  const handleJumpToCard = useCallback(
+    (cardId: string) => {
+      const target = resolveJump(cardId, sessionCompleteReason !== null);
+      if (!target) return;
+      if (target.resetFilters) {
+        // Reset active filters and sprint size only when the target card is excluded from the current view.
+        clearFilters();
+        resetSession();
+      } else if (sessionCompleteReason) {
+        // Jumping out of a completed session unlocks the sprint slice and clears stale triage counts.
+        resetSession();
+      }
+      resetCardView(target.index);
+      playSound("tick");
+    },
+    [
+      clearFilters,
+      resetCardView,
+      resetSession,
+      resolveJump,
+      sessionCompleteReason,
+    ],
+  );
+
+  return {
+    restartPass,
+    handleTopicChange,
+    handleDifficultyChange,
+    handleStatusFilter,
+    handlePassSizeChange,
+    handleResetFilters,
+    handleResetProgress,
+    handleStudyReviewQueue,
+    handleStudyWeakestTopic,
+    handleStudyAgain,
+    handleShufflePass,
+    handleJumpToCard,
+  };
+}

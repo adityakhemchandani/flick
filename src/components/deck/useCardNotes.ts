@@ -5,17 +5,45 @@ import {
   clearCardNote,
   getNotesSnapshot,
   getServerNotesSnapshot,
+  MAX_NOTE_LENGTH,
   saveCardNote,
   subscribeNotes,
   type NotesMap,
 } from "@/lib/notes/storage";
 import { playSound } from "@/lib/sound";
+import type { StatusFilter } from "./constants";
+import { hasCardNote } from "./deckCounts";
 
 /**
- * Return value for `useCardNotes`, exposing persisted notes and active-card editor controls.
+ * Subscribes once to the local-first personal notes store via `useSyncExternalStore`,
+ * keeping SSR hydration deterministic (`EMPTY_NOTES`) without `setState` inside `useEffect`.
+ */
+export function useNotesSnapshot(): NotesMap {
+  return useSyncExternalStore(
+    subscribeNotes,
+    getNotesSnapshot,
+    getServerNotesSnapshot,
+  );
+}
+
+/**
+ * Inputs for managing active-card personal study note editing and `Noted` queue shrink handling.
+ */
+export interface UseCardNotesOptions {
+  notes: NotesMap;
+  activeCardId: string | undefined;
+  revealed: boolean;
+  statusFilter: StatusFilter;
+  filteredCount: number;
+  safeIndex: number;
+  lockSprintSlice: () => void;
+  resetCardView: (index?: number) => void;
+}
+
+/**
+ * Return value for `useCardNotes`, exposing active-card note text and editor controls.
  */
 export interface UseCardNotesResult {
-  notes: NotesMap;
   activeCardNote: string;
   isNoteEditorOpen: boolean;
   noteEditorFocusSignal: number;
@@ -26,20 +54,20 @@ export interface UseCardNotesResult {
 }
 
 /**
- * Subscribes to the local-first personal notes store via `useSyncExternalStore`
- * and manages inline note editor visibility and actions for the currently revealed card.
+ * Manages inline personal note editor visibility and save/delete actions for the currently
+ * revealed card, locking sprint slices and clamping the index when removing a note shrinks
+ * the `Noted` queue filter.
  */
-export function useCardNotes(
-  activeCardId: string | undefined,
-  revealed: boolean,
-): UseCardNotesResult {
-  // useSyncExternalStore keeps SSR hydration deterministic (EMPTY_NOTES) and avoids
-  // React 19 set-state-in-effect warnings when reading persisted localStorage notes.
-  const notes = useSyncExternalStore(
-    subscribeNotes,
-    getNotesSnapshot,
-    getServerNotesSnapshot,
-  );
+export function useCardNotes({
+  notes,
+  activeCardId,
+  revealed,
+  statusFilter,
+  filteredCount,
+  safeIndex,
+  lockSprintSlice,
+  resetCardView,
+}: UseCardNotesOptions): UseCardNotesResult {
   // Store the card ID currently being edited so switching cards or unrevealing closes the editor automatically.
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   // Monotonic signal lets pressing `N` re-focus the textarea even if the editor is already open.
@@ -66,22 +94,66 @@ export function useCardNotes(
   const handleSaveNote = useCallback(
     (rawNote: string) => {
       if (!activeCardId) return;
+      const normalizedNote = rawNote.trim().slice(0, MAX_NOTE_LENGTH).trim();
+      const removedFromNotedQueue =
+        statusFilter === "noted" &&
+        normalizedNote.length === 0 &&
+        hasCardNote(notes, activeCardId);
+      if (removedFromNotedQueue) {
+        // Lock the active sprint before mutating notes so deleting via blank save never refills past N.
+        lockSprintSlice();
+      }
+
       saveCardNote(activeCardId, rawNote);
       setEditingCardId(null);
+
+      // Clamp index in place and reset reveal/dragX so the next card never inherits stale reveal state.
+      if (removedFromNotedQueue) {
+        const nextLength = filteredCount - 1;
+        resetCardView(nextLength <= 0 ? 0 : Math.min(safeIndex, nextLength - 1));
+      }
       playSound("tick");
     },
-    [activeCardId],
+    [
+      activeCardId,
+      filteredCount,
+      lockSprintSlice,
+      notes,
+      resetCardView,
+      safeIndex,
+      statusFilter,
+    ],
   );
 
   const handleDeleteNote = useCallback(() => {
     if (!activeCardId) return;
+    const removedFromNotedQueue =
+      statusFilter === "noted" && hasCardNote(notes, activeCardId);
+    if (removedFromNotedQueue) {
+      // Lock the active sprint before mutating notes so queue removal never refills past N.
+      lockSprintSlice();
+    }
+
     clearCardNote(activeCardId);
     setEditingCardId(null);
+
+    // Clamp index in place and reset reveal/dragX when removing the note shrinks the Noted queue.
+    if (removedFromNotedQueue) {
+      const nextLength = filteredCount - 1;
+      resetCardView(nextLength <= 0 ? 0 : Math.min(safeIndex, nextLength - 1));
+    }
     playSound("tick");
-  }, [activeCardId]);
+  }, [
+    activeCardId,
+    filteredCount,
+    lockSprintSlice,
+    notes,
+    resetCardView,
+    safeIndex,
+    statusFilter,
+  ]);
 
   return {
-    notes,
     activeCardNote,
     isNoteEditorOpen,
     noteEditorFocusSignal,

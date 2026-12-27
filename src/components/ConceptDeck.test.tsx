@@ -2180,9 +2180,13 @@ describe("ConceptDeck", () => {
       .spyOn(console, "error")
       .mockImplementation(() => {});
 
-    // Server render must stay deterministic (EMPTY_NOTES -> no Noted badge during SSR)
+    // Server render must stay deterministic (EMPTY_NOTES -> Noted queue count 0 and no Noted card badge during SSR)
     const serverHtml = renderToString(<ConceptDeck cards={threeCards} />);
-    expect(serverHtml).not.toContain("Noted");
+    expect(serverHtml).toContain("Noted (0)");
+    const ssrArticle = new DOMParser()
+      .parseFromString(serverHtml, "text/html")
+      .querySelector("article");
+    expect(ssrArticle?.textContent ?? "").not.toContain("Noted");
 
     // Pre-populate persisted notes and progress before client hydration
     window.localStorage.setItem(
@@ -2543,6 +2547,142 @@ describe("ConceptDeck", () => {
           name: "Shortcuts & gestures",
         }),
       ).not.toBeInTheDocument();
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
+  it("supports end-to-end Noted queue filtering across desktop and mobile with deterministic SSR, Quick Search reset, and delete-to-empty recovery", async () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+
+    const serverHtml = renderToString(<ConceptDeck cards={threeCards} />);
+    expect(serverHtml).toContain("Noted (0)");
+
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, <ConceptDeck cards={threeCards} />);
+      });
+
+      const hydrationErrors = consoleErrorSpy.mock.calls.filter((args) =>
+        args.some(
+          (arg) => typeof arg === "string" && /hydrat/i.test(arg),
+        ),
+      );
+      expect(hydrationErrors).toHaveLength(0);
+
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+
+      expect(
+        within(desktop).getByRole("button", { name: /Noted\s*0/i }),
+      ).toHaveAttribute("aria-pressed", "false");
+      expect(
+        within(mobile).getByRole("button", { name: "Noted (0)" }),
+      ).toHaveAttribute("aria-pressed", "false");
+
+      // Step to card-db ("PostgreSQL MVCC"), reveal, and save a personal note -> Noted count updates to 1
+      fireEvent.click(within(container).getByRole("button", { name: "Next" }));
+      const dbCard = getCardArticle("PostgreSQL MVCC");
+      fireEvent.click(
+        within(dbCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(dbCard).getByRole("button", { name: "Add note" }));
+      fireEvent.change(
+        within(dbCard).getByRole("textbox", { name: "Personal note" }),
+        { target: { value: "MVCC readers avoid write locks" } },
+      );
+      fireEvent.click(
+        within(dbCard).getByRole("button", { name: "Save note" }),
+      );
+
+      const desktopNotedBtn = within(desktop).getByRole("button", {
+        name: /Noted\s*1/i,
+      });
+      const mobileNotedBtn = within(mobile).getByRole("button", {
+        name: "Noted (1)",
+      });
+      expect(desktopNotedBtn).toBeInTheDocument();
+      expect(mobileNotedBtn).toBeInTheDocument();
+      // Notes alone do not flip hasProgress -> Reset progress stays hidden.
+      expect(
+        within(desktop).queryByRole("button", { name: "Reset progress" }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(mobile).queryByRole("button", { name: "Reset progress" }),
+      ).not.toBeInTheDocument();
+
+      // Activate Noted filter -> isolates PostgreSQL MVCC (1 of 1)
+      fireEvent.click(mobileNotedBtn);
+      expect(mobileNotedBtn).toHaveAttribute("aria-pressed", "true");
+      expect(desktopNotedBtn).toHaveAttribute("aria-pressed", "true");
+      expect(
+        within(container).getByRole("heading", { name: "PostgreSQL MVCC" }),
+      ).toBeInTheDocument();
+      expect(within(container).getByText("1 / 1")).toBeInTheDocument();
+
+      // Quick Search jump to unnoted card ("CAP Theorem") resets Noted filter back to "all"
+      fireEvent.keyDown(window, { key: "/" });
+      const searchInput = within(container).getByRole("combobox", {
+        name: "Search concepts",
+      });
+      fireEvent.change(searchInput, { target: { value: "CAP Theorem" } });
+      fireEvent.click(
+        within(container).getByRole("option", { name: /CAP Theorem/i }),
+      );
+      expect(
+        within(container).getByRole("heading", { name: "CAP Theorem" }),
+      ).toBeInTheDocument();
+      expect(mobileNotedBtn).toHaveAttribute("aria-pressed", "false");
+
+      // Re-enter Noted filter via desktop sidebar, reveal, delete the sole note -> empty filter state + Reset filters CTA
+      fireEvent.click(desktopNotedBtn);
+      const notedCard = getCardArticle("PostgreSQL MVCC");
+      fireEvent.click(
+        within(notedCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(
+        within(notedCard).getByRole("button", { name: "Edit note" }),
+      );
+      fireEvent.click(
+        within(notedCard).getByRole("button", { name: "Delete note" }),
+      );
+      expect(
+        within(container).getByText("No cards match the current filter."),
+      ).toBeInTheDocument();
+      expect(
+        within(mobile).getByRole("button", { name: "Noted (0)" }),
+      ).toHaveAttribute("aria-pressed", "true");
+
+      // Recover cleanly via empty-state Reset filters CTA
+      fireEvent.click(
+        within(
+          within(container).getByRole("region", { name: "Concept deck" }),
+        ).getByRole("button", { name: "Reset filters" }),
+      );
+      expect(
+        within(mobile).getByRole("button", { name: "Noted (0)" }),
+      ).toHaveAttribute("aria-pressed", "false");
+      expect(
+        within(container).getByRole("heading", {
+          name: "Idempotent HTTP Methods",
+        }),
+      ).toBeInTheDocument();
     } finally {
       act(() => {
         root?.unmount();

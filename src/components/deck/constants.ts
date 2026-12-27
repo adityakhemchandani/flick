@@ -42,14 +42,16 @@ export const SWIPE_OFFSET_THRESHOLD = 100;
 export const SWIPE_VELOCITY_THRESHOLD = 450;
 
 /**
- * Active queue filter limiting the deck to all cards, unseen cards, mastered cards, review queue, or bookmarks.
+ * Active queue filter limiting the deck to all cards, unseen cards, mastered cards,
+ * review queue, bookmarks, or cards with personal study notes.
  */
 export type StatusFilter =
   | "all"
   | "unseen"
   | "mastered"
   | "review"
-  | "bookmarked";
+  | "bookmarked"
+  | "noted";
 
 /**
  * Maximum number of cards included in a single study pass (`"all"` for the full filtered deck,
