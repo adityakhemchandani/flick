@@ -1,8 +1,17 @@
 import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
+import { EMPTY_NOTES, type NotesMap } from "@/lib/notes/storage";
 import { orderCardsByPriority } from "@/lib/progress/priority";
 import type { ProgressState } from "@/lib/progress/storage";
-import type { PassSize, StatusFilter, TopicStats, UndoSnapshot } from "./constants";
+import type { PassSize, StatusFilter, UndoSnapshot } from "./constants";
+import { hasCardNote } from "./deckCounts";
 import { applySprintSlice } from "./sprint";
+
+export {
+  computeProgressCounts,
+  computeTopicStats,
+  hasCardNote,
+  type DeckProgressCounts,
+} from "./deckCounts";
 
 /**
  * Filter criteria applied to the study deck.
@@ -12,6 +21,7 @@ export interface DeckFilterCriteria {
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
   progress: ProgressState;
+  notes?: NotesMap;
 }
 
 /**
@@ -23,17 +33,7 @@ export interface CardJumpTarget {
 }
 
 /**
- * Active-card progress counts derived by intersecting persisted IDs with the loaded deck.
- */
-export interface DeckProgressCounts {
-  masteredCount: number;
-  reviewCount: number;
-  bookmarkedCount: number;
-  unseenCount: number;
-}
-
-/**
- * Filters concept cards by active topic, difficulty, and unseen/mastered/review/bookmark queue status.
+ * Filters concept cards by active topic, difficulty, and unseen/mastered/review/bookmark/noted queue status.
  */
 export function filterDeckCards(
   cards: readonly Card[],
@@ -42,6 +42,7 @@ export function filterDeckCards(
     selectedDifficulty,
     statusFilter,
     progress,
+    notes = EMPTY_NOTES,
   }: DeckFilterCriteria,
 ): Card[] {
   return cards.filter((card) => {
@@ -74,6 +75,9 @@ export function filterDeckCards(
       statusFilter === "bookmarked" &&
       !progress.bookmarkedIds.includes(card.id)
     ) {
+      return false;
+    }
+    if (statusFilter === "noted" && !hasCardNote(notes, card.id)) {
       return false;
     }
     return true;
@@ -123,55 +127,6 @@ export function resolveDeckJump(
       )
     : filteredCards;
   return resolveCardJump(freshOrderedCards, jumpFilteredCards, cardId);
-}
-
-/**
- * Computes mastered vs. total card counts for a single topic.
- */
-export function computeTopicStats(
-  cards: readonly Card[],
-  masteredIds: readonly string[],
-  topic: Topic,
-): TopicStats {
-  const topicCards = cards.filter((card) => card.topic === topic);
-  const mastered = topicCards.filter((card) =>
-    masteredIds.includes(card.id),
-  ).length;
-  return { mastered, total: topicCards.length };
-}
-
-/**
- * Counts unique persisted progress IDs present in the active card set so stale
- * or duplicate `localStorage` entries never inflate mastery or queue badges.
- */
-export function computeProgressCounts(
-  cards: readonly Card[],
-  progress: ProgressState,
-): DeckProgressCounts {
-  const activeCardIds = new Set(cards.map((card) => card.id));
-  const collectActiveIds = (ids: readonly string[]) => {
-    const matched = new Set<string>();
-    for (const id of ids) {
-      if (activeCardIds.has(id)) {
-        matched.add(id);
-      }
-    }
-    return matched;
-  };
-
-  const activeMastered = collectActiveIds(progress.masteredIds);
-  const activeReview = collectActiveIds(progress.reviewIds);
-  const activeBookmarked = collectActiveIds(progress.bookmarkedIds);
-  // Union mastered and review IDs before subtracting so any overlapping persisted
-  // entries are never double-subtracted from the active deck count.
-  const activeSeen = new Set([...activeMastered, ...activeReview]);
-
-  return {
-    masteredCount: activeMastered.size,
-    reviewCount: activeReview.size,
-    bookmarkedCount: activeBookmarked.size,
-    unseenCount: cards.length - activeSeen.size,
-  };
 }
 
 /**
@@ -243,13 +198,14 @@ export function findWeakestTopic(
 }
 
 /**
- * Merges an undo triage snapshot with live bookmark IDs and clamps the restored index
- * against the resulting filtered deck length to prevent wrap-around when bookmarks shrink.
+ * Merges an undo triage snapshot with live bookmark IDs and notes, clamping the restored index
+ * against the resulting filtered deck length to prevent wrap-around when bookmarks or notes shrink.
  */
 export function resolveRestoredUndo(
   cards: readonly Card[],
   snapshot: UndoSnapshot,
   liveBookmarkedIds: ProgressState["bookmarkedIds"],
+  liveNotes: NotesMap = EMPTY_NOTES,
 ): { restoredProgress: ProgressState; clampedIndex: number } {
   const restoredProgress: ProgressState = {
     masteredIds: snapshot.masteredIds,
@@ -261,6 +217,7 @@ export function resolveRestoredUndo(
     selectedDifficulty: snapshot.selectedDifficulty,
     statusFilter: snapshot.statusFilter,
     progress: restoredProgress,
+    notes: liveNotes,
   });
   // Respect the snapshotted sprint slice so Undo clamps against the restored sprint length.
   const restoredLength = applySprintSlice(

@@ -2180,9 +2180,13 @@ describe("ConceptDeck", () => {
       .spyOn(console, "error")
       .mockImplementation(() => {});
 
-    // Server render must stay deterministic (EMPTY_NOTES -> no Noted badge during SSR)
+    // Server render must stay deterministic (EMPTY_NOTES -> Noted queue count 0 and no Noted card badge during SSR)
     const serverHtml = renderToString(<ConceptDeck cards={threeCards} />);
-    expect(serverHtml).not.toContain("Noted");
+    expect(serverHtml).toContain("Noted (0)");
+    const ssrArticle = new DOMParser()
+      .parseFromString(serverHtml, "text/html")
+      .querySelector("article");
+    expect(ssrArticle?.textContent ?? "").not.toContain("Noted");
 
     // Pre-populate persisted notes and progress before client hydration
     window.localStorage.setItem(
@@ -2543,6 +2547,296 @@ describe("ConceptDeck", () => {
           name: "Shortcuts & gestures",
         }),
       ).not.toBeInTheDocument();
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
+  it("supports end-to-end Noted queue filtering across desktop and mobile with deterministic SSR, Quick Search reset, and delete-to-empty recovery", async () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+
+    const serverHtml = renderToString(<ConceptDeck cards={threeCards} />);
+    expect(serverHtml).toContain("Noted (0)");
+
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, <ConceptDeck cards={threeCards} />);
+      });
+
+      const hydrationErrors = consoleErrorSpy.mock.calls.filter((args) =>
+        args.some(
+          (arg) => typeof arg === "string" && /hydrat/i.test(arg),
+        ),
+      );
+      expect(hydrationErrors).toHaveLength(0);
+
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+
+      expect(
+        within(desktop).getByRole("button", { name: /Noted\s*0/i }),
+      ).toHaveAttribute("aria-pressed", "false");
+      expect(
+        within(mobile).getByRole("button", { name: "Noted (0)" }),
+      ).toHaveAttribute("aria-pressed", "false");
+
+      // Step to card-db ("PostgreSQL MVCC"), reveal, and save a personal note -> Noted count updates to 1
+      fireEvent.click(within(container).getByRole("button", { name: "Next" }));
+      const dbCard = getCardArticle("PostgreSQL MVCC");
+      fireEvent.click(
+        within(dbCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(dbCard).getByRole("button", { name: "Add note" }));
+      fireEvent.change(
+        within(dbCard).getByRole("textbox", { name: "Personal note" }),
+        { target: { value: "MVCC readers avoid write locks" } },
+      );
+      fireEvent.click(
+        within(dbCard).getByRole("button", { name: "Save note" }),
+      );
+
+      const desktopNotedBtn = within(desktop).getByRole("button", {
+        name: /Noted\s*1/i,
+      });
+      const mobileNotedBtn = within(mobile).getByRole("button", {
+        name: "Noted (1)",
+      });
+      expect(desktopNotedBtn).toBeInTheDocument();
+      expect(mobileNotedBtn).toBeInTheDocument();
+      // Notes alone do not flip hasProgress -> Reset progress stays hidden.
+      expect(
+        within(desktop).queryByRole("button", { name: "Reset progress" }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(mobile).queryByRole("button", { name: "Reset progress" }),
+      ).not.toBeInTheDocument();
+
+      // Activate Noted filter -> isolates PostgreSQL MVCC (1 of 1)
+      fireEvent.click(mobileNotedBtn);
+      expect(mobileNotedBtn).toHaveAttribute("aria-pressed", "true");
+      expect(desktopNotedBtn).toHaveAttribute("aria-pressed", "true");
+      expect(
+        within(container).getByRole("heading", { name: "PostgreSQL MVCC" }),
+      ).toBeInTheDocument();
+      expect(within(container).getByText("1 / 1")).toBeInTheDocument();
+
+      // Quick Search jump to unnoted card ("CAP Theorem") resets Noted filter back to "all"
+      fireEvent.keyDown(window, { key: "/" });
+      const searchInput = within(container).getByRole("combobox", {
+        name: "Search concepts",
+      });
+      fireEvent.change(searchInput, { target: { value: "CAP Theorem" } });
+      fireEvent.click(
+        within(container).getByRole("option", { name: /CAP Theorem/i }),
+      );
+      expect(
+        within(container).getByRole("heading", { name: "CAP Theorem" }),
+      ).toBeInTheDocument();
+      expect(mobileNotedBtn).toHaveAttribute("aria-pressed", "false");
+
+      // Re-enter Noted filter via desktop sidebar, reveal, delete the sole note -> empty filter state + Reset filters CTA
+      fireEvent.click(desktopNotedBtn);
+      const notedCard = getCardArticle("PostgreSQL MVCC");
+      fireEvent.click(
+        within(notedCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(
+        within(notedCard).getByRole("button", { name: "Edit note" }),
+      );
+      fireEvent.click(
+        within(notedCard).getByRole("button", { name: "Delete note" }),
+      );
+      expect(
+        within(container).getByText("No cards match the current filter."),
+      ).toBeInTheDocument();
+      expect(
+        within(mobile).getByRole("button", { name: "Noted (0)" }),
+      ).toHaveAttribute("aria-pressed", "true");
+
+      // Recover cleanly via empty-state Reset filters CTA
+      fireEvent.click(
+        within(
+          within(container).getByRole("region", { name: "Concept deck" }),
+        ).getByRole("button", { name: "Reset filters" }),
+      );
+      expect(
+        within(mobile).getByRole("button", { name: "Noted (0)" }),
+      ).toHaveAttribute("aria-pressed", "false");
+      expect(
+        within(container).getByRole("heading", {
+          name: "Idempotent HTTP Methods",
+        }),
+      ).toBeInTheDocument();
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
+  it("hydrates pre-persisted localStorage notes from deterministic SSR Noted 0 counts and supports blank-save shrink, 5-card sprint, SessionSummaryCard, and Undo in Noted filter", () => {
+    const sevenCards = Array.from({ length: 7 }, (_, index) => ({
+      ...TEST_CARDS[index % TEST_CARDS.length],
+      id: `noted-rtl-${index + 1}`,
+      title: `Noted RTL Card ${index + 1}`,
+    }));
+    window.localStorage.setItem(
+      NOTES_STORAGE_KEY,
+      JSON.stringify({
+        "noted-rtl-1": "Note one",
+        "noted-rtl-2": "Note two",
+        "noted-rtl-3": "Note three",
+        "noted-rtl-4": "Note four",
+        "noted-rtl-5": "Note five",
+        "noted-rtl-6": "Note six",
+        "stale-card-id": "Ignored orphan note",
+      }),
+    );
+
+    // SSR must render deterministic EMPTY_NOTES (Noted 0 / Noted (0)) despite pre-populated localStorage
+    const serverHtml = renderToString(<ConceptDeck cards={sevenCards} />);
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+
+    const ssrDesktop = within(container).getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const ssrMobile = within(container).getByRole("region", {
+      name: "Deck filters",
+    });
+    expect(
+      within(ssrDesktop).getByRole("button", { name: /Noted\s*0/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(ssrMobile).getByRole("button", { name: "Noted (0)" }),
+    ).toBeInTheDocument();
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={sevenCards} />);
+      });
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+
+      // Post-hydration intersects active cards only (6 of 7; stale-card-id ignored)
+      const desktopNotedBtn = within(desktop).getByRole("button", {
+        name: /Noted\s*6/i,
+      });
+      const mobileNotedBtn = within(mobile).getByRole("button", {
+        name: "Noted (6)",
+      });
+      expect(desktopNotedBtn).toHaveAttribute("aria-pressed", "false");
+      expect(mobileNotedBtn).toHaveAttribute("aria-pressed", "false");
+
+      // Activate Noted + 5-card sprint -> bounds pass to 5 of 6 noted cards
+      fireEvent.click(desktopNotedBtn);
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: "5-card sprint" }),
+      );
+      expect(within(container).getByText("1 / 5")).toBeInTheDocument();
+      expect(
+        within(container).getByRole("heading", { name: "Noted RTL Card 1" }),
+      ).toBeInTheDocument();
+
+      // Saving a whitespace-only note deletes the note, locks the sprint slice (shrinking 5 -> 4 without refilling card 6), and resets reveal
+      const card1 = getCardArticle("Noted RTL Card 1");
+      fireEvent.click(
+        within(card1).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(card1).getByRole("button", { name: "Edit note" }));
+      fireEvent.change(
+        within(card1).getByRole("textbox", { name: "Personal note" }),
+        { target: { value: "   \n  " } },
+      );
+      fireEvent.click(within(card1).getByRole("button", { name: "Save note" }));
+
+      expect(
+        within(mobile).getByRole("button", { name: "Noted (5)" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(within(container).getByText("1 / 4")).toBeInTheDocument();
+      expect(
+        within(container).getByRole("heading", { name: "Noted RTL Card 2" }),
+      ).toBeInTheDocument();
+      expect(
+        within(container).getByRole("button", { name: "Reveal explanation" }),
+      ).toBeInTheDocument();
+
+      // Triage the 4 remaining in-sprint noted cards -> completes with Session complete + 5-card sprint badge
+      for (const title of [
+        "Noted RTL Card 2",
+        "Noted RTL Card 3",
+        "Noted RTL Card 4",
+        "Noted RTL Card 5",
+      ]) {
+        const currentCard = getCardArticle(title);
+        fireEvent.click(
+          within(currentCard).getByRole("button", {
+            name: "Reveal explanation",
+          }),
+        );
+        fireEvent.click(
+          within(currentCard).getByRole("button", { name: "Got it" }),
+        );
+      }
+
+      const summary = within(container).getByRole("article", {
+        name: "Session complete",
+      });
+      expect(within(summary).getByText("5-card sprint")).toBeInTheDocument();
+      const nextSprintBtn = within(summary).getByRole("button", {
+        name: "Next sprint (5)",
+      });
+      expect(nextSprintBtn).toBeInTheDocument();
+
+      // 1-step Undo from SessionSummaryCard restores Noted RTL Card 5 revealed inside the 4-card sprint
+      fireEvent.keyDown(window, { key: "z" });
+      expect(
+        within(container).queryByRole("article", { name: "Session complete" }),
+      ).not.toBeInTheDocument();
+      expect(within(container).getByText("4 / 4")).toBeInTheDocument();
+      const restoredCard5 = getCardArticle("Noted RTL Card 5");
+      expect(
+        within(restoredCard5).getByRole("button", { name: "Got it" }),
+      ).toBeInTheDocument();
+
+      // Finish sprint again and start Next sprint (5) -> unlocks sprint slice to include all 5 remaining noted cards
+      fireEvent.click(
+        within(restoredCard5).getByRole("button", { name: "Got it" }),
+      );
+      fireEvent.click(
+        within(container).getByRole("button", { name: "Next sprint (5)" }),
+      );
+      expect(within(container).getByText("1 / 5")).toBeInTheDocument();
     } finally {
       act(() => {
         root?.unmount();

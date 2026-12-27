@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
+import { EMPTY_NOTES, type NotesMap } from "@/lib/notes/storage";
 import {
   applyCardOrder,
   orderCardsByPriority,
@@ -36,6 +37,7 @@ export interface DeckFilterPatch {
 export function useDeckFilters(
   cards: readonly Card[],
   progress: ProgressState,
+  notes: NotesMap = EMPTY_NOTES,
 ) {
   const [selectedTopic, setSelectedTopic] = useState<Topic | "all">("all");
   const [selectedDifficulty, setSelectedDifficulty] = useState<
@@ -65,6 +67,7 @@ export function useDeckFilters(
     selectedDifficulty,
     statusFilter,
     progress,
+    notes,
   });
   const filteredCards = applySprintSlice(
     baseFilteredCards,
@@ -83,9 +86,15 @@ export function useDeckFilters(
     selectedDifficulty !== "all" ||
     statusFilter !== "all" ||
     passSize !== "all";
-  // Intersect persisted IDs with active cards so stale localStorage entries cannot inflate counts or badges.
-  const { masteredCount, reviewCount, bookmarkedCount, unseenCount } =
-    computeProgressCounts(cards, progress);
+  // Intersect persisted IDs and notes with active cards so stale localStorage entries cannot inflate counts or badges.
+  const {
+    masteredCount,
+    reviewCount,
+    bookmarkedCount,
+    unseenCount,
+    notedCount,
+  } = computeProgressCounts(cards, progress, notes);
+  // Keep hasProgress scoped strictly to card progress (Reset progress preserves personal notes).
   const hasProgress =
     masteredCount > 0 || reviewCount > 0 || bookmarkedCount > 0;
   const weakestTopic = findWeakestTopic(cards, progress);
@@ -155,7 +164,7 @@ export function useDeckFilters(
       resolveDeckJump(
         cards,
         filteredCards,
-        { selectedTopic, selectedDifficulty, statusFilter, progress },
+        { selectedTopic, selectedDifficulty, statusFilter, progress, notes },
         isSessionComplete,
         cardId,
         passSize,
@@ -163,6 +172,7 @@ export function useDeckFilters(
     [
       cards,
       filteredCards,
+      notes,
       passSize,
       progress,
       selectedDifficulty,
@@ -193,6 +203,7 @@ export function useDeckFilters(
     reviewCount,
     bookmarkedCount,
     unseenCount,
+    notedCount,
     weakestTopic,
     canStudyWeakestTopic,
     setSelectedTopic,

@@ -294,6 +294,36 @@ describe("sessionSummary helpers", () => {
     expect(masteredSprintDone.completeReason).toBe("deck-pass");
   });
 
+  it("does not shrink the noted queue on triage and completes normally with 'deck-pass'", () => {
+    const first = resolveSessionTriageTransition(
+      TEST_CARDS,
+      "card-web",
+      0,
+      "noted",
+      "mastered",
+      {},
+    );
+    expect(first.removedFromQueue).toBe(false);
+    expect(first.completeReason).toBeNull();
+
+    const second = resolveSessionTriageTransition(
+      TEST_CARDS,
+      "card-db",
+      1,
+      "noted",
+      "review",
+      first.nextSessionTriage,
+    );
+    expect(second.removedFromQueue).toBe(false);
+    expect(second.completeReason).toBe("deck-pass");
+    expect(buildSessionSummary(second.nextSessionTriage, "deck-pass")).toEqual({
+      masteredCount: 1,
+      reviewCount: 1,
+      totalTriaged: 2,
+      reason: "deck-pass",
+    });
+  });
+
   it("aggregates mastered, review, and total triaged counts", () => {
     expect(
       buildSessionSummary(

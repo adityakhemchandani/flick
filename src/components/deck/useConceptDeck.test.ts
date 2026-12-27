@@ -2,6 +2,7 @@ import { act, fireEvent, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CAP_CARD, TEST_CARDS } from "@/components/deck/testFixtures";
 import { useConceptDeck } from "@/components/deck/useConceptDeck";
+import { NOTES_STORAGE_KEY, resetNotesCache } from "@/lib/notes/storage";
 import {
   parseProgressBackup,
   serializeProgressBackup,
@@ -28,6 +29,7 @@ describe("useConceptDeck", () => {
   beforeEach(() => {
     window.localStorage.clear();
     resetProgressCache();
+    resetNotesCache();
     resetStreakCache();
     resetSoundPreferenceCache();
     resetThemeCache();
@@ -2069,5 +2071,170 @@ describe("useConceptDeck", () => {
     } finally {
       playSpy.mockRestore();
     }
+  });
+
+  it("supports Noted queue filter, active-card notedCount without inflating hasProgress, Shuffle, SessionSummary, Quick Search jumps, Undo clamping, and delete/blank-save index clamping & sprint locking", () => {
+    const sevenCards = Array.from({ length: 7 }, (_, index) => ({
+      ...TEST_CARDS[index % TEST_CARDS.length],
+      id: `n-${index + 1}`,
+      title: `Noted Card ${index + 1}`,
+    }));
+    const rawNotes = JSON.stringify({
+      "n-1": "Note 1",
+      "n-2": "Note 2",
+      "n-3": "Note 3",
+      "n-4": "Note 4",
+      "n-5": "Note 5",
+      "n-6": "Note 6",
+      "stale-card": "Stale note ignored in count",
+    });
+    window.localStorage.setItem(NOTES_STORAGE_KEY, rawNotes);
+
+    const { result } = renderHook(() => useConceptDeck(sevenCards));
+
+    // Intersects active cards only (6 of 7), does not mutate storage, and keeps hasProgress false with zero progress.
+    expect(result.current.notedCount).toBe(6);
+    expect(result.current.hasProgress).toBe(false);
+    expect(window.localStorage.getItem(NOTES_STORAGE_KEY)).toBe(rawNotes);
+
+    // Filter to Noted -> 6 noted cards (n-7 excluded); toggle off returns to all 7; re-enable Noted.
+    act(() => result.current.handleStatusFilter("noted"));
+    expect(result.current.statusFilter).toBe("noted");
+    expect(result.current.filteredCards.map((card) => card.id)).toEqual([
+      "n-1",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+    ]);
+    act(() => result.current.handleStatusFilter("noted"));
+    expect(result.current.statusFilter).toBe("all");
+    expect(result.current.filteredCards).toHaveLength(7);
+
+    // Enter Noted + 5-card sprint -> deleting a note locks sprintCardIds so n-6 does NOT refill the sprint!
+    act(() => {
+      result.current.handleStatusFilter("noted");
+      result.current.handlePassSizeChange(5);
+    });
+    expect(result.current.filteredCards.map((card) => card.id)).toEqual([
+      "n-1",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+    ]);
+
+    act(() => {
+      result.current.handleReveal();
+      result.current.dragX.set(70);
+    });
+    act(() => {
+      result.current.handleOpenNoteEditor();
+    });
+    expect(result.current.revealed).toBe(true);
+    expect(result.current.isNoteEditorOpen).toBe(true);
+
+    // Editing to a non-empty note keeps card revealed and in-sprint without locking or shrinking.
+    act(() => result.current.handleSaveNote("Updated Note 1"));
+    expect(result.current.revealed).toBe(true);
+    expect(result.current.activeCardNote).toBe("Updated Note 1");
+    expect(result.current.filteredCards).toHaveLength(5);
+
+    // Deleting active card's note via handleDeleteNote locks sprint slice, shrinks to 4 cards, clamps index, resets view.
+    act(() => result.current.handleDeleteNote());
+    expect(result.current.notedCount).toBe(5);
+    expect(result.current.filteredCards.map((card) => card.id)).toEqual([
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+    ]);
+    expect(result.current.sprintCardIds).toEqual([
+      "n-1",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+    ]);
+    expect(result.current.safeIndex).toBe(0);
+    expect(result.current.activeCard?.id).toBe("n-2");
+    expect(result.current.revealed).toBe(false);
+    expect(result.current.dragX.get()).toBe(0);
+    expect(result.current.isNoteEditorOpen).toBe(false);
+
+    // Move to tail card (n-5, index 3), reveal, dirty dragX, and save blank whitespace -> deletes note, clamps 3 -> 2.
+    act(() => result.current.handleStep(-1));
+    expect(result.current.safeIndex).toBe(3);
+    expect(result.current.activeCard?.id).toBe("n-5");
+    act(() => {
+      result.current.handleReveal();
+      result.current.dragX.set(-55);
+    });
+    act(() => result.current.handleSaveNote("   "));
+    expect(result.current.notedCount).toBe(4);
+    expect(result.current.filteredCards.map((card) => card.id)).toEqual([
+      "n-2",
+      "n-3",
+      "n-4",
+    ]);
+    expect(result.current.safeIndex).toBe(2);
+    expect(result.current.activeCard?.id).toBe("n-4");
+    expect(result.current.revealed).toBe(false);
+    expect(result.current.dragX.get()).toBe(0);
+
+    // Shuffle pass works inside Noted and preserves the locked sprint slice.
+    act(() => result.current.handleShufflePass());
+    expect(result.current.safeIndex).toBe(0);
+    expect(result.current.filteredCards).toHaveLength(3);
+    expect(result.current.filteredCards.map((c) => c.id).sort()).toEqual([
+      "n-2",
+      "n-3",
+      "n-4",
+    ]);
+
+    // Triage does NOT shrink the Noted queue; triaging all 3 cards completes with "deck-pass".
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.filteredCards).toHaveLength(3);
+    act(() => result.current.handleMark("review"));
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.isSessionComplete).toBe(true);
+    expect(result.current.sessionSummary).toEqual({
+      masteredCount: 2,
+      reviewCount: 1,
+      totalTriaged: 3,
+      reason: "deck-pass",
+    });
+
+    // Undo from completed Noted sprint restores index 2 and keeps live notes intact.
+    act(() => result.current.handleUndo());
+    expect(result.current.isSessionComplete).toBe(false);
+    expect(result.current.statusFilter).toBe("noted");
+    expect(result.current.safeIndex).toBe(2);
+    expect(result.current.notedCount).toBe(4);
+
+    // Quick Search jump to another noted card in the current sprint keeps Noted filter; jumping to unnoted n-7 resets filters.
+    const inSprintId = result.current.filteredCards[0].id;
+    act(() => result.current.handleJumpToCard(inSprintId));
+    expect(result.current.statusFilter).toBe("noted");
+    expect(result.current.activeCard?.id).toBe(inSprintId);
+
+    act(() => result.current.handleJumpToCard("n-7"));
+    expect(result.current.statusFilter).toBe("all");
+    expect(result.current.passSize).toBe("all");
+    expect(result.current.activeCard?.id).toBe("n-7");
+
+    // Re-enter Noted, delete remaining notes until empty -> clamps to 0 with activeCard undefined and revealed false.
+    act(() => result.current.handleStatusFilter("noted"));
+    expect(result.current.filteredCards).toHaveLength(4);
+    for (let i = 0; i < 4; i += 1) {
+      act(() => result.current.handleReveal());
+      act(() => result.current.handleDeleteNote());
+    }
+    expect(result.current.notedCount).toBe(0);
+    expect(result.current.filteredCards).toHaveLength(0);
+    expect(result.current.activeCard).toBeUndefined();
+    expect(result.current.safeIndex).toBe(0);
+    expect(result.current.revealed).toBe(false);
   });
 });

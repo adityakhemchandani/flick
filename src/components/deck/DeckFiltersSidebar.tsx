@@ -9,6 +9,7 @@ import {
   type StatusFilter,
   type TopicStats,
 } from "./constants";
+import { DeckQueueFilterButtons } from "./DeckQueueFilterButtons";
 import { DeckTopicNav } from "./DeckTopicNav";
 import { PassSizeControl } from "./PassSizeControl";
 import { ProgressBackupControl } from "./ProgressBackupControl";
@@ -24,6 +25,7 @@ export interface DeckFiltersSidebarProps {
   reviewCount: number;
   bookmarkedCount: number;
   unseenCount: number;
+  notedCount?: number;
   selectedTopic: Topic | "all";
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
@@ -54,6 +56,7 @@ export function DeckFiltersSidebar({
   reviewCount,
   bookmarkedCount,
   unseenCount,
+  notedCount = 0,
   selectedTopic,
   selectedDifficulty,
   statusFilter,
@@ -162,28 +165,16 @@ export function DeckFiltersSidebar({
         <h2 className="mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
           Queue
         </h2>
-        <div className="flex flex-col gap-1.5">
-          {(
-            [
-              ["unseen", "Unseen", "primary", unseenCount],
-              ["review", "Needs review", "warning", reviewCount],
-              ["mastered", "Mastered", "success", masteredCount],
-              ["bookmarked", "Bookmarked", "warning", bookmarkedCount],
-            ] as const
-          ).map(([filter, label, activeVariant, count]) => (
-            <Button
-              key={filter}
-              variant={statusFilter === filter ? activeVariant : "secondary"}
-              size="sm"
-              onClick={() => onStatusFilter(filter)}
-              aria-pressed={statusFilter === filter}
-              className="justify-between"
-            >
-              <span>{label}</span>
-              <span className="font-mono text-[11px]">{count}</span>
-            </Button>
-          ))}
-        </div>
+        <DeckQueueFilterButtons
+          statusFilter={statusFilter}
+          unseenCount={unseenCount}
+          reviewCount={reviewCount}
+          masteredCount={masteredCount}
+          bookmarkedCount={bookmarkedCount}
+          notedCount={notedCount}
+          onStatusFilter={onStatusFilter}
+          layout="sidebar"
+        />
 
         {onPassSizeChange && (
           <>
