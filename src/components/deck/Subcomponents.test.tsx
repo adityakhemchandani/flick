@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { motionValue } from "motion/react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ActiveStudyCard } from "@/components/deck/ActiveStudyCard";
 import { DeckFiltersSidebar } from "@/components/deck/DeckFiltersSidebar";
@@ -90,6 +91,7 @@ describe("Extracted ConceptDeck sub-components", () => {
       reviewCount: 3,
       bookmarkedCount: 2,
       unseenCount: 4,
+      notedCount: 3,
       selectedTopic: "backend-apis" as const,
       selectedDifficulty: "intermediate" as const,
       statusFilter: "review" as const,
@@ -250,6 +252,21 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(mobileMasteredBtn).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(mobileMasteredBtn);
     expect(onStatusFilter).toHaveBeenLastCalledWith("mastered");
+
+    const desktopNotedBtn = within(desktop).getByRole("button", {
+      name: /Noted\s*3/i,
+    });
+    expect(desktopNotedBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(desktopNotedBtn);
+    expect(onStatusFilter).toHaveBeenLastCalledWith("noted");
+
+    const mobileNotedBtn = within(mobile).getByRole("button", {
+      name: "Noted (3)",
+    });
+    expect(mobileNotedBtn).toHaveAttribute("aria-pressed", "false");
+    expect(mobileNotedBtn.parentElement).toHaveClass("flex-wrap");
+    fireEvent.click(mobileNotedBtn);
+    expect(onStatusFilter).toHaveBeenLastCalledWith("noted");
   });
 
   it("hides Study weakest topic in DeckFiltersSidebar when solely selected or null, and wires SessionSummaryCard weakest CTA", () => {
@@ -1731,6 +1748,81 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(screen.getByText("Remember retry safety")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Edit note" }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders deterministic Noted 0 / Noted (0) in SSR and active Noted filter toggle states across desktop and mobile", () => {
+    const noop = vi.fn();
+    const ssrProps = {
+      topics: ["backend-apis"] as const,
+      totalCards: 4,
+      masteredCount: 0,
+      reviewCount: 0,
+      bookmarkedCount: 0,
+      unseenCount: 4,
+      selectedTopic: "all" as const,
+      selectedDifficulty: "all" as const,
+      statusFilter: "all" as const,
+      weakestTopic: null,
+      canShuffle: true,
+      getTopicStats: () => ({ mastered: 0, total: 4 }),
+      onTopicChange: noop,
+      onDifficultyChange: noop,
+      onStatusFilter: noop,
+      onStudyWeakestTopic: noop,
+      onShufflePass: noop,
+      onResetFilters: noop,
+    };
+
+    const sidebarSsrHtml = renderToString(
+      <DeckFiltersSidebar {...ssrProps} onResetProgress={noop} />,
+    );
+    const mobileSsrHtml = renderToString(<DeckMobileFilters {...ssrProps} />);
+
+    const ssrContainer = document.createElement("div");
+    ssrContainer.innerHTML = `${sidebarSsrHtml}${mobileSsrHtml}`;
+    const ssrDesktop = within(ssrContainer).getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const ssrMobile = within(ssrContainer).getByRole("region", {
+      name: "Deck filters",
+    });
+    expect(
+      within(ssrDesktop).getByRole("button", { name: /Noted\s*0/i }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(
+      within(ssrMobile).getByRole("button", { name: "Noted (0)" }),
+    ).toHaveAttribute("aria-pressed", "false");
+
+    render(
+      <>
+        <DeckFiltersSidebar
+          {...ssrProps}
+          notedCount={2}
+          statusFilter="noted"
+          onResetProgress={noop}
+        />
+        <DeckMobileFilters {...ssrProps} notedCount={2} statusFilter="noted" />
+      </>,
+    );
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+    expect(
+      within(desktop).getByRole("button", { name: /Noted\s*2/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(desktop).getByRole("button", { name: "Reset filters" }),
+    ).toBeInTheDocument();
+    const mobileNotedBtn = within(mobile).getByRole("button", {
+      name: "Noted (2)",
+    });
+    expect(mobileNotedBtn).toHaveAttribute("aria-pressed", "true");
+    expect(mobileNotedBtn.parentElement).toHaveClass("flex-wrap");
+    expect(
+      within(mobile).getByRole("button", { name: "Reset filters" }),
     ).toBeInTheDocument();
   });
 });

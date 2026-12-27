@@ -2,6 +2,7 @@ import { act, fireEvent, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CAP_CARD, TEST_CARDS } from "@/components/deck/testFixtures";
 import { useConceptDeck } from "@/components/deck/useConceptDeck";
+import { NOTES_STORAGE_KEY, resetNotesCache } from "@/lib/notes/storage";
 import {
   parseProgressBackup,
   serializeProgressBackup,
@@ -28,6 +29,7 @@ describe("useConceptDeck", () => {
   beforeEach(() => {
     window.localStorage.clear();
     resetProgressCache();
+    resetNotesCache();
     resetStreakCache();
     resetSoundPreferenceCache();
     resetThemeCache();
@@ -2069,5 +2071,182 @@ describe("useConceptDeck", () => {
     } finally {
       playSpy.mockRestore();
     }
+  });
+
+  it("filters by Noted queue, clamps index & resets reveal on delete/blank save, preserves Undo/Shuffle/sprints/Quick Search, and completes pass", () => {
+    const sevenCards = Array.from({ length: 7 }, (_, index) => ({
+      ...TEST_CARDS[index % TEST_CARDS.length],
+      id: `noted-${index + 1}`,
+      title: `Noted Card ${index + 1}`,
+    }));
+    window.localStorage.setItem(
+      NOTES_STORAGE_KEY,
+      JSON.stringify({
+        "noted-1": "First note",
+        "noted-2": "Second note",
+        "noted-3": "Third note",
+        "noted-4": "Fourth note",
+        "noted-5": "Fifth note",
+        "noted-6": "Sixth note",
+        "stale-id": "Ignored orphan note",
+      }),
+    );
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["noted-1"],
+        reviewIds: ["noted-6"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    const { result } = renderHook(() => useConceptDeck(sevenCards));
+
+    // Active-card intersection counts only the 6 active noted cards (ignores stale-id)
+    expect(result.current.notedCount).toBe(6);
+
+    // Selecting "noted" isolates the 6 noted cards in priority order: review (6) -> unseen (2,3,4,5) -> mastered (1)
+    act(() => {
+      result.current.handleStatusFilter("noted");
+    });
+    expect(result.current.statusFilter).toBe("noted");
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "noted-6",
+      "noted-2",
+      "noted-3",
+      "noted-4",
+      "noted-5",
+      "noted-1",
+    ]);
+
+    // 5-card sprint inside Noted pins [6, 2, 3, 4, 5]; deleting tail card's note shrinks 5 -> 4 without refilling noted-1
+    act(() => {
+      result.current.handlePassSizeChange(5);
+    });
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "noted-6",
+      "noted-2",
+      "noted-3",
+      "noted-4",
+      "noted-5",
+    ]);
+    act(() => {
+      result.current.handleStep(-1); // wraps to tail index 4 (noted-5)
+    });
+    act(() => {
+      result.current.handleReveal();
+    });
+    act(() => {
+      result.current.handleOpenNoteEditor();
+    });
+    result.current.dragX.set(42);
+    expect(result.current.activeCard?.id).toBe("noted-5");
+    expect(result.current.isNoteEditorOpen).toBe(true);
+
+    act(() => {
+      result.current.handleDeleteNote();
+    });
+    expect(result.current.notedCount).toBe(5);
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "noted-6",
+      "noted-2",
+      "noted-3",
+      "noted-4",
+    ]);
+    expect(result.current.safeIndex).toBe(3);
+    expect(result.current.activeCard?.id).toBe("noted-4");
+    expect(result.current.revealed).toBe(false);
+    expect(result.current.isNoteEditorOpen).toBe(false);
+    expect(result.current.dragX.get()).toBe(0);
+
+    // Saving a blank/whitespace note also shrinks the Noted sprint in place and resets reveal
+    act(() => {
+      result.current.handleReveal();
+    });
+    act(() => {
+      result.current.handleSaveNote("   \n  ");
+    });
+    expect(result.current.notedCount).toBe(4);
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "noted-6",
+      "noted-2",
+      "noted-3",
+    ]);
+    expect(result.current.safeIndex).toBe(2);
+    expect(result.current.activeCard?.id).toBe("noted-3");
+    expect(result.current.revealed).toBe(false);
+
+    // Shuffle within Noted preserves priority tiers (review card noted-6 stays first)
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      act(() => {
+        result.current.handleShufflePass();
+      });
+    } finally {
+      randomSpy.mockRestore();
+    }
+    expect(result.current.filteredCards[0].id).toBe("noted-6");
+    expect(result.current.filteredCards).toHaveLength(3);
+
+    // Triaging all 3 cards in the Noted pass does NOT shrink the queue and completes as "deck-pass"
+    for (let i = 0; i < 3; i += 1) {
+      act(() => {
+        result.current.handleMark(i === 0 ? "review" : "mastered");
+      });
+    }
+    expect(result.current.isSessionComplete).toBe(true);
+    expect(result.current.sessionSummary).toEqual({
+      masteredCount: 2,
+      reviewCount: 1,
+      totalTriaged: 3,
+      reason: "deck-pass",
+    });
+
+    // 1-step Undo from SessionSummaryCard restores card 3 inside statusFilter === "noted"
+    act(() => {
+      result.current.handleUndo();
+    });
+    expect(result.current.isSessionComplete).toBe(false);
+    expect(result.current.statusFilter).toBe("noted");
+    expect(result.current.safeIndex).toBe(2);
+
+    // Quick Search jump to noted-2 (in active sprint) preserves statusFilter === "noted"
+    act(() => {
+      result.current.handleJumpToCard("noted-2");
+    });
+    expect(result.current.statusFilter).toBe("noted");
+    expect(result.current.activeCard?.id).toBe("noted-2");
+
+    // Quick Search jump to unnoted noted-7 resets filters back to "all"
+    act(() => {
+      result.current.handleJumpToCard("noted-7");
+    });
+    expect(result.current.statusFilter).toBe("all");
+    expect(result.current.passSize).toBe("all");
+    expect(result.current.activeCard?.id).toBe("noted-7");
+
+    // Deleting the last remaining note while in Noted leaves filteredCards empty cleanly
+    act(() => {
+      result.current.handleStatusFilter("noted");
+    });
+    while (result.current.activeCard) {
+      act(() => {
+        result.current.handleReveal();
+      });
+      act(() => {
+        result.current.handleDeleteNote();
+      });
+    }
+    expect(result.current.notedCount).toBe(0);
+    expect(result.current.filteredCards).toHaveLength(0);
+    expect(result.current.activeCard).toBeUndefined();
+    expect(result.current.revealed).toBe(false);
+
+    // Toggling "noted" off returns to "all"
+    act(() => {
+      result.current.handleStatusFilter("noted");
+    });
+    expect(result.current.statusFilter).toBe("all");
+    expect(result.current.filteredCards).toHaveLength(7);
   });
 });

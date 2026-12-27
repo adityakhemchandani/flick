@@ -2180,9 +2180,25 @@ describe("ConceptDeck", () => {
       .spyOn(console, "error")
       .mockImplementation(() => {});
 
-    // Server render must stay deterministic (EMPTY_NOTES -> no Noted badge during SSR)
+    // Server render must stay deterministic (EMPTY_NOTES -> Noted 0 / Noted (0) filters and no Noted badge on card)
     const serverHtml = renderToString(<ConceptDeck cards={threeCards} />);
-    expect(serverHtml).not.toContain("Noted");
+    const ssrProbe = document.createElement("div");
+    ssrProbe.innerHTML = serverHtml;
+    expect(
+      within(
+        within(ssrProbe).getByRole("complementary", {
+          name: "Topics and filters",
+        }),
+      ).getByRole("button", { name: /Noted\s*0/i }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(
+      within(
+        within(ssrProbe).getByRole("region", { name: "Deck filters" }),
+      ).getByRole("button", { name: "Noted (0)" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(
+      within(within(ssrProbe).getByRole("article")).queryByText("Noted"),
+    ).toBeNull();
 
     // Pre-populate persisted notes and progress before client hydration
     window.localStorage.setItem(
@@ -2550,5 +2566,95 @@ describe("ConceptDeck", () => {
       container.remove();
       consoleErrorSpy.mockRestore();
     }
+  });
+
+  it("supports Noted queue filtering end-to-end across desktop/mobile, Quick Search reset, and empty-state Reset filters on note deletion", () => {
+    const threeCards = [...TEST_CARDS, CAP_CARD];
+    render(<ConceptDeck cards={threeCards} />);
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+
+    // Initially Noted count is 0 in both desktop sidebar and mobile filter bar
+    expect(
+      within(desktop).getByRole("button", { name: /Noted\s*0/i }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(
+      within(mobile).getByRole("button", { name: "Noted (0)" }),
+    ).toHaveAttribute("aria-pressed", "false");
+
+    // Step to card-db ("PostgreSQL MVCC"), reveal, and save a personal note
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const dbCard = getCardArticle("PostgreSQL MVCC");
+    fireEvent.click(
+      within(dbCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(within(dbCard).getByRole("button", { name: "Add note" }));
+    fireEvent.change(
+      within(dbCard).getByRole("textbox", { name: "Personal note" }),
+      { target: { value: "MVCC snapshots prevent reader/writer blocking" } },
+    );
+    fireEvent.click(within(dbCard).getByRole("button", { name: "Save note" }));
+
+    // Noted badge updates to 1 across both responsive surfaces
+    const desktopNotedBtn = within(desktop).getByRole("button", {
+      name: /Noted\s*1/i,
+    });
+    const mobileNotedBtn = within(mobile).getByRole("button", {
+      name: "Noted (1)",
+    });
+    expect(desktopNotedBtn).toBeInTheDocument();
+    expect(mobileNotedBtn).toBeInTheDocument();
+
+    // Activate Noted filter from mobile -> isolates only PostgreSQL MVCC (1 / 1)
+    fireEvent.click(mobileNotedBtn);
+    expect(desktopNotedBtn).toHaveAttribute("aria-pressed", "true");
+    expect(mobileNotedBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("1 / 1")).toBeInTheDocument();
+    expect(getCardArticle("PostgreSQL MVCC")).toBeInTheDocument();
+
+    // Quick Search jump to an unnoted card ("CAP Theorem") resets filters cleanly
+    fireEvent.keyDown(window, { key: "/" });
+    const searchInput = screen.getByRole("combobox");
+    fireEvent.change(searchInput, { target: { value: "CAP Theorem" } });
+    fireEvent.keyDown(searchInput, { key: "Enter" });
+    const capCard = getCardArticle("CAP Theorem");
+    expect(capCard).toBeInTheDocument();
+    expect(desktopNotedBtn).toHaveAttribute("aria-pressed", "false");
+    expect(mobileNotedBtn).toHaveAttribute("aria-pressed", "false");
+    expect(within(capCard).getByText("3 / 3")).toBeInTheDocument();
+
+    // Re-activate Noted filter from desktop, reveal, and delete the last noted card's note -> renders empty state with Reset filters
+    fireEvent.click(desktopNotedBtn);
+    const notedCard = getCardArticle("PostgreSQL MVCC");
+    fireEvent.click(
+      within(notedCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(
+      within(notedCard).getByRole("button", { name: "Edit note" }),
+    );
+    fireEvent.click(
+      within(notedCard).getByRole("button", { name: "Delete note" }),
+    );
+
+    expect(
+      screen.getByText("No cards match the current filter."),
+    ).toBeInTheDocument();
+    expect(
+      within(desktop).getByRole("button", { name: /Noted\s*0/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // Clicking empty-state Reset filters returns cleanly to the full deck
+    const main = screen.getByRole("main");
+    const emptyResetBtn = within(
+      within(main).getByRole("region", { name: "Concept deck" }),
+    ).getByRole("button", { name: "Reset filters" });
+    fireEvent.click(emptyResetBtn);
+    expect(screen.getByText("1 / 3")).toBeInTheDocument();
+    expect(
+      within(desktop).getByRole("button", { name: /Noted\s*0/i }),
+    ).toHaveAttribute("aria-pressed", "false");
   });
 });

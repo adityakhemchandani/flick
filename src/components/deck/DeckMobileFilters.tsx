@@ -9,6 +9,7 @@ import {
   type StatusFilter,
   type TopicStats,
 } from "./constants";
+import { DeckQueueFilterButtons } from "./DeckQueueFilterButtons";
 import { PassSizeControl } from "./PassSizeControl";
 import { ResetProgressControl } from "./ResetProgressControl";
 
@@ -22,6 +23,7 @@ export interface DeckMobileFiltersProps {
   reviewCount: number;
   bookmarkedCount: number;
   unseenCount: number;
+  notedCount?: number;
   selectedTopic: Topic | "all";
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
@@ -51,6 +53,7 @@ export function DeckMobileFilters({
   reviewCount,
   bookmarkedCount,
   unseenCount,
+  notedCount = 0,
   selectedTopic,
   selectedDifficulty,
   statusFilter,
@@ -180,38 +183,16 @@ export function DeckMobileFilters({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            variant={statusFilter === "unseen" ? "primary" : "secondary"}
-            size="sm"
-            onClick={() => onStatusFilter("unseen")}
-            aria-pressed={statusFilter === "unseen"}
-          >
-            Unseen ({unseenCount})
-          </Button>
-          <Button
-            variant={statusFilter === "review" ? "warning" : "secondary"}
-            size="sm"
-            onClick={() => onStatusFilter("review")}
-            aria-pressed={statusFilter === "review"}
-          >
-            Needs review ({reviewCount})
-          </Button>
-          <Button
-            variant={statusFilter === "mastered" ? "success" : "secondary"}
-            size="sm"
-            onClick={() => onStatusFilter("mastered")}
-            aria-pressed={statusFilter === "mastered"}
-          >
-            Mastered ({masteredCount})
-          </Button>
-          <Button
-            variant={statusFilter === "bookmarked" ? "warning" : "secondary"}
-            size="sm"
-            onClick={() => onStatusFilter("bookmarked")}
-            aria-pressed={statusFilter === "bookmarked"}
-          >
-            Bookmarked ({bookmarkedCount})
-          </Button>
+          <DeckQueueFilterButtons
+            statusFilter={statusFilter}
+            unseenCount={unseenCount}
+            reviewCount={reviewCount}
+            masteredCount={masteredCount}
+            bookmarkedCount={bookmarkedCount}
+            notedCount={notedCount}
+            onStatusFilter={onStatusFilter}
+            layout="mobile"
+          />
           <Button
             variant="secondary"
             size="sm"

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { CAP_CARD, TEST_CARDS } from "@/components/deck/testFixtures";
+import type { NotesMap } from "@/lib/notes/storage";
 import type { ProgressState } from "@/lib/progress/storage";
 import {
   computeProgressCounts,
   filterDeckCards,
   findWeakestTopic,
+  hasCardNote,
   resolveDeckJump,
   resolveRestoredUndo,
 } from "./filterDeckCards";
@@ -162,6 +164,60 @@ describe("filterDeckCards", () => {
     ).toEqual([]);
   });
 
+  it("filters by noted queue combined with topic/difficulty and ignores blank, stale, or inherited prototype keys", () => {
+    const notes: NotesMap = {
+      "card-web": "Retry-safe PUT semantics",
+      "card-db": "   \n\t  ",
+      "card-cap": "Partition forces C vs A choice",
+      "stale-card": "Orphan note",
+    };
+
+    expect(
+      filterDeckCards(ALL_CARDS, {
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "noted",
+        progress: EMPTY_PROGRESS,
+        notes,
+      }).map((card) => card.id),
+    ).toEqual(["card-web", "card-cap"]);
+
+    expect(
+      filterDeckCards(ALL_CARDS, {
+        selectedTopic: "distributed-systems",
+        selectedDifficulty: "advanced",
+        statusFilter: "noted",
+        progress: EMPTY_PROGRESS,
+        notes,
+      }).map((card) => card.id),
+    ).toEqual(["card-cap"]);
+
+    // Defaults to EMPTY_NOTES when notes is omitted
+    expect(
+      filterDeckCards(ALL_CARDS, {
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "noted",
+        progress: EMPTY_PROGRESS,
+      }),
+    ).toEqual([]);
+
+    // Guards against inherited Object.prototype keys such as "toString" or "constructor"
+    const protoCard = { ...TEST_CARDS[0], id: "toString" };
+    const ctorCard = { ...TEST_CARDS[1], id: "constructor" };
+    expect(hasCardNote({}, "toString")).toBe(false);
+    expect(hasCardNote({}, "constructor")).toBe(false);
+    expect(
+      filterDeckCards([protoCard, ctorCard], {
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "noted",
+        progress: EMPTY_PROGRESS,
+        notes: {},
+      }),
+    ).toEqual([]);
+  });
+
   it("returns an empty array when given no cards", () => {
     expect(
       filterDeckCards([], {
@@ -187,6 +243,7 @@ describe("computeProgressCounts", () => {
       reviewCount: 1,
       bookmarkedCount: 2,
       unseenCount: 0,
+      notedCount: 0,
     });
 
     // Bookmarked-only cards remain unseen; overlapping mastered + review IDs are only subtracted once.
@@ -201,13 +258,31 @@ describe("computeProgressCounts", () => {
       reviewCount: 1,
       bookmarkedCount: 2,
       unseenCount: 2,
+      notedCount: 0,
     });
 
-    expect(computeProgressCounts([], progress)).toEqual({
+    // Counts only non-blank own-property notes intersecting active cards (ignoring stale/blank/prototype entries).
+    expect(
+      computeProgressCounts(ALL_CARDS, progress, {
+        "card-web": "HTTP idempotency hook",
+        "card-db": "   ",
+        "card-cap": "CAP note",
+        "stale-note-id": "Should be ignored",
+      }),
+    ).toEqual({
+      masteredCount: 1,
+      reviewCount: 1,
+      bookmarkedCount: 2,
+      unseenCount: 1,
+      notedCount: 2,
+    });
+
+    expect(computeProgressCounts([], progress, { "card-web": "Note" })).toEqual({
       masteredCount: 0,
       reviewCount: 0,
       bookmarkedCount: 0,
       unseenCount: 0,
+      notedCount: 0,
     });
   });
 });
@@ -507,5 +582,73 @@ describe("sprint-aware resolveDeckJump & resolveRestoredUndo", () => {
     // Only s-1 and s-2 are both bookmarked AND inside the snapshotted sprint slice -> clamp index 4 -> 1
     expect(result.clampedIndex).toBe(1);
     expect(result.restoredProgress.bookmarkedIds).toEqual(["s-1", "s-2", "s-6", "s-7"]);
+  });
+
+  it("resolveDeckJump and resolveRestoredUndo honor live notes when statusFilter is 'noted'", () => {
+    const notes: NotesMap = {
+      "card-cap": "CAP theorem hook",
+      "card-web": "Idempotent PUT note",
+    };
+    const progress: ProgressState = {
+      masteredIds: ["card-web"],
+      reviewIds: ["card-cap"],
+      bookmarkedIds: [],
+    };
+    // Completed noted session: fresh priority order of noted cards is [card-cap (0), card-web (1)]
+    expect(
+      resolveDeckJump(
+        ALL_CARDS,
+        [],
+        {
+          selectedTopic: "all",
+          selectedDifficulty: "all",
+          statusFilter: "noted",
+          progress,
+          notes,
+        },
+        true,
+        "card-web",
+      ),
+    ).toEqual({ index: 1, resetFilters: false });
+
+    // Jumping to unnoted card-db resets filters to full priority order [card-cap (0), card-db (1), card-web (2)]
+    expect(
+      resolveDeckJump(
+        ALL_CARDS,
+        [CAP_CARD, TEST_CARDS[0]],
+        {
+          selectedTopic: "all",
+          selectedDifficulty: "all",
+          statusFilter: "noted",
+          progress,
+          notes,
+        },
+        false,
+        "card-db",
+      ),
+    ).toEqual({ index: 1, resetFilters: true });
+
+    // Undo preserves index 1 when both notes still exist, and clamps to 0 if one note was deleted
+    const undoBase = {
+      masteredIds: [],
+      reviewIds: [],
+      previousStreak: { lastActiveDate: null, streakDays: 0, todayCount: 0 },
+      sessionTriage: {},
+      sessionOrderIds: null,
+      passSize: "all" as const,
+      sprintCardIds: null,
+      index: 1,
+      revealed: true,
+      selectedTopic: "all" as const,
+      selectedDifficulty: "all" as const,
+      statusFilter: "noted" as const,
+    };
+    expect(resolveRestoredUndo(ALL_CARDS, undoBase, [], notes).clampedIndex).toBe(
+      1,
+    );
+    expect(
+      resolveRestoredUndo(ALL_CARDS, undoBase, [], { "card-cap": "Still noted" })
+        .clampedIndex,
+    ).toBe(0);
   });
 });
