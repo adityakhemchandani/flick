@@ -2666,4 +2666,121 @@ describe("ConceptDeck", () => {
     );
     expect(screen.getByText("1 / 4")).toBeInTheDocument();
   });
+
+  it("hydrates deterministically with EMPTY_PROGRESS and replays missed 5-card sprint cards with Shuffle (S), Undo (Z), and mobile Reset filters", () => {
+    const sixCards = [
+      ...TEST_CARDS,
+      CAP_CARD,
+      { ...TEST_CARDS[0], id: "card-web-2", title: "HTTP Caching" },
+      { ...TEST_CARDS[1], id: "card-db-2", title: "B-Tree Indexes" },
+      { ...CAP_CARD, id: "card-cap-2", title: "Raft Consensus" },
+    ];
+
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: [],
+        reviewIds: ["card-cap-2"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    // SSR renders deterministic EMPTY_PROGRESS without Retry missed or Reset filters
+    const serverHtml = renderToString(<ConceptDeck cards={sixCards} />);
+    expect(serverHtml).toContain("Idempotent HTTP Methods");
+    expect(serverHtml).not.toContain("Retry missed");
+    expect(serverHtml).not.toContain("Reset filters");
+
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+    expect(within(container).getByText("1 / 6")).toBeInTheDocument();
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={sixCards} />);
+      });
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      const mobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "5-card sprint" }),
+      );
+      expect(within(container).getByText("1 / 5")).toBeInTheDocument();
+
+      // Triage 5-card sprint via keyboard: 2 Needs review ("1"), 3 Got it ("2")
+      for (let i = 0; i < 5; i++) {
+        fireEvent.keyDown(window, { code: "Space", key: " " });
+        fireEvent.keyDown(window, { key: i < 2 ? "1" : "2" });
+      }
+
+      const summary = within(container).getByRole("article", {
+        name: "Session complete",
+      });
+      expect(within(summary).getByText("5-card sprint")).toBeInTheDocument();
+      const retryBtn = within(summary).getByRole("button", {
+        name: "Retry missed (2)",
+      });
+      expect(
+        within(summary).getByRole("button", { name: "Next sprint (5)" }),
+      ).toBeInTheDocument();
+
+      // Clicking Retry missed (2) exits sprint cap to All cards and scopes deck to 2 missed cards
+      fireEvent.click(retryBtn);
+      expect(within(container).getByText("1 / 2")).toBeInTheDocument();
+      expect(
+        within(mobile).getByRole("button", { name: "All cards" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(
+        within(mobile).getByRole("button", { name: "Reset filters" }),
+      ).toBeInTheDocument();
+
+      // Shuffle pass (S) swaps the 2 cards deterministically (AnimatePresence keeps exiting 1/2 briefly)
+      const mainRegion = within(container).getByRole("main");
+      const firstTitleBeforeShuffle = within(
+        within(mainRegion).getAllByRole("article").at(-1)!,
+      ).getByRole("heading", { level: 2 }).textContent;
+      fireEvent.keyDown(window, { key: "s" });
+      expect(
+        within(mainRegion).getAllByText("1 / 2").length,
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        within(within(mainRegion).getAllByRole("article").at(-1)!).getByRole(
+          "heading",
+          { level: 2 },
+        ).textContent,
+      ).not.toBe(firstTitleBeforeShuffle);
+
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      fireEvent.keyDown(window, { key: "2" });
+      expect(within(container).getByText("2 / 2")).toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: "z" });
+      expect(
+        within(container).getAllByText("1 / 2").length,
+      ).toBeGreaterThanOrEqual(1);
+
+      // Mobile Reset filters returns cleanly to the full 6-card deck
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "Reset filters" }),
+      );
+      expect(
+        within(container).getAllByText("1 / 6").length,
+      ).toBeGreaterThanOrEqual(1);
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      randomSpy.mockRestore();
+      consoleErrorSpy.mockRestore();
+    }
+  });
 });

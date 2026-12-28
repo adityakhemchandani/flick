@@ -1780,13 +1780,19 @@ describe("Extracted ConceptDeck sub-components", () => {
     );
 
     const retryBtn = screen.getByRole("button", { name: "Retry missed (2)" });
+    expect(retryBtn).toHaveClass("bg-accent");
+    expect(retryBtn.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
     fireEvent.click(retryBtn);
     expect(onRetryMissed).toHaveBeenCalledTimes(1);
-    expect(
-      screen.getByRole("button", { name: "Study review queue (4)" }),
-    ).toBeInTheDocument();
+    const secondaryReviewBtn = screen.getByRole("button", {
+      name: "Study review queue (4)",
+    });
+    expect(secondaryReviewBtn).toHaveClass("bg-surface");
 
-    // Empty missedCardIds omits Retry missed cleanly.
+    // Empty missedCardIds (or omitted onRetryMissed) omits Retry missed and promotes Study review queue to primary.
     rerender(
       <SessionSummaryCard
         summary={summary}
@@ -1796,6 +1802,27 @@ describe("Extracted ConceptDeck sub-components", () => {
         hasActiveFilters={false}
         canStudyAgain={true}
         onRetryMissed={onRetryMissed}
+        onStudyReviewQueue={vi.fn()}
+        onStudyWeakestTopic={vi.fn()}
+        onStudyAgain={vi.fn()}
+        onResetFilters={onResetFilters}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: /Retry missed/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Study review queue (4)" }),
+    ).toHaveClass("bg-accent");
+
+    rerender(
+      <SessionSummaryCard
+        summary={summary}
+        missedCardIds={["card-web"]}
+        reviewQueueCount={4}
+        weakestTopic="backend-apis"
+        hasActiveFilters={false}
+        canStudyAgain={true}
         onStudyReviewQueue={vi.fn()}
         onStudyWeakestTopic={vi.fn()}
         onStudyAgain={vi.fn()}

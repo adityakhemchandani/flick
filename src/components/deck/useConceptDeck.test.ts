@@ -2142,12 +2142,41 @@ describe("useConceptDeck", () => {
       expect(result.current.revealed).toBe(false);
       expect(result.current.filteredCards.map((c) => c.id)).toEqual(["card-web"]);
 
+      // Immediate 1-step Undo BEFORE triaging inside the retry pass exits retryCardIds back to null
+      // and restores the prior backend-apis topic pass at card-web-2.
+      act(() => {
+        result.current.handleUndo();
+      });
+      expect(result.current.isRetryPass).toBe(false);
+      expect(result.current.retryCardIds).toBeNull();
+      expect(result.current.selectedTopic).toBe("backend-apis");
+      expect(result.current.isSessionComplete).toBe(false);
+      expect(result.current.activeCard?.id).toBe("card-web-2");
+
+      // Re-complete backend-apis pass and enter Retry missed again
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      expect(result.current.isSessionComplete).toBe(true);
+      act(() => {
+        result.current.handleRetryMissed();
+      });
+      expect(result.current.isRetryPass).toBe(true);
+
       // Triage card-web -> switch filters -> Undo restores the retry pass cleanly
       act(() => {
         result.current.handleMark("mastered");
       });
       expect(result.current.isSessionComplete).toBe(true);
       expect(result.current.actionableMissedCardIds).toEqual([]);
+
+      // Calling handleRetryMissed when actionableMissedCardIds is empty is a safe no-op (no tick SFX)
+      playSpy.mockClear();
+      act(() => {
+        result.current.handleRetryMissed();
+      });
+      expect(playSpy).not.toHaveBeenCalled();
+      expect(result.current.isSessionComplete).toBe(true);
 
       act(() => {
         result.current.handleResetFilters();
@@ -2191,6 +2220,7 @@ describe("useConceptDeck", () => {
       act(() => {
         result.current.handleRetryMissed();
       });
+      expect(result.current.passSize).toBe("all");
       expect(result.current.filteredCards).toHaveLength(2);
       expect(result.current.filteredCards.map((c) => c.id).sort()).toEqual(
         [...expectedMissed].sort(),
@@ -2202,6 +2232,67 @@ describe("useConceptDeck", () => {
       expect(result.current.filteredCards.map((c) => c.id).sort()).toEqual(
         [...expectedMissed].sort(),
       );
+
+      // In-retry Quick Search jump preserves isRetryPass; chained retry pass drills down from 2 -> 1 missed
+      const secondRetryId = result.current.filteredCards[1]!.id;
+      act(() => {
+        result.current.handleJumpToCard(secondRetryId);
+      });
+      expect(result.current.isRetryPass).toBe(true);
+      expect(result.current.activeCard?.id).toBe(secondRetryId);
+
+      // Triage the 2-card retry pass (1 review, 1 mastered) -> actionableMissedCardIds narrows to 1
+      act(() => {
+        result.current.handleStep(-1);
+      });
+      const keptMissedId = result.current.activeCard!.id;
+      act(() => {
+        result.current.handleMark("review");
+      });
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      expect(result.current.isSessionComplete).toBe(true);
+      expect(result.current.actionableMissedCardIds).toEqual([keptMissedId]);
+
+      // Start chained Retry missed (1), then verify out-of-retry Quick Search jump & backup restore exit isRetryPass
+      act(() => {
+        result.current.handleRetryMissed();
+      });
+      expect(result.current.isRetryPass).toBe(true);
+      expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+        keptMissedId,
+      ]);
+
+      const outOfRetryId =
+        sixCards.find((c) => c.id !== keptMissedId)?.id ?? "card-cap-2";
+      act(() => {
+        result.current.handleJumpToCard(outOfRetryId);
+      });
+      expect(result.current.isRetryPass).toBe(false);
+      expect(result.current.activeCard?.id).toBe(outOfRetryId);
+
+      // Re-enter a 1-card retry pass via topic completion and confirm backup import clears isRetryPass
+      act(() => {
+        result.current.handleTopicChange("data-storage");
+      });
+      act(() => {
+        result.current.handleMark("review");
+      });
+      act(() => {
+        result.current.handleMark("mastered");
+      });
+      act(() => {
+        result.current.handleRetryMissed();
+      });
+      expect(result.current.isRetryPass).toBe(true);
+
+      const exportedBackup = result.current.handleExportBackup();
+      act(() => {
+        result.current.handleImportBackup(exportedBackup);
+      });
+      expect(result.current.isRetryPass).toBe(false);
+      expect(result.current.filteredCards).toHaveLength(6);
 
       // Full unfiltered review queue pass with passSize === "all": suppresses duplicate Retry missed CTA
       act(() => {

@@ -366,13 +366,25 @@ describe("sessionSummary helpers", () => {
       }),
     ).toBe(true);
 
-    // Review queue narrowed by topic -> NOT redundant
+    // Review queue narrowed by topic or difficulty -> NOT redundant
     expect(
       shouldShowRetryMissed({
         missedCardIds: ["card-web"],
         reviewQueueCount: 1,
         selectedTopic: "backend-apis",
         selectedDifficulty: "all",
+        statusFilter: "review",
+        passSize: "all",
+        isRetryPass: false,
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldShowRetryMissed({
+        missedCardIds: ["card-cap"],
+        reviewQueueCount: 1,
+        selectedTopic: "all",
+        selectedDifficulty: "advanced",
         statusFilter: "review",
         passSize: "all",
         isRetryPass: false,
