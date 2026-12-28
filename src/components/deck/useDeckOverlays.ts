@@ -3,8 +3,8 @@
 import { useCallback, useState } from "react";
 
 /**
- * Manages mutually exclusive open/close state for the Quick Search palette and
- * Shortcuts & Gestures help dialog so focus traps never overlap.
+ * Manages mutually exclusive open/close/toggle state for global deck overlays
+ * (Quick Search palette and Shortcuts & Gestures help dialog) so modal focus traps never stack.
  */
 export function useDeckOverlays() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);

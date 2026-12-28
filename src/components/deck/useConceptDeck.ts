@@ -8,12 +8,12 @@ import {
   subscribeProgress,
 } from "@/lib/progress/storage";
 import { extractMissedCardIds, shouldShowRetryMissed } from "./sessionSummary";
-import { useCardNotes } from "./useCardNotes";
-import { useDeckActions } from "./useDeckActions";
+import { useCardNotes, useNotesSnapshot } from "./useCardNotes";
 import { useDeckBackup } from "./useDeckBackup";
 import { useDeckCardView } from "./useDeckCardView";
 import { useDeckFilters } from "./useDeckFilters";
 import { useDeckKeyboardShortcuts } from "./useDeckKeyboardShortcuts";
+import { useDeckPassActions } from "./useDeckPassActions";
 import { useDeckSession } from "./useDeckSession";
 import { useDeckTriage } from "./useDeckTriage";
 import { useStudyStreak } from "./useStudyStreak";
@@ -29,7 +29,7 @@ export interface UseConceptDeckOptions {
 }
 
 /**
- * Manages study deck filtering, sprint slicing, missed-card replay, localStorage progress sync,
+ * Manages study deck filtering, sprint slicing, missed-card replay, localStorage progress/notes sync,
  * session summary, pass shuffling, swipe motion values, 1-step undo snapshots, bookmarking,
  * direct card jumping, and global keyboard shortcuts.
  */
@@ -44,6 +44,8 @@ export function useConceptDeck(
     getProgressSnapshot,
     getServerProgressSnapshot,
   );
+  // Subscribe once before filtering so Noted counts, queue filtering, and card editor share one store snapshot.
+  const notes = useNotesSnapshot();
   const { dailyStreak, recordTriage, restoreStreak } = useStudyStreak();
 
   const {
@@ -64,7 +66,7 @@ export function useConceptDeck(
     applyFilters,
     clearFilters,
     ...filterState
-  } = useDeckFilters(cards, progress);
+  } = useDeckFilters(cards, progress, notes);
   const {
     selectedTopic,
     selectedDifficulty,
@@ -103,7 +105,6 @@ export function useConceptDeck(
     handleReveal,
   } = useDeckCardView(filteredCards, isSessionComplete);
   const {
-    notes,
     activeCardNote,
     isNoteEditorOpen,
     noteEditorFocusSignal,
@@ -111,7 +112,16 @@ export function useConceptDeck(
     handleCloseNoteEditor,
     handleSaveNote,
     handleDeleteNote,
-  } = useCardNotes(isSessionComplete ? undefined : activeCard?.id, revealed);
+  } = useCardNotes({
+    notes,
+    activeCardId: isSessionComplete ? undefined : activeCard?.id,
+    revealed,
+    statusFilter,
+    filteredCount: filteredCards.length,
+    safeIndex,
+    lockSprintSlice,
+    resetCardView,
+  });
 
   const {
     undoSnapshot,
@@ -122,6 +132,7 @@ export function useConceptDeck(
   } = useDeckTriage({
     cards,
     progress,
+    notes,
     activeCard,
     filteredCards,
     availableCardCount,
@@ -198,16 +209,16 @@ export function useConceptDeck(
     handleRetryMissed,
     handleShufflePass,
     handleJumpToCard,
-  } = useDeckActions({
+  } = useDeckPassActions({
     weakestTopic,
     canStudyWeakestTopic,
     actionableMissedCardIds,
     sessionCompleteReason,
     setSelectedTopic,
     setSelectedDifficulty,
+    toggleStatusFilter,
     setPassSize,
     setRetryCardIds,
-    toggleStatusFilter,
     applyFilters,
     clearFilters,
     shuffleFilteredOrder,

@@ -91,6 +91,7 @@ describe("Extracted ConceptDeck sub-components", () => {
       reviewCount: 3,
       bookmarkedCount: 2,
       unseenCount: 4,
+      notedCount: 3,
       selectedTopic: "backend-apis" as const,
       selectedDifficulty: "intermediate" as const,
       statusFilter: "review" as const,
@@ -251,6 +252,21 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(mobileMasteredBtn).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(mobileMasteredBtn);
     expect(onStatusFilter).toHaveBeenLastCalledWith("mastered");
+
+    const desktopNotedBtn = within(desktop).getByRole("button", {
+      name: /Noted\s*3/i,
+    });
+    expect(desktopNotedBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(desktopNotedBtn);
+    expect(onStatusFilter).toHaveBeenLastCalledWith("noted");
+
+    const mobileNotedBtn = within(mobile).getByRole("button", {
+      name: "Noted (3)",
+    });
+    expect(mobileNotedBtn).toHaveAttribute("aria-pressed", "false");
+    expect(mobileNotedBtn.parentElement).toHaveClass("flex-wrap");
+    fireEvent.click(mobileNotedBtn);
+    expect(onStatusFilter).toHaveBeenLastCalledWith("noted");
   });
 
   it("hides Study weakest topic in DeckFiltersSidebar when solely selected or null, and wires SessionSummaryCard weakest CTA", () => {
@@ -1874,5 +1890,135 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(
       within(mobile).getByRole("button", { name: "Reset filters" }),
     ).toBeInTheDocument();
+  });
+
+  it("renders active Noted queue filter states, hides Reset progress when only notes exist, and keeps SSR Noted counts at 0", () => {
+    const noop = vi.fn();
+    const ssrMarkup = renderToString(
+      <>
+        <DeckFiltersSidebar
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={0}
+          reviewCount={0}
+          bookmarkedCount={0}
+          unseenCount={5}
+          notedCount={0}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="all"
+          weakestTopic={null}
+          canShuffle={true}
+          getTopicStats={() => ({ mastered: 0, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+          onShufflePass={noop}
+          onResetFilters={noop}
+          onResetProgress={noop}
+        />
+        <DeckMobileFilters
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={0}
+          reviewCount={0}
+          bookmarkedCount={0}
+          unseenCount={5}
+          notedCount={0}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="all"
+          weakestTopic={null}
+          canShuffle={true}
+          getTopicStats={() => ({ mastered: 0, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+          onShufflePass={noop}
+          onResetFilters={noop}
+          onResetProgress={noop}
+        />
+      </>,
+    );
+    expect(ssrMarkup).toContain("Noted (0)");
+    expect(ssrMarkup).toContain("<span>Noted</span>");
+
+    render(
+      <>
+        <DeckFiltersSidebar
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={0}
+          reviewCount={0}
+          bookmarkedCount={0}
+          unseenCount={5}
+          notedCount={2}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="noted"
+          weakestTopic={null}
+          canShuffle={true}
+          getTopicStats={() => ({ mastered: 0, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+          onShufflePass={noop}
+          onResetFilters={noop}
+          onResetProgress={noop}
+        />
+        <DeckMobileFilters
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={0}
+          reviewCount={0}
+          bookmarkedCount={0}
+          unseenCount={5}
+          notedCount={2}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="noted"
+          weakestTopic={null}
+          canShuffle={true}
+          getTopicStats={() => ({ mastered: 0, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+          onShufflePass={noop}
+          onResetFilters={noop}
+          onResetProgress={noop}
+        />
+      </>,
+    );
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const desktopNotedBtn = within(desktop).getByRole("button", {
+      name: /Noted\s*2/i,
+    });
+    expect(desktopNotedBtn).toHaveAttribute("aria-pressed", "true");
+    expect(desktopNotedBtn).toHaveClass("bg-accent");
+    // Reset filters is shown because statusFilter === "noted", while Reset progress stays hidden (0 progress).
+    expect(
+      within(desktop).getByRole("button", { name: "Reset filters" }),
+    ).toBeInTheDocument();
+    expect(
+      within(desktop).queryByRole("button", { name: "Reset progress" }),
+    ).not.toBeInTheDocument();
+
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+    const mobileNotedBtn = within(mobile).getByRole("button", {
+      name: "Noted (2)",
+    });
+    expect(mobileNotedBtn).toHaveAttribute("aria-pressed", "true");
+    expect(mobileNotedBtn).toHaveClass("bg-accent");
+    expect(mobileNotedBtn.parentElement).toHaveClass("flex-wrap");
+    expect(
+      within(mobile).queryByRole("button", { name: "Reset progress" }),
+    ).not.toBeInTheDocument();
   });
 });

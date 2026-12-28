@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
+import { EMPTY_NOTES, type NotesMap } from "@/lib/notes/storage";
 import {
   markCardStatus,
   saveProgress,
@@ -27,6 +28,7 @@ import type { DeckFilterPatch } from "./useDeckFilters";
 export interface UseDeckTriageOptions {
   cards: readonly Card[];
   progress: ProgressState;
+  notes?: NotesMap;
   activeCard: Card | undefined;
   filteredCards: readonly Card[];
   availableCardCount: number;
@@ -61,6 +63,7 @@ export interface UseDeckTriageOptions {
 export function useDeckTriage({
   cards,
   progress,
+  notes = EMPTY_NOTES,
   activeCard,
   filteredCards,
   availableCardCount,
@@ -199,11 +202,12 @@ export function useDeckTriage({
   const handleUndo = useCallback(() => {
     if (!undoSnapshot) return;
     playSound("tick");
-    // Merge snapshot triage sets with live bookmarkedIds and clamp index for shrunk bookmark/sprint filters.
+    // Merge snapshot triage sets with live bookmarkedIds and notes to clamp index for shrunk filters.
     const { restoredProgress, clampedIndex } = resolveRestoredUndo(
       cards,
       undoSnapshot,
       progress.bookmarkedIds,
+      notes,
     );
 
     saveProgress(restoredProgress);
@@ -223,6 +227,7 @@ export function useDeckTriage({
   }, [
     applyFilters,
     cards,
+    notes,
     progress.bookmarkedIds,
     restoreCardView,
     restoreSession,

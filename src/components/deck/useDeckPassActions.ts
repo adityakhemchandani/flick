@@ -4,24 +4,28 @@ import { useCallback } from "react";
 import type { Difficulty, Topic } from "@/lib/cards/schema";
 import { EMPTY_PROGRESS, saveProgress } from "@/lib/progress/storage";
 import { playSound } from "@/lib/sound";
-import type { PassSize, SessionCompleteReason, StatusFilter } from "./constants";
+import type {
+  PassSize,
+  SessionCompleteReason,
+  StatusFilter,
+} from "./constants";
 import type { CardJumpTarget } from "./filterDeckCards";
 import type { DeckFilterPatch } from "./useDeckFilters";
 
 /**
- * Dependencies required to coordinate pass-level deck navigation, filter updates,
- * missed-card replay, progress resets, shuffling, and Quick Search jumps.
+ * Inputs for coordinating filter changes, missed-card replay, pass restarts, shuffles,
+ * progress resets, and Quick Search card jumps.
  */
-export interface UseDeckActionsOptions {
+export interface UseDeckPassActionsOptions {
   weakestTopic: Topic | null;
   canStudyWeakestTopic: boolean;
   actionableMissedCardIds: readonly string[];
   sessionCompleteReason: SessionCompleteReason | null;
   setSelectedTopic: (topic: Topic | "all") => void;
   setSelectedDifficulty: (difficulty: Difficulty | "all") => void;
+  toggleStatusFilter: (next: StatusFilter) => void;
   setPassSize: (size: PassSize) => void;
   setRetryCardIds: (ids: readonly string[] | null) => void;
-  toggleStatusFilter: (next: StatusFilter) => void;
   applyFilters: (patch: DeckFilterPatch) => void;
   clearFilters: () => void;
   shuffleFilteredOrder: () => boolean;
@@ -37,19 +41,20 @@ export interface UseDeckActionsOptions {
 }
 
 /**
- * Groups pass-restarting deck actions (filter/sprint switching, missed-card retry replay,
- * progress reset, weakest-topic focus, review-queue jump, shuffle, and Quick Search jumps).
+ * Encapsulates filter/pass transitions (topic, difficulty, queue, sprint size, missed-card retry,
+ * shuffle, weakest topic, review queue, progress reset, and Quick Search card jumps) with
+ * consistent session/card-view resets and `"tick"` SFX feedback.
  */
-export function useDeckActions({
+export function useDeckPassActions({
   weakestTopic,
   canStudyWeakestTopic,
   actionableMissedCardIds,
   sessionCompleteReason,
   setSelectedTopic,
   setSelectedDifficulty,
+  toggleStatusFilter,
   setPassSize,
   setRetryCardIds,
-  toggleStatusFilter,
   applyFilters,
   clearFilters,
   shuffleFilteredOrder,
@@ -59,7 +64,7 @@ export function useDeckActions({
   resetCardView,
   clearUndoSnapshot,
   dismissBackupNotice,
-}: UseDeckActionsOptions) {
+}: UseDeckPassActionsOptions) {
   const restartPass = useCallback(() => {
     resetSession();
     resetCardView();
