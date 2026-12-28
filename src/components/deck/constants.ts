@@ -125,6 +125,7 @@ export interface UndoSnapshot {
   selectedTopic: Topic | "all";
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
+  retryCardIds?: readonly string[] | null;
 }
 
 /**

@@ -2556,6 +2556,238 @@ describe("ConceptDeck", () => {
     }
   });
 
+  it("retries missed cards from SessionSummaryCard without pulling unrelated review cards, hides redundant Retry missed in full review queue, and resets cleanly", () => {
+    const fourCards = [
+      ...TEST_CARDS,
+      CAP_CARD,
+      {
+        ...TEST_CARDS[0],
+        id: "card-web-2",
+        title: "HTTP Caching",
+      },
+    ];
+
+    // Seed card-cap in global reviewIds before starting a Backend & APIs topic pass
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: [],
+        reviewIds: ["card-cap"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    render(<ConceptDeck cards={fourCards} />);
+
+    const sidebar = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+
+    // Narrow to Backend & APIs (2 cards: Idempotent HTTP Methods, HTTP Caching)
+    fireEvent.click(
+      within(sidebar).getByRole("button", { name: /Backend & APIs/i }),
+    );
+    const firstCard = getCardArticle("Idempotent HTTP Methods");
+    fireEvent.click(
+      within(firstCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(
+      within(firstCard).getByRole("button", { name: /Review again/i }),
+    );
+
+    const secondCard = getCardArticle("HTTP Caching");
+    fireEvent.click(
+      within(secondCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(
+      within(secondCard).getByRole("button", { name: /Got it/i }),
+    );
+
+    // SessionSummaryCard offers BOTH Retry missed (1) and Study review queue (2)
+    const summary = screen.getByRole("article", { name: "Session complete" });
+    const retryBtn = within(summary).getByRole("button", {
+      name: "Retry missed (1)",
+    });
+    expect(
+      within(summary).getByRole("button", { name: "Study review queue (2)" }),
+    ).toBeInTheDocument();
+
+    // Clicking Retry missed (1) replays ONLY Idempotent HTTP Methods (1 / 1, attribution intact)
+    fireEvent.click(retryBtn);
+    const retryArticle = getCardArticle("Idempotent HTTP Methods");
+    expect(within(retryArticle).getByText("1 / 1")).toBeInTheDocument();
+    expect(
+      within(retryArticle).getByRole("link", {
+        name: /MDN Web Docs — Idempotent/i,
+      }),
+    ).toHaveAttribute("href", TEST_CARDS[0].sourceUrl);
+    expect(
+      within(sidebar).getByRole("button", { name: "Reset filters" }),
+    ).toBeInTheDocument();
+
+    // Master it -> summary omits Retry missed and still offers Study review queue (1) for card-cap
+    fireEvent.click(
+      within(retryArticle).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(
+      within(retryArticle).getByRole("button", { name: /Got it/i }),
+    );
+    const retrySummary = screen.getByRole("article", {
+      name: "Session complete",
+    });
+    expect(
+      within(retrySummary).queryByRole("button", { name: /Retry missed/i }),
+    ).not.toBeInTheDocument();
+
+    // Switching to full unfiltered Study review queue (1) and marking Review again suppresses duplicate Retry missed
+    fireEvent.click(
+      within(retrySummary).getByRole("button", {
+        name: "Study review queue (1)",
+      }),
+    );
+    const capArticle = getCardArticle("CAP Theorem");
+    fireEvent.click(
+      within(capArticle).getByRole("button", { name: "Reveal explanation" }),
+    );
+    fireEvent.click(
+      within(capArticle).getByRole("button", { name: /Review again/i }),
+    );
+    const reviewSummary = screen.getByRole("article", {
+      name: "Session complete",
+    });
+    expect(
+      within(reviewSummary).getByRole("button", {
+        name: "Study review queue (1)",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(reviewSummary).queryByRole("button", { name: /Retry missed/i }),
+    ).not.toBeInTheDocument();
+
+    // Reset filters returns cleanly to the full 4-card deck
+    fireEvent.click(
+      within(reviewSummary).getByRole("button", { name: "Reset filters" }),
+    );
+    expect(screen.getByText("1 / 4")).toBeInTheDocument();
+  });
+
+  it("hydrates deterministically with EMPTY_PROGRESS and replays missed 5-card sprint cards with Shuffle (S), Undo (Z), and mobile Reset filters", () => {
+    const sixCards = [
+      ...TEST_CARDS,
+      CAP_CARD,
+      { ...TEST_CARDS[0], id: "card-web-2", title: "HTTP Caching" },
+      { ...TEST_CARDS[1], id: "card-db-2", title: "B-Tree Indexes" },
+      { ...CAP_CARD, id: "card-cap-2", title: "Raft Consensus" },
+    ];
+
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: [],
+        reviewIds: ["card-cap-2"],
+        bookmarkedIds: [],
+      }),
+    );
+
+    // SSR renders deterministic EMPTY_PROGRESS without Retry missed or Reset filters
+    const serverHtml = renderToString(<ConceptDeck cards={sixCards} />);
+    expect(serverHtml).toContain("Idempotent HTTP Methods");
+    expect(serverHtml).not.toContain("Retry missed");
+    expect(serverHtml).not.toContain("Reset filters");
+
+    const container = document.createElement("div");
+    container.innerHTML = serverHtml;
+    document.body.appendChild(container);
+    expect(within(container).getByText("1 / 6")).toBeInTheDocument();
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(container, <ConceptDeck cards={sixCards} />);
+      });
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      const mobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "5-card sprint" }),
+      );
+      expect(within(container).getByText("1 / 5")).toBeInTheDocument();
+
+      // Triage 5-card sprint via keyboard: 2 Needs review ("1"), 3 Got it ("2")
+      for (let i = 0; i < 5; i++) {
+        fireEvent.keyDown(window, { code: "Space", key: " " });
+        fireEvent.keyDown(window, { key: i < 2 ? "1" : "2" });
+      }
+
+      const summary = within(container).getByRole("article", {
+        name: "Session complete",
+      });
+      expect(within(summary).getByText("5-card sprint")).toBeInTheDocument();
+      const retryBtn = within(summary).getByRole("button", {
+        name: "Retry missed (2)",
+      });
+      expect(
+        within(summary).getByRole("button", { name: "Next sprint (5)" }),
+      ).toBeInTheDocument();
+
+      // Clicking Retry missed (2) exits sprint cap to All cards and scopes deck to 2 missed cards
+      fireEvent.click(retryBtn);
+      expect(within(container).getByText("1 / 2")).toBeInTheDocument();
+      expect(
+        within(mobile).getByRole("button", { name: "All cards" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(
+        within(mobile).getByRole("button", { name: "Reset filters" }),
+      ).toBeInTheDocument();
+
+      // Shuffle pass (S) swaps the 2 cards deterministically (AnimatePresence keeps exiting 1/2 briefly)
+      const mainRegion = within(container).getByRole("main");
+      const firstTitleBeforeShuffle = within(
+        within(mainRegion).getAllByRole("article").at(-1)!,
+      ).getByRole("heading", { level: 2 }).textContent;
+      fireEvent.keyDown(window, { key: "s" });
+      expect(
+        within(mainRegion).getAllByText("1 / 2").length,
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        within(within(mainRegion).getAllByRole("article").at(-1)!).getByRole(
+          "heading",
+          { level: 2 },
+        ).textContent,
+      ).not.toBe(firstTitleBeforeShuffle);
+
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      fireEvent.keyDown(window, { key: "2" });
+      expect(within(container).getByText("2 / 2")).toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: "z" });
+      expect(
+        within(container).getAllByText("1 / 2").length,
+      ).toBeGreaterThanOrEqual(1);
+
+      // Mobile Reset filters returns cleanly to the full 6-card deck
+      fireEvent.click(
+        within(mobile).getByRole("button", { name: "Reset filters" }),
+      );
+      expect(
+        within(container).getAllByText("1 / 6").length,
+      ).toBeGreaterThanOrEqual(1);
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      randomSpy.mockRestore();
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
   it("supports end-to-end Noted queue filtering across desktop and mobile with deterministic SSR, Quick Search reset, and delete-to-empty recovery", async () => {
     const threeCards = [...TEST_CARDS, CAP_CARD];
     const consoleErrorSpy = vi

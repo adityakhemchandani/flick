@@ -28,6 +28,7 @@ export interface DeckFilterPatch {
   statusFilter: StatusFilter;
   passSize?: PassSize;
   sprintCardIds?: readonly string[] | null;
+  retryCardIds?: readonly string[] | null;
 }
 
 /**
@@ -54,6 +55,10 @@ export function useDeckFilters(
   const [sessionOrderIds, setSessionOrderIds] = useState<
     readonly string[] | null
   >(null);
+  // Null during SSR and normal passes; populated only when retrying missed cards from SessionSummaryCard.
+  const [retryCardIds, setRetryCardIds] = useState<readonly string[] | null>(
+    null,
+  );
 
   // Derive topic list from static cards so sidebar topic buttons stay in a stable order.
   const topics = Array.from(new Set(cards.map((card) => card.topic)));
@@ -68,6 +73,7 @@ export function useDeckFilters(
     statusFilter,
     progress,
     notes,
+    retryCardIds,
   });
   const filteredCards = applySprintSlice(
     baseFilteredCards,
@@ -81,11 +87,13 @@ export function useDeckFilters(
       : Math.min(passSize, availableCardCount);
   const peekCount = Math.min(3, Math.max(0, filteredCards.length - 1));
   const canShuffle = filteredCards.length > 1;
+  const isRetryPass = retryCardIds !== null;
   const hasActiveFilters =
     selectedTopic !== "all" ||
     selectedDifficulty !== "all" ||
     statusFilter !== "all" ||
-    passSize !== "all";
+    passSize !== "all" ||
+    isRetryPass;
   // Intersect persisted IDs and notes with active cards so stale localStorage entries cannot inflate counts or badges.
   const {
     masteredCount,
@@ -104,7 +112,8 @@ export function useDeckFilters(
     !(
       selectedTopic === weakestTopic &&
       selectedDifficulty === "all" &&
-      statusFilter === "all"
+      statusFilter === "all" &&
+      !isRetryPass
     );
 
   const applyFilters = useCallback((patch: DeckFilterPatch) => {
@@ -117,6 +126,9 @@ export function useDeckFilters(
     if (patch.sprintCardIds !== undefined) {
       setSprintCardIds(patch.sprintCardIds);
     }
+    if (patch.retryCardIds !== undefined) {
+      setRetryCardIds(patch.retryCardIds);
+    }
   }, []);
 
   const clearFilters = useCallback(() => {
@@ -125,6 +137,7 @@ export function useDeckFilters(
     setStatusFilter("all");
     setPassSize("all");
     setSprintCardIds(null);
+    setRetryCardIds(null);
   }, []);
 
   const toggleStatusFilter = useCallback((next: StatusFilter) => {
@@ -164,7 +177,14 @@ export function useDeckFilters(
       resolveDeckJump(
         cards,
         filteredCards,
-        { selectedTopic, selectedDifficulty, statusFilter, progress, notes },
+        {
+          selectedTopic,
+          selectedDifficulty,
+          statusFilter,
+          progress,
+          notes,
+          retryCardIds,
+        },
         isSessionComplete,
         cardId,
         passSize,
@@ -175,6 +195,7 @@ export function useDeckFilters(
       notes,
       passSize,
       progress,
+      retryCardIds,
       selectedDifficulty,
       selectedTopic,
       statusFilter,
@@ -190,6 +211,8 @@ export function useDeckFilters(
     statusFilter,
     passSize,
     sprintCardIds,
+    retryCardIds,
+    isRetryPass,
     sessionOrderIds,
     topics,
     filteredCards,
@@ -209,6 +232,7 @@ export function useDeckFilters(
     setSelectedTopic,
     setSelectedDifficulty,
     setPassSize,
+    setRetryCardIds,
     setSessionOrderIds,
     unlockPassOrder,
     lockSprintSlice,

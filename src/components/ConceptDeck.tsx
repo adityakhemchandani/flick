@@ -44,6 +44,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     selectedDifficulty,
     statusFilter,
     passSize,
+    isRetryPass,
+    actionableMissedCardIds,
     revealed,
     revealFocusSignal,
     undoSnapshot,
@@ -91,6 +93,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     handleStudyReviewQueue,
     handleStudyWeakestTopic,
     handleStudyAgain,
+    handleRetryMissed,
     handleShufflePass,
     handleJumpToCard,
     handleStep,
@@ -145,6 +148,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             selectedDifficulty={selectedDifficulty}
             statusFilter={statusFilter}
             passSize={passSize}
+            hasRetryFilter={isRetryPass}
             weakestTopic={actionableWeakestTopic}
             canShuffle={canShuffle}
             getTopicStats={getTopicStats}
@@ -177,6 +181,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               selectedDifficulty={selectedDifficulty}
               statusFilter={statusFilter}
               passSize={passSize}
+              hasRetryFilter={isRetryPass}
               weakestTopic={actionableWeakestTopic}
               canShuffle={canShuffle}
               getTopicStats={getTopicStats}
@@ -203,6 +208,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                 <SessionSummaryCard
                   summary={sessionSummary}
                   dailyStreak={dailyStreak}
+                  missedCardIds={actionableMissedCardIds}
                   reviewQueueCount={reviewCount}
                   weakestTopic={actionableWeakestTopic}
                   hasActiveFilters={hasActiveFilters}
@@ -210,6 +216,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                   canStudyAgain={availableCardCount > 0}
                   passSize={passSize}
                   nextSprintCount={nextSprintCount}
+                  onRetryMissed={handleRetryMissed}
                   onStudyReviewQueue={handleStudyReviewQueue}
                   onStudyWeakestTopic={handleStudyWeakestTopic}
                   onStudyAgain={handleStudyAgain}

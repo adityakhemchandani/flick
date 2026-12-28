@@ -4,24 +4,18 @@ import {
   Check,
   CheckCircle2,
   Flame,
-  Play,
   RotateCcw,
   Sparkles,
-  Target,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import type { Topic } from "@/lib/cards/schema";
 import type { ProgressBackupParseResult } from "@/lib/progress/backup";
 import type { DailyStreakSummary } from "@/lib/streak/storage";
-import {
-  TOPIC_LABELS,
-  type PassSize,
-  type SessionSummary,
-} from "./constants";
+import type { PassSize, SessionSummary } from "./constants";
 import { ProgressBackupControl } from "./ProgressBackupControl";
 import { ResetProgressControl } from "./ResetProgressControl";
+import { SessionSummaryActions } from "./SessionSummaryActions";
 
 /**
  * Props for the session completion summary card rendered when a deck pass
@@ -30,6 +24,7 @@ import { ResetProgressControl } from "./ResetProgressControl";
 export interface SessionSummaryCardProps {
   summary: SessionSummary;
   dailyStreak?: DailyStreakSummary;
+  missedCardIds?: readonly string[];
   reviewQueueCount: number;
   weakestTopic: Topic | null;
   hasActiveFilters: boolean;
@@ -37,6 +32,7 @@ export interface SessionSummaryCardProps {
   canStudyAgain: boolean;
   passSize?: PassSize;
   nextSprintCount?: number;
+  onRetryMissed?: () => void;
   onStudyReviewQueue: () => void;
   onStudyWeakestTopic: () => void;
   onStudyAgain: () => void;
@@ -54,6 +50,7 @@ export interface SessionSummaryCardProps {
 export function SessionSummaryCard({
   summary,
   dailyStreak,
+  missedCardIds = [],
   reviewQueueCount,
   weakestTopic,
   hasActiveFilters,
@@ -61,6 +58,7 @@ export function SessionSummaryCard({
   canStudyAgain,
   passSize = "all",
   nextSprintCount,
+  onRetryMissed,
   onStudyReviewQueue,
   onStudyWeakestTopic,
   onStudyAgain,
@@ -190,59 +188,20 @@ export function SessionSummaryCard({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2.5 pt-1">
-        {reviewQueueCount > 0 && (
-          <Button
-            variant="primary"
-            size="md"
-            onClick={onStudyReviewQueue}
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            Study review queue ({reviewQueueCount})
-          </Button>
-        )}
-
-        {weakestTopic && (
-          <Button
-            variant={reviewQueueCount > 0 ? "secondary" : "primary"}
-            size="md"
-            onClick={onStudyWeakestTopic}
-          >
-            <Target className="h-4 w-4" aria-hidden="true" />
-            Study weakest: {TOPIC_LABELS[weakestTopic]}
-          </Button>
-        )}
-
-        {canStudyAgain && (
-          <Button
-            variant={
-              reviewQueueCount > 0 || weakestTopic ? "secondary" : "primary"
-            }
-            size="md"
-            onClick={onStudyAgain}
-          >
-            <Play className="h-4 w-4" aria-hidden="true" />
-            {passSize === "all"
-              ? "Study again"
-              : `Next sprint (${nextSprintCount ?? passSize})`}
-          </Button>
-        )}
-
-        {hasActiveFilters && (
-          <Button
-            variant={
-              reviewQueueCount === 0 && !weakestTopic && !canStudyAgain
-                ? "primary"
-                : "secondary"
-            }
-            size="md"
-            onClick={onResetFilters}
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            Reset filters
-          </Button>
-        )}
-      </div>
+      <SessionSummaryActions
+        missedCardIds={missedCardIds}
+        reviewQueueCount={reviewQueueCount}
+        weakestTopic={weakestTopic}
+        hasActiveFilters={hasActiveFilters}
+        canStudyAgain={canStudyAgain}
+        passSize={passSize}
+        nextSprintCount={nextSprintCount}
+        onRetryMissed={onRetryMissed}
+        onStudyReviewQueue={onStudyReviewQueue}
+        onStudyWeakestTopic={onStudyWeakestTopic}
+        onStudyAgain={onStudyAgain}
+        onResetFilters={onResetFilters}
+      />
 
       {((onExportBackup && onImportBackup) ||
         (hasProgress && onResetProgress)) && (

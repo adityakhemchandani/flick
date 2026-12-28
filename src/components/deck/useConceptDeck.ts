@@ -7,6 +7,7 @@ import {
   getServerProgressSnapshot,
   subscribeProgress,
 } from "@/lib/progress/storage";
+import { extractMissedCardIds, shouldShowRetryMissed } from "./sessionSummary";
 import { useCardNotes, useNotesSnapshot } from "./useCardNotes";
 import { useDeckBackup } from "./useDeckBackup";
 import { useDeckCardView } from "./useDeckCardView";
@@ -28,9 +29,9 @@ export interface UseConceptDeckOptions {
 }
 
 /**
- * Manages study deck filtering, sprint slicing, localStorage progress/notes sync, session summary,
- * pass shuffling, swipe motion values, 1-step undo snapshots, bookmarking, direct card jumping,
- * and global keyboard shortcuts.
+ * Manages study deck filtering, sprint slicing, missed-card replay, localStorage progress/notes sync,
+ * session summary, pass shuffling, swipe motion values, 1-step undo snapshots, bookmarking,
+ * direct card jumping, and global keyboard shortcuts.
  */
 export function useConceptDeck(
   cards: readonly Card[],
@@ -50,9 +51,11 @@ export function useConceptDeck(
   const {
     sessionOrderIds,
     sprintCardIds,
+    retryCardIds,
     setSelectedTopic,
     setSelectedDifficulty,
     setPassSize,
+    setRetryCardIds,
     setSessionOrderIds,
     unlockPassOrder,
     lockSprintSlice,
@@ -69,8 +72,10 @@ export function useConceptDeck(
     selectedDifficulty,
     statusFilter,
     passSize,
+    isRetryPass,
     filteredCards,
     availableCardCount,
+    reviewCount,
     weakestTopic,
     canStudyWeakestTopic,
     canShuffle,
@@ -138,6 +143,7 @@ export function useConceptDeck(
     statusFilter,
     passSize,
     sprintCardIds,
+    retryCardIds,
     sessionOrderIds,
     sessionTriage,
     recordTriage,
@@ -154,11 +160,30 @@ export function useConceptDeck(
     handleStep,
   });
 
+  // Derive missed card IDs from the completed pass during render (empty on SSR) and suppress
+  // Retry missed when it would identically duplicate Study review queue.
+  const missedCardIds = isSessionComplete
+    ? extractMissedCardIds(sessionTriage, cards)
+    : [];
+  const actionableMissedCardIds = shouldShowRetryMissed({
+    missedCardIds,
+    reviewQueueCount: reviewCount,
+    selectedTopic,
+    selectedDifficulty,
+    statusFilter,
+    passSize,
+    isRetryPass,
+  })
+    ? missedCardIds
+    : [];
+
   const handleBackupRestored = useCallback(() => {
+    // Exit any ephemeral missed-card replay pass when restoring external backup state.
+    setRetryCardIds(null);
     clearUndoSnapshot();
     resetSession();
     resetCardView();
-  }, [clearUndoSnapshot, resetCardView, resetSession]);
+  }, [clearUndoSnapshot, resetCardView, resetSession, setRetryCardIds]);
 
   const {
     backupImportNotice,
@@ -181,16 +206,19 @@ export function useConceptDeck(
     handleStudyReviewQueue,
     handleStudyWeakestTopic,
     handleStudyAgain,
+    handleRetryMissed,
     handleShufflePass,
     handleJumpToCard,
   } = useDeckPassActions({
     weakestTopic,
     canStudyWeakestTopic,
+    actionableMissedCardIds,
     sessionCompleteReason,
     setSelectedTopic,
     setSelectedDifficulty,
     toggleStatusFilter,
     setPassSize,
+    setRetryCardIds,
     applyFilters,
     clearFilters,
     shuffleFilteredOrder,
@@ -232,14 +260,16 @@ export function useConceptDeck(
   );
 
   return {
-    ...filterState, sprintCardIds, revealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
+    ...filterState, sprintCardIds, retryCardIds, missedCardIds, actionableMissedCardIds,
+    revealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
     progress, notes, activeCardNote, isNoteEditorOpen, noteEditorFocusSignal,
     dailyStreak, safeIndex, activeCard, isBookmarked, isMastered, isReview,
     isSessionComplete, sessionSummary, backupImportNotice, dismissBackupNotice,
     handleTopicChange, handleDifficultyChange, handleStatusFilter, handlePassSizeChange,
     handleResetFilters, handleResetProgress, handleExportBackup, handleImportBackup,
-    handleStudyReviewQueue, handleStudyWeakestTopic, handleStudyAgain, handleShufflePass,
-    handleJumpToCard, handleStep, handleMark, handleBookmark, handleOpenNoteEditor,
-    handleCloseNoteEditor, handleSaveNote, handleDeleteNote, handleUndo, handleReveal,
+    handleStudyReviewQueue, handleStudyWeakestTopic, handleStudyAgain, handleRetryMissed,
+    handleShufflePass, handleJumpToCard, handleStep, handleMark, handleBookmark,
+    handleOpenNoteEditor, handleCloseNoteEditor, handleSaveNote, handleDeleteNote,
+    handleUndo, handleReveal,
   };
 }

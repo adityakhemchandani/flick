@@ -13,16 +13,19 @@ import type { CardJumpTarget } from "./filterDeckCards";
 import type { DeckFilterPatch } from "./useDeckFilters";
 
 /**
- * Inputs for coordinating filter changes, pass restarts, shuffles, progress resets, and card jumps.
+ * Inputs for coordinating filter changes, missed-card replay, pass restarts, shuffles,
+ * progress resets, and Quick Search card jumps.
  */
 export interface UseDeckPassActionsOptions {
   weakestTopic: Topic | null;
   canStudyWeakestTopic: boolean;
+  actionableMissedCardIds: readonly string[];
   sessionCompleteReason: SessionCompleteReason | null;
   setSelectedTopic: (topic: Topic | "all") => void;
   setSelectedDifficulty: (difficulty: Difficulty | "all") => void;
   toggleStatusFilter: (next: StatusFilter) => void;
   setPassSize: (size: PassSize) => void;
+  setRetryCardIds: (ids: readonly string[] | null) => void;
   applyFilters: (patch: DeckFilterPatch) => void;
   clearFilters: () => void;
   shuffleFilteredOrder: () => boolean;
@@ -38,18 +41,20 @@ export interface UseDeckPassActionsOptions {
 }
 
 /**
- * Encapsulates filter/pass transitions (topic, difficulty, queue, sprint size, shuffle,
- * weakest topic, review queue, progress reset, and Quick Search card jumps) with consistent
- * session/card-view resets and `"tick"` SFX feedback.
+ * Encapsulates filter/pass transitions (topic, difficulty, queue, sprint size, missed-card retry,
+ * shuffle, weakest topic, review queue, progress reset, and Quick Search card jumps) with
+ * consistent session/card-view resets and `"tick"` SFX feedback.
  */
 export function useDeckPassActions({
   weakestTopic,
   canStudyWeakestTopic,
+  actionableMissedCardIds,
   sessionCompleteReason,
   setSelectedTopic,
   setSelectedDifficulty,
   toggleStatusFilter,
   setPassSize,
+  setRetryCardIds,
   applyFilters,
   clearFilters,
   shuffleFilteredOrder,
@@ -66,21 +71,25 @@ export function useDeckPassActions({
   }, [resetCardView, resetSession]);
 
   const handleTopicChange = (topic: Topic | "all") => {
+    setRetryCardIds(null);
     setSelectedTopic(topic);
     restartPass();
   };
 
   const handleDifficultyChange = (difficulty: Difficulty | "all") => {
+    setRetryCardIds(null);
     setSelectedDifficulty(difficulty);
     restartPass();
   };
 
   const handleStatusFilter = (next: StatusFilter) => {
+    setRetryCardIds(null);
     toggleStatusFilter(next);
     restartPass();
   };
 
   const handlePassSizeChange = (nextSize: PassSize) => {
+    setRetryCardIds(null);
     setPassSize(nextSize);
     restartPass();
   };
@@ -101,11 +110,12 @@ export function useDeckPassActions({
   }, [clearFilters, clearUndoSnapshot, dismissBackupNotice, restartPass]);
 
   const handleStudyReviewQueue = useCallback(() => {
-    // Clear topic/difficulty narrowing so every card in progress.reviewIds is immediately reachable.
+    // Clear topic/difficulty/retry narrowing so every card in progress.reviewIds is immediately reachable.
     applyFilters({
       selectedTopic: "all",
       selectedDifficulty: "all",
       statusFilter: "review",
+      retryCardIds: null,
     });
     restartPass();
     playSound("tick");
@@ -113,11 +123,12 @@ export function useDeckPassActions({
 
   const handleStudyWeakestTopic = useCallback(() => {
     if (!weakestTopic || !canStudyWeakestTopic) return;
-    // Reset difficulty and queue filters so every card in the weakest topic is immediately reachable.
+    // Reset difficulty, queue, and retry filters so every card in the weakest topic is immediately reachable.
     applyFilters({
       selectedTopic: weakestTopic,
       selectedDifficulty: "all",
       statusFilter: "all",
+      retryCardIds: null,
     });
     restartPass();
     playSound("tick");
@@ -128,6 +139,22 @@ export function useDeckPassActions({
     restartPass();
     playSound("tick");
   }, [restartPass]);
+
+  const handleRetryMissed = useCallback(() => {
+    if (actionableMissedCardIds.length === 0) return;
+    // Scope the fresh pass strictly to the cards marked "review" in the just-completed pass,
+    // clearing queue-isolating filters (e.g. unseen/mastered) and sprint caps so every missed card is reachable.
+    applyFilters({
+      selectedTopic: "all",
+      selectedDifficulty: "all",
+      statusFilter: "all",
+      passSize: "all",
+      sprintCardIds: null,
+      retryCardIds: actionableMissedCardIds,
+    });
+    restartPass();
+    playSound("tick");
+  }, [actionableMissedCardIds, applyFilters, restartPass]);
 
   const handleShufflePass = useCallback(() => {
     if (!shuffleFilteredOrder()) return;
@@ -142,7 +169,7 @@ export function useDeckPassActions({
       const target = resolveJump(cardId, sessionCompleteReason !== null);
       if (!target) return;
       if (target.resetFilters) {
-        // Reset active filters and sprint size only when the target card is excluded from the current view.
+        // Reset active filters, retry subset, and sprint size only when the target card is excluded from the current view.
         clearFilters();
         resetSession();
       } else if (sessionCompleteReason) {
@@ -172,6 +199,7 @@ export function useDeckPassActions({
     handleStudyReviewQueue,
     handleStudyWeakestTopic,
     handleStudyAgain,
+    handleRetryMissed,
     handleShufflePass,
     handleJumpToCard,
   };

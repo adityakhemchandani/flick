@@ -1751,6 +1751,147 @@ describe("Extracted ConceptDeck sub-components", () => {
     ).toBeInTheDocument();
   });
 
+  it("renders Retry missed (N) in SessionSummaryCard, omits it when empty, and surfaces Reset in filters during a retry pass", () => {
+    const onRetryMissed = vi.fn();
+    const onResetFilters = vi.fn();
+    const summary = {
+      masteredCount: 3,
+      reviewCount: 2,
+      totalTriaged: 5,
+      reason: "deck-pass" as const,
+    };
+
+    // Deterministic SSR renders Retry missed (2) cleanly when missedCardIds is passed.
+    const ssrHtml = renderToString(
+      <SessionSummaryCard
+        summary={summary}
+        missedCardIds={["card-web", "card-db"]}
+        reviewQueueCount={4}
+        weakestTopic="backend-apis"
+        hasActiveFilters={false}
+        canStudyAgain={true}
+        onRetryMissed={onRetryMissed}
+        onStudyReviewQueue={vi.fn()}
+        onStudyWeakestTopic={vi.fn()}
+        onStudyAgain={vi.fn()}
+        onResetFilters={onResetFilters}
+      />,
+    );
+    expect(ssrHtml).toContain("Retry missed (2)");
+
+    const { rerender } = render(
+      <SessionSummaryCard
+        summary={summary}
+        missedCardIds={["card-web", "card-db"]}
+        reviewQueueCount={4}
+        weakestTopic="backend-apis"
+        hasActiveFilters={false}
+        canStudyAgain={true}
+        onRetryMissed={onRetryMissed}
+        onStudyReviewQueue={vi.fn()}
+        onStudyWeakestTopic={vi.fn()}
+        onStudyAgain={vi.fn()}
+        onResetFilters={onResetFilters}
+      />,
+    );
+
+    const retryBtn = screen.getByRole("button", { name: "Retry missed (2)" });
+    expect(retryBtn).toHaveClass("bg-accent");
+    expect(retryBtn.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    fireEvent.click(retryBtn);
+    expect(onRetryMissed).toHaveBeenCalledTimes(1);
+    const secondaryReviewBtn = screen.getByRole("button", {
+      name: "Study review queue (4)",
+    });
+    expect(secondaryReviewBtn).toHaveClass("bg-surface");
+
+    // Empty missedCardIds (or omitted onRetryMissed) omits Retry missed and promotes Study review queue to primary.
+    rerender(
+      <SessionSummaryCard
+        summary={summary}
+        missedCardIds={[]}
+        reviewQueueCount={4}
+        weakestTopic="backend-apis"
+        hasActiveFilters={false}
+        canStudyAgain={true}
+        onRetryMissed={onRetryMissed}
+        onStudyReviewQueue={vi.fn()}
+        onStudyWeakestTopic={vi.fn()}
+        onStudyAgain={vi.fn()}
+        onResetFilters={onResetFilters}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: /Retry missed/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Study review queue (4)" }),
+    ).toHaveClass("bg-accent");
+
+    rerender(
+      <SessionSummaryCard
+        summary={summary}
+        missedCardIds={["card-web"]}
+        reviewQueueCount={4}
+        weakestTopic="backend-apis"
+        hasActiveFilters={false}
+        canStudyAgain={true}
+        onStudyReviewQueue={vi.fn()}
+        onStudyWeakestTopic={vi.fn()}
+        onStudyAgain={vi.fn()}
+        onResetFilters={onResetFilters}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: /Retry missed/i }),
+    ).not.toBeInTheDocument();
+
+    // hasRetryFilter surfaces Reset filters in both desktop sidebar and mobile filters.
+    const sharedFilterProps = {
+      topics: ["backend-apis", "data-storage"] as const,
+      totalCards: 2,
+      masteredCount: 0,
+      reviewCount: 2,
+      bookmarkedCount: 0,
+      unseenCount: 0,
+      selectedTopic: "all" as const,
+      selectedDifficulty: "all" as const,
+      statusFilter: "all" as const,
+      hasRetryFilter: true,
+      weakestTopic: null,
+      canShuffle: true,
+      getTopicStats: () => ({ mastered: 0, total: 1 }),
+      onTopicChange: vi.fn(),
+      onDifficultyChange: vi.fn(),
+      onStatusFilter: vi.fn(),
+      onStudyWeakestTopic: vi.fn(),
+      onShufflePass: vi.fn(),
+      onResetFilters,
+      onResetProgress: vi.fn(),
+    };
+
+    render(
+      <>
+        <DeckFiltersSidebar {...sharedFilterProps} />
+        <DeckMobileFilters {...sharedFilterProps} />
+      </>,
+    );
+
+    const sidebar = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+    expect(
+      within(sidebar).getByRole("button", { name: "Reset filters" }),
+    ).toBeInTheDocument();
+    expect(
+      within(mobile).getByRole("button", { name: "Reset filters" }),
+    ).toBeInTheDocument();
+  });
+
   it("renders active Noted queue filter states, hides Reset progress when only notes exist, and keeps SSR Noted counts at 0", () => {
     const noop = vi.fn();
     const ssrMarkup = renderToString(

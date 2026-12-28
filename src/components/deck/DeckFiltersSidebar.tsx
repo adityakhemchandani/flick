@@ -30,6 +30,7 @@ export interface DeckFiltersSidebarProps {
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
   passSize?: PassSize;
+  hasRetryFilter?: boolean;
   weakestTopic: Topic | null;
   canShuffle: boolean;
   getTopicStats: (topic: Topic) => TopicStats;
@@ -61,6 +62,7 @@ export function DeckFiltersSidebar({
   selectedDifficulty,
   statusFilter,
   passSize = "all",
+  hasRetryFilter = false,
   weakestTopic,
   canShuffle,
   getTopicStats,
@@ -81,7 +83,8 @@ export function DeckFiltersSidebar({
     selectedTopic !== "all" ||
     selectedDifficulty !== "all" ||
     statusFilter !== "all" ||
-    passSize !== "all";
+    passSize !== "all" ||
+    hasRetryFilter;
   // Derive from active-card progress counts so SSR (EMPTY_PROGRESS) renders deterministically.
   const hasProgress =
     masteredCount > 0 || reviewCount > 0 || bookmarkedCount > 0;

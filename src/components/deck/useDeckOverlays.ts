@@ -11,6 +11,7 @@ export function useDeckOverlays() {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
 
   const handleOpenSearch = useCallback(() => {
+    // Keep overlays mutually exclusive so focus traps never stack.
     setIsShortcutsOpen(false);
     setIsSearchOpen(true);
   }, []);
