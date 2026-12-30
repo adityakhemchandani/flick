@@ -13,6 +13,10 @@ import {
   resetProgressCache,
 } from "@/lib/progress/storage";
 import {
+  BLIND_RECALL_STORAGE_KEY,
+  resetBlindRecallCache,
+} from "@/lib/recall/storage";
+import {
   SOUND_STORAGE_KEY,
   resetSoundPreferenceCache,
 } from "@/lib/sound/storage";
@@ -31,6 +35,7 @@ describe("useConceptDeck", () => {
     resetProgressCache();
     resetNotesCache();
     resetStreakCache();
+    resetBlindRecallCache();
     resetSoundPreferenceCache();
     resetThemeCache();
   });
@@ -2477,5 +2482,61 @@ describe("useConceptDeck", () => {
     expect(result.current.activeCard).toBeUndefined();
     expect(result.current.safeIndex).toBe(0);
     expect(result.current.revealed).toBe(false);
+  });
+
+  it("toggles and persists Blind recall via localStorage without being cleared by filter or progress resets", () => {
+    const playSpy = vi.spyOn(sfxModule, "playSound");
+    const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+
+    expect(result.current.blindRecall).toBe(false);
+
+    act(() => result.current.handleToggleBlindRecall());
+    expect(result.current.blindRecall).toBe(true);
+    expect(window.localStorage.getItem(BLIND_RECALL_STORAGE_KEY)).toBe(
+      "enabled",
+    );
+    expect(playSpy).toHaveBeenCalledWith("tick");
+
+    // Blind recall is a study-mode preference, so filter and progress resets preserve it.
+    act(() => result.current.handleTopicChange("backend-apis"));
+    act(() => result.current.handleResetFilters());
+    expect(result.current.blindRecall).toBe(true);
+
+    act(() => result.current.handleBookmark());
+    act(() => result.current.handleResetProgress());
+    expect(result.current.blindRecall).toBe(true);
+    expect(window.localStorage.getItem(BLIND_RECALL_STORAGE_KEY)).toBe(
+      "enabled",
+    );
+
+    // Backup imports restore progress/streak without overriding the local Blind recall study preference.
+    const backupJson = serializeProgressBackup(
+      {
+        masteredIds: [TEST_CARDS[0].id],
+        reviewIds: [],
+        bookmarkedIds: [],
+      },
+      {
+        lastActiveDate: getLocalDateString(),
+        todayCount: 1,
+        streakDays: 1,
+      },
+    );
+    act(() => {
+      const parsed = result.current.handleImportBackup(backupJson);
+      expect(parsed.ok).toBe(true);
+    });
+    expect(result.current.blindRecall).toBe(true);
+    expect(window.localStorage.getItem(BLIND_RECALL_STORAGE_KEY)).toBe(
+      "enabled",
+    );
+
+    act(() => result.current.handleToggleBlindRecall());
+    expect(result.current.blindRecall).toBe(false);
+    expect(window.localStorage.getItem(BLIND_RECALL_STORAGE_KEY)).toBe(
+      "disabled",
+    );
+
+    playSpy.mockRestore();
   });
 });

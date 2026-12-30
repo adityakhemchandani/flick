@@ -39,80 +39,17 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     handleToggleShortcuts,
   } = useDeckOverlays();
 
-  const {
-    selectedTopic,
-    selectedDifficulty,
-    statusFilter,
-    passSize,
-    isRetryPass,
-    actionableMissedCardIds,
-    revealed,
-    revealFocusSignal,
-    undoSnapshot,
-    dragX,
-    nextCardScale,
-    progress,
-    notes,
-    activeCardNote,
-    isNoteEditorOpen,
-    noteEditorFocusSignal,
-    dailyStreak,
-    masteredCount,
-    reviewCount,
-    bookmarkedCount,
-    unseenCount,
-    notedCount,
-    weakestTopic,
-    canStudyWeakestTopic,
-    topics,
-    filteredCards,
-    availableCardCount,
-    nextSprintCount,
-    safeIndex,
-    activeCard,
-    isBookmarked,
-    isMastered,
-    isReview,
-    isSessionComplete,
-    sessionSummary,
-    backupImportNotice,
-    dismissBackupNotice,
-    hasActiveFilters,
-    hasProgress,
-    canShuffle,
-    peekCount,
-    getTopicStats,
-    handleTopicChange,
-    handleDifficultyChange,
-    handleStatusFilter,
-    handlePassSizeChange,
-    handleResetFilters,
-    handleResetProgress,
-    handleExportBackup,
-    handleImportBackup,
-    handleStudyReviewQueue,
-    handleStudyWeakestTopic,
-    handleStudyAgain,
-    handleRetryMissed,
-    handleShufflePass,
-    handleJumpToCard,
-    handleStep,
-    handleMark,
-    handleBookmark,
-    handleOpenNoteEditor,
-    handleCloseNoteEditor,
-    handleSaveNote,
-    handleDeleteNote,
-    handleUndo,
-    handleReveal,
-  } = useConceptDeck(cards, {
+  const deck = useConceptDeck(cards, {
     isSearchOpen,
     onToggleSearch: handleToggleSearch,
     isShortcutsOpen,
     onToggleShortcuts: handleToggleShortcuts,
   });
 
-  const actionableWeakestTopic = canStudyWeakestTopic ? weakestTopic : null;
+  const { handleJumpToCard } = deck;
+  const actionableWeakestTopic = deck.canStudyWeakestTopic
+    ? deck.weakestTopic
+    : null;
 
   const handleSelectSearchCard = useCallback(
     (cardId: string) => {
@@ -127,9 +64,9 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
     <MotionConfig reducedMotion="user">
       <div className="flex min-h-screen w-full flex-col">
         <DeckHeader
-          masteredCount={masteredCount}
+          masteredCount={deck.masteredCount}
           totalCount={cards.length}
-          dailyStreak={dailyStreak}
+          dailyStreak={deck.dailyStreak}
           isSearchOpen={isSearchOpen}
           onOpenSearch={handleOpenSearch}
         />
@@ -137,31 +74,33 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
         {/* 3-Column Studio Workspace */}
         <div className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 items-start gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[240px_minmax(0,620px)_240px] lg:justify-center lg:gap-8">
           <DeckFiltersSidebar
-            topics={topics}
+            topics={deck.topics}
             totalCards={cards.length}
-            masteredCount={masteredCount}
-            reviewCount={reviewCount}
-            bookmarkedCount={bookmarkedCount}
-            unseenCount={unseenCount}
-            notedCount={notedCount}
-            selectedTopic={selectedTopic}
-            selectedDifficulty={selectedDifficulty}
-            statusFilter={statusFilter}
-            passSize={passSize}
-            hasRetryFilter={isRetryPass}
+            masteredCount={deck.masteredCount}
+            reviewCount={deck.reviewCount}
+            bookmarkedCount={deck.bookmarkedCount}
+            unseenCount={deck.unseenCount}
+            notedCount={deck.notedCount}
+            selectedTopic={deck.selectedTopic}
+            selectedDifficulty={deck.selectedDifficulty}
+            statusFilter={deck.statusFilter}
+            passSize={deck.passSize}
+            hasRetryFilter={deck.isRetryPass}
             weakestTopic={actionableWeakestTopic}
-            canShuffle={canShuffle}
-            getTopicStats={getTopicStats}
-            onTopicChange={handleTopicChange}
-            onDifficultyChange={handleDifficultyChange}
-            onStatusFilter={handleStatusFilter}
-            onPassSizeChange={handlePassSizeChange}
-            onStudyWeakestTopic={handleStudyWeakestTopic}
-            onShufflePass={handleShufflePass}
-            onResetFilters={handleResetFilters}
-            onResetProgress={handleResetProgress}
-            onExportBackup={handleExportBackup}
-            onImportBackup={handleImportBackup}
+            canShuffle={deck.canShuffle}
+            blindRecall={deck.blindRecall}
+            getTopicStats={deck.getTopicStats}
+            onTopicChange={deck.handleTopicChange}
+            onDifficultyChange={deck.handleDifficultyChange}
+            onStatusFilter={deck.handleStatusFilter}
+            onPassSizeChange={deck.handlePassSizeChange}
+            onToggleBlindRecall={deck.handleToggleBlindRecall}
+            onStudyWeakestTopic={deck.handleStudyWeakestTopic}
+            onShufflePass={deck.handleShufflePass}
+            onResetFilters={deck.handleResetFilters}
+            onResetProgress={deck.handleResetProgress}
+            onExportBackup={deck.handleExportBackup}
+            onImportBackup={deck.handleImportBackup}
             suppressImportSuccessFeedback
           />
 
@@ -170,29 +109,31 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             <h1 className="sr-only">flick Concept Cards</h1>
 
             <DeckMobileFilters
-              topics={topics}
+              topics={deck.topics}
               totalCards={cards.length}
-              masteredCount={masteredCount}
-              reviewCount={reviewCount}
-              bookmarkedCount={bookmarkedCount}
-              unseenCount={unseenCount}
-              notedCount={notedCount}
-              selectedTopic={selectedTopic}
-              selectedDifficulty={selectedDifficulty}
-              statusFilter={statusFilter}
-              passSize={passSize}
-              hasRetryFilter={isRetryPass}
+              masteredCount={deck.masteredCount}
+              reviewCount={deck.reviewCount}
+              bookmarkedCount={deck.bookmarkedCount}
+              unseenCount={deck.unseenCount}
+              notedCount={deck.notedCount}
+              selectedTopic={deck.selectedTopic}
+              selectedDifficulty={deck.selectedDifficulty}
+              statusFilter={deck.statusFilter}
+              passSize={deck.passSize}
+              hasRetryFilter={deck.isRetryPass}
               weakestTopic={actionableWeakestTopic}
-              canShuffle={canShuffle}
-              getTopicStats={getTopicStats}
-              onTopicChange={handleTopicChange}
-              onDifficultyChange={handleDifficultyChange}
-              onStatusFilter={handleStatusFilter}
-              onPassSizeChange={handlePassSizeChange}
-              onStudyWeakestTopic={handleStudyWeakestTopic}
-              onShufflePass={handleShufflePass}
-              onResetFilters={handleResetFilters}
-              onResetProgress={handleResetProgress}
+              canShuffle={deck.canShuffle}
+              blindRecall={deck.blindRecall}
+              getTopicStats={deck.getTopicStats}
+              onTopicChange={deck.handleTopicChange}
+              onDifficultyChange={deck.handleDifficultyChange}
+              onStatusFilter={deck.handleStatusFilter}
+              onPassSizeChange={deck.handlePassSizeChange}
+              onToggleBlindRecall={deck.handleToggleBlindRecall}
+              onStudyWeakestTopic={deck.handleStudyWeakestTopic}
+              onShufflePass={deck.handleShufflePass}
+              onResetFilters={deck.handleResetFilters}
+              onResetProgress={deck.handleResetProgress}
               isShortcutsOpen={isShortcutsOpen}
               onOpenShortcuts={handleOpenShortcuts}
             />
@@ -200,66 +141,67 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             {/* Prominent 3-Card Physical Stack */}
             <section aria-label="Concept deck" className="flex flex-col gap-6">
               <BackupStatusBanner
-                message={backupImportNotice}
-                onDismiss={dismissBackupNotice}
+                message={deck.backupImportNotice}
+                onDismiss={deck.dismissBackupNotice}
               />
 
-              {sessionSummary ? (
+              {deck.sessionSummary ? (
                 <SessionSummaryCard
-                  summary={sessionSummary}
-                  dailyStreak={dailyStreak}
-                  missedCardIds={actionableMissedCardIds}
-                  reviewQueueCount={reviewCount}
+                  summary={deck.sessionSummary}
+                  dailyStreak={deck.dailyStreak}
+                  missedCardIds={deck.actionableMissedCardIds}
+                  reviewQueueCount={deck.reviewCount}
                   weakestTopic={actionableWeakestTopic}
-                  hasActiveFilters={hasActiveFilters}
-                  hasProgress={hasProgress}
-                  canStudyAgain={availableCardCount > 0}
-                  passSize={passSize}
-                  nextSprintCount={nextSprintCount}
-                  onRetryMissed={handleRetryMissed}
-                  onStudyReviewQueue={handleStudyReviewQueue}
-                  onStudyWeakestTopic={handleStudyWeakestTopic}
-                  onStudyAgain={handleStudyAgain}
-                  onResetFilters={handleResetFilters}
-                  onResetProgress={handleResetProgress}
-                  onExportBackup={handleExportBackup}
-                  onImportBackup={handleImportBackup}
+                  hasActiveFilters={deck.hasActiveFilters}
+                  hasProgress={deck.hasProgress}
+                  canStudyAgain={deck.availableCardCount > 0}
+                  passSize={deck.passSize}
+                  nextSprintCount={deck.nextSprintCount}
+                  onRetryMissed={deck.handleRetryMissed}
+                  onStudyReviewQueue={deck.handleStudyReviewQueue}
+                  onStudyWeakestTopic={deck.handleStudyWeakestTopic}
+                  onStudyAgain={deck.handleStudyAgain}
+                  onResetFilters={deck.handleResetFilters}
+                  onResetProgress={deck.handleResetProgress}
+                  onExportBackup={deck.handleExportBackup}
+                  onImportBackup={deck.handleImportBackup}
                   suppressImportSuccessFeedback
                 />
               ) : (
                 <DeckCardStack
-                  activeCard={activeCard}
-                  cardPosition={safeIndex + 1}
-                  totalFiltered={filteredCards.length}
-                  peekCount={peekCount}
-                  revealed={revealed}
-                  revealFocusSignal={revealFocusSignal}
-                  isBookmarked={isBookmarked}
-                  isMastered={isMastered}
-                  isReview={isReview}
-                  note={activeCardNote}
-                  isNoteEditorOpen={isNoteEditorOpen}
-                  noteEditorFocusSignal={noteEditorFocusSignal}
-                  dragX={dragX}
-                  nextCardScale={nextCardScale}
-                  onReveal={handleReveal}
-                  onMark={(status) => handleMark(status)}
-                  onBookmark={handleBookmark}
-                  onOpenNoteEditor={handleOpenNoteEditor}
-                  onCloseNoteEditor={handleCloseNoteEditor}
-                  onSaveNote={handleSaveNote}
-                  onDeleteNote={handleDeleteNote}
-                  onResetFilters={handleResetFilters}
+                  activeCard={deck.activeCard}
+                  cardPosition={deck.safeIndex + 1}
+                  totalFiltered={deck.filteredCards.length}
+                  peekCount={deck.peekCount}
+                  revealed={deck.revealed}
+                  blindRecall={deck.blindRecall}
+                  revealFocusSignal={deck.revealFocusSignal}
+                  isBookmarked={deck.isBookmarked}
+                  isMastered={deck.isMastered}
+                  isReview={deck.isReview}
+                  note={deck.activeCardNote}
+                  isNoteEditorOpen={deck.isNoteEditorOpen}
+                  noteEditorFocusSignal={deck.noteEditorFocusSignal}
+                  dragX={deck.dragX}
+                  nextCardScale={deck.nextCardScale}
+                  onReveal={deck.handleReveal}
+                  onMark={(status) => deck.handleMark(status)}
+                  onBookmark={deck.handleBookmark}
+                  onOpenNoteEditor={deck.handleOpenNoteEditor}
+                  onCloseNoteEditor={deck.handleCloseNoteEditor}
+                  onSaveNote={deck.handleSaveNote}
+                  onDeleteNote={deck.handleDeleteNote}
+                  onResetFilters={deck.handleResetFilters}
                 />
               )}
 
               {/* Navigation & Undo Controls */}
               <DeckNavigationControls
-                canStep={!isSessionComplete && filteredCards.length > 1}
-                canUndo={Boolean(undoSnapshot)}
-                onPrevious={() => handleStep(-1)}
-                onUndo={handleUndo}
-                onNext={() => handleStep(1)}
+                canStep={!deck.isSessionComplete && deck.filteredCards.length > 1}
+                canUndo={Boolean(deck.undoSnapshot)}
+                onPrevious={() => deck.handleStep(-1)}
+                onUndo={deck.handleUndo}
+                onNext={() => deck.handleStep(1)}
               />
             </section>
           </main>
@@ -270,9 +212,9 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
         {isSearchOpen && (
           <QuickSearchPalette
             cards={cards}
-            activeCardId={activeCard?.id}
-            progress={progress}
-            notesByCardId={notes}
+            activeCardId={deck.activeCard?.id}
+            progress={deck.progress}
+            notesByCardId={deck.notes}
             onSelectCard={handleSelectSearchCard}
             onClose={handleCloseSearch}
           />

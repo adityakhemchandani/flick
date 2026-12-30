@@ -9,6 +9,7 @@ import {
   type StatusFilter,
   type TopicStats,
 } from "./constants";
+import { BlindRecallToggle } from "./BlindRecallToggle";
 import { DeckQueueFilterButtons } from "./DeckQueueFilterButtons";
 import { PassSizeControl } from "./PassSizeControl";
 import { ResetProgressControl } from "./ResetProgressControl";
@@ -31,11 +32,13 @@ export interface DeckMobileFiltersProps {
   hasRetryFilter?: boolean;
   weakestTopic: Topic | null;
   canShuffle: boolean;
+  blindRecall?: boolean;
   getTopicStats: (topic: Topic) => TopicStats;
   onTopicChange: (topic: Topic | "all") => void;
   onDifficultyChange: (difficulty: Difficulty | "all") => void;
   onStatusFilter: (next: StatusFilter) => void;
   onPassSizeChange?: (size: PassSize) => void;
+  onToggleBlindRecall?: () => void;
   onStudyWeakestTopic: () => void;
   onShufflePass: () => void;
   onResetFilters: () => void;
@@ -62,11 +65,13 @@ export function DeckMobileFilters({
   hasRetryFilter = false,
   weakestTopic,
   canShuffle,
+  blindRecall = false,
   getTopicStats,
   onTopicChange,
   onDifficultyChange,
   onStatusFilter,
   onPassSizeChange,
+  onToggleBlindRecall,
   onStudyWeakestTopic,
   onShufflePass,
   onResetFilters,
@@ -196,6 +201,13 @@ export function DeckMobileFilters({
             onStatusFilter={onStatusFilter}
             layout="mobile"
           />
+          {onToggleBlindRecall && (
+            <BlindRecallToggle
+              enabled={blindRecall}
+              onToggle={onToggleBlindRecall}
+              layout="mobile"
+            />
+          )}
           <Button
             variant="secondary"
             size="sm"

@@ -28,6 +28,7 @@ export interface ActiveStudyCardProps {
   cardPosition: number;
   totalFiltered: number;
   revealed: boolean;
+  blindRecall?: boolean;
   /**
    * Monotonic counter incremented on explicit reveal actions (button activation or Space shortcut)
    * so focus moves to the explanation only on user reveal, never on initial render, stepping, or Undo.
@@ -58,6 +59,7 @@ export function ActiveStudyCard({
   cardPosition,
   totalFiltered,
   revealed,
+  blindRecall = false,
   revealFocusSignal,
   isBookmarked,
   isMastered,
@@ -182,6 +184,8 @@ export function ActiveStudyCard({
         isMastered={isMastered}
         isReview={isReview}
         hasNote={hasNote}
+        hideHints={blindRecall && !revealed}
+        animateReveal={blindRecall && revealed}
         onBookmark={onBookmark}
       />
 
