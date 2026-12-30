@@ -31,6 +31,7 @@ import * as sfxModule from "@/lib/sound/sfx";
 
 describe("useConceptDeck", () => {
   beforeEach(() => {
+    window.history.replaceState({}, "", "/");
     window.localStorage.clear();
     resetProgressCache();
     resetNotesCache();
@@ -2536,6 +2537,64 @@ describe("useConceptDeck", () => {
     expect(window.localStorage.getItem(BLIND_RECALL_STORAGE_KEY)).toBe(
       "disabled",
     );
+
+    playSpy.mockRestore();
+  });
+
+  it("resolves valid ?card=<id> deep-links silently against priority order and yields cleanly to later navigation", () => {
+    const cards = [...TEST_CARDS, CAP_CARD];
+    const playSpy = vi.spyOn(sfxModule, "playSound");
+
+    // Pre-populate mastered progress for card-web so priority order is [card-db, card-cap, card-web].
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: [TEST_CARDS[0].id],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+    window.history.replaceState({}, "", `/?card=${TEST_CARDS[0].id}`);
+
+    const { result, unmount } = renderHook(() => useConceptDeck(cards));
+
+    // Opens silently on the deep-linked mastered card at its priority-ordered index (2) without audio or focus theft.
+    expect(result.current.activeCard?.id).toBe(TEST_CARDS[0].id);
+    expect(result.current.safeIndex).toBe(2);
+    expect(result.current.revealed).toBe(false);
+    expect(result.current.revealFocusSignal).toBe(0);
+    expect(playSpy).not.toHaveBeenCalled();
+
+    // Stepping backward moves off the deep-linked card and is never overwritten by the URL query param.
+    act(() => result.current.handleStep(-1));
+    expect(result.current.activeCard?.id).toBe(CAP_CARD.id);
+    expect(result.current.safeIndex).toBe(1);
+
+    // Filtering and resetting returns to priority index 0 (unseen card-db) rather than snapping back to ?card=card-web.
+    act(() => result.current.handleTopicChange("distributed-systems"));
+    expect(result.current.activeCard?.id).toBe(CAP_CARD.id);
+    act(() => result.current.handleResetFilters());
+    expect(result.current.activeCard?.id).toBe(TEST_CARDS[1].id);
+    expect(result.current.safeIndex).toBe(0);
+
+    unmount();
+
+    // Unknown or blank ?card params fall back cleanly to default priority index 0.
+    window.history.replaceState({}, "", "/?card=unknown-concept");
+    const { result: unknownResult, unmount: unmountUnknown } = renderHook(() =>
+      useConceptDeck(cards),
+    );
+    expect(unknownResult.current.activeCard?.id).toBe(TEST_CARDS[1].id);
+    expect(unknownResult.current.safeIndex).toBe(0);
+    unmountUnknown();
+
+    window.history.replaceState({}, "", "/?card=");
+    const { result: blankResult, unmount: unmountBlank } = renderHook(() =>
+      useConceptDeck(cards),
+    );
+    expect(blankResult.current.activeCard?.id).toBe(TEST_CARDS[1].id);
+    expect(blankResult.current.safeIndex).toBe(0);
+    unmountBlank();
 
     playSpy.mockRestore();
   });

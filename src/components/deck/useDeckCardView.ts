@@ -12,16 +12,20 @@ import { playSound } from "@/lib/sound";
 export function useDeckCardView(
   filteredCards: readonly Card[],
   isSessionComplete: boolean,
+  initialIndex = 0,
 ) {
-  const [currentIndex, setCurrentIndex] = useState(0);
+  // Keep null until the learner explicitly navigates, triages, filters, or resets so a
+  // post-hydration ?card=<id> deep-link resolves cleanly without overwriting later navigation.
+  const [currentIndex, setCurrentIndex] = useState<number | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [revealFocusSignal, setRevealFocusSignal] = useState(0);
 
   const dragX = useMotionValue(0);
   const nextCardScale = useTransform(dragX, [-180, 0, 180], [0.99, 0.96, 0.99]);
 
+  const effectiveIndex = currentIndex ?? initialIndex;
   const safeIndex =
-    filteredCards.length === 0 ? 0 : currentIndex % filteredCards.length;
+    filteredCards.length === 0 ? 0 : effectiveIndex % filteredCards.length;
   const activeCard = filteredCards[safeIndex];
   // Derive effective revealed state so external cross-tab storage updates emptying the deck never leave reveal active.
   const effectiveRevealed = Boolean(activeCard) && revealed;
@@ -52,12 +56,14 @@ export function useDeckCardView(
       // ArrowLeft/ArrowRight never collapses an already-revealed card or mutates a hidden card.
       if (isSessionComplete || filteredCards.length <= 1) return;
       setCurrentIndex(
-        (prev) => (prev + delta + filteredCards.length) % filteredCards.length,
+        (prev) =>
+          ((prev ?? initialIndex) + delta + filteredCards.length) %
+          filteredCards.length,
       );
       setRevealed(false);
       dragX.set(0);
     },
-    [dragX, filteredCards.length, isSessionComplete],
+    [dragX, filteredCards.length, initialIndex, isSessionComplete],
   );
 
   const handleReveal = useCallback(() => {

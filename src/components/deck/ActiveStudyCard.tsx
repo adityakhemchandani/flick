@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useId } from "react";
 import { Check, Eye, RotateCcw } from "lucide-react";
 import {
   motion,
@@ -19,6 +19,7 @@ import {
   SWIPE_OFFSET_THRESHOLD,
   SWIPE_VELOCITY_THRESHOLD,
 } from "./constants";
+import { useRevealFocus } from "./useRevealFocus";
 
 /**
  * Props for the top draggable study card in the physical stack.
@@ -82,38 +83,12 @@ export function ActiveStudyCard({
   const leftStampOpacity = useTransform(dragX, [-110, -25], [1, 0]);
 
   const explanationId = useId();
-  const explanationRegionRef = useRef<HTMLElement>(null);
-  const pendingRevealFocusRef = useRef(false);
-  const lastCardIdRef = useRef(card.id);
-  const lastRevealSignalRef = useRef(revealFocusSignal);
-
-  useEffect(() => {
-    const cardChanged = card.id !== lastCardIdRef.current;
-    lastCardIdRef.current = card.id;
-
-    const signalAdvanced =
-      revealFocusSignal !== undefined &&
-      revealFocusSignal !== lastRevealSignalRef.current;
-    lastRevealSignalRef.current = revealFocusSignal;
-
-    // Discard any pending local button-reveal focus if the card unrevealed or switched cards.
-    if (!revealed || cardChanged) {
-      pendingRevealFocusRef.current = false;
-      return;
-    }
-
-    if (pendingRevealFocusRef.current || signalAdvanced) {
-      pendingRevealFocusRef.current = false;
-      // Anchor keyboard and screen-reader focus inside the revealed explanation without jolting scroll.
-      explanationRegionRef.current?.focus({ preventScroll: true });
-    }
-  }, [card.id, revealed, revealFocusSignal]);
-
-  const handleRevealClick = () => {
-    // Track local button activation so standalone ActiveStudyCard callers also preserve focus on reveal.
-    pendingRevealFocusRef.current = true;
-    onReveal();
-  };
+  const { explanationRegionRef, handleRevealClick } = useRevealFocus({
+    cardId: card.id,
+    revealed,
+    revealFocusSignal,
+    onReveal,
+  });
 
   const handleDragEnd = (
     _event: MouseEvent | TouchEvent | PointerEvent,
@@ -176,6 +151,7 @@ export function ActiveStudyCard({
 
       {/* Card Header */}
       <CardHeaderBar
+        cardId={card.id}
         topic={card.topic}
         difficulty={card.difficulty}
         cardPosition={cardPosition}

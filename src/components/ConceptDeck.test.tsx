@@ -120,6 +120,7 @@ describe("ConceptDeck", () => {
   });
 
   beforeEach(() => {
+    window.history.replaceState({}, "", "/");
     window.localStorage.clear();
     document.documentElement.classList.remove("dark");
     setReducedMotionPreference(false);
@@ -3288,5 +3289,98 @@ describe("ConceptDeck", () => {
     expect(
       within(jumpedCard).queryByText("Data & Storage"),
     ).not.toBeInTheDocument();
+  });
+
+  it("hydrates SSR deterministically before landing silently on ?card=<id> and preserves Copy link, triage, and Undo", async () => {
+    const cards = [...TEST_CARDS, CAP_CARD];
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const originalClipboard = navigator.clipboard;
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+      writable: true,
+    });
+
+    // Server render must stay deterministic (index 0, EMPTY_PROGRESS) even when client URL has ?card=card-cap.
+    const ssrHtml = renderToString(<ConceptDeck cards={cards} />);
+    expect(ssrHtml).toContain(TEST_CARDS[0].title);
+    expect(ssrHtml).not.toContain(CAP_CARD.title);
+
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: [CAP_CARD.id],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+    window.history.replaceState({}, "", `/?card=${CAP_CARD.id}`);
+
+    const container = document.createElement("div");
+    container.innerHTML = ssrHtml;
+    document.body.appendChild(container);
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, <ConceptDeck cards={cards} />);
+      });
+
+      // Zero React hydration warnings, landed silently on CAP Theorem (3 / 3), and did not steal focus.
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(document.body);
+      const capArticle = getCardArticle(CAP_CARD.title);
+      expect(within(capArticle).getByText("3 / 3")).toBeInTheDocument();
+      expect(within(capArticle).getByText("Mastered")).toBeInTheDocument();
+      expect(
+        within(capArticle).getByRole("link", { name: CAP_CARD.sourceTitle }),
+      ).toHaveAttribute("href", CAP_CARD.sourceUrl);
+
+      // Copy link copies canonical ?card=card-cap URL from the active card header.
+      await act(async () => {
+        fireEvent.click(
+          within(capArticle).getByRole("button", { name: "Copy card link" }),
+        );
+      });
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/?card=${CAP_CARD.id}`,
+      );
+      expect(
+        within(capArticle).getByRole("button", { name: "Copied card link" }),
+      ).toHaveTextContent("Copied");
+
+      // Stepping forward wraps from 3 / 3 to 1 / 3 without snapping back to ?card=card-cap.
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      const firstCard = getCardArticle(TEST_CARDS[0].title);
+      expect(firstCard).toBeInTheDocument();
+
+      // Triage + 1-step Undo continues working seamlessly after deep-link entry.
+      fireEvent.click(
+        within(firstCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(firstCard).getByRole("button", { name: "Got it" }));
+      expect(getCardArticle(TEST_CARDS[1].title)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+      expect(getCardArticle(TEST_CARDS[0].title)).toBeInTheDocument();
+    } finally {
+      if (root) {
+        const mountedRoot = root as ReturnType<typeof hydrateRoot>;
+        await act(async () => {
+          mountedRoot.unmount();
+        });
+      }
+      container.remove();
+      consoleErrorSpy.mockRestore();
+      window.history.replaceState({}, "", "/");
+      Object.defineProperty(navigator, "clipboard", {
+        value: originalClipboard,
+        configurable: true,
+        writable: true,
+      });
+    }
   });
 });
