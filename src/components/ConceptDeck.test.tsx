@@ -45,6 +45,7 @@ import {
   BLIND_RECALL_STORAGE_KEY,
   resetBlindRecallCache,
 } from "@/lib/recall/storage";
+import * as sfxModule from "@/lib/sound/sfx";
 import {
   SOUND_STORAGE_KEY,
   resetSoundPreferenceCache,
@@ -3296,6 +3297,9 @@ describe("ConceptDeck", () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {});
+    const playSoundSpy = vi
+      .spyOn(sfxModule, "playSound")
+      .mockImplementation(() => {});
     const originalClipboard = navigator.clipboard;
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
@@ -3329,8 +3333,9 @@ describe("ConceptDeck", () => {
         root = hydrateRoot(container, <ConceptDeck cards={cards} />);
       });
 
-      // Zero React hydration warnings, landed silently on CAP Theorem (3 / 3), and did not steal focus.
+      // Zero React hydration warnings, zero auto-SFX, landed silently on CAP Theorem (3 / 3), and did not steal focus.
       expect(consoleErrorSpy).not.toHaveBeenCalled();
+      expect(playSoundSpy).not.toHaveBeenCalled();
       expect(document.activeElement).toBe(document.body);
       const capArticle = getCardArticle(CAP_CARD.title);
       expect(within(capArticle).getByText("3 / 3")).toBeInTheDocument();
@@ -3366,6 +3371,16 @@ describe("ConceptDeck", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Undo" }));
       expect(getCardArticle(TEST_CARDS[0].title)).toBeInTheDocument();
+
+      // QuickSearch jump moves to another card without re-jumping back to ?card=card-cap.
+      fireEvent.keyDown(window, { key: "k", metaKey: true });
+      const searchDialog = screen.getByRole("dialog", { name: /quick search/i });
+      fireEvent.click(
+        within(searchDialog).getByRole("option", {
+          name: new RegExp(TEST_CARDS[1].title),
+        }),
+      );
+      expect(getCardArticle(TEST_CARDS[1].title)).toBeInTheDocument();
     } finally {
       if (root) {
         const mountedRoot = root as ReturnType<typeof hydrateRoot>;
@@ -3375,6 +3390,7 @@ describe("ConceptDeck", () => {
       }
       container.remove();
       consoleErrorSpy.mockRestore();
+      playSoundSpy.mockRestore();
       window.history.replaceState({}, "", "/");
       Object.defineProperty(navigator, "clipboard", {
         value: originalClipboard,

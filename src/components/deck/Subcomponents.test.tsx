@@ -2293,7 +2293,46 @@ describe("Extracted ConceptDeck sub-components", () => {
         screen.getByRole("button", { name: "Copy card link" }),
       ).toHaveTextContent("Copy link");
 
-      // Unmounting with an active feedback timer cleans up cleanly.
+      // URL-encodes special characters in card IDs cleanly.
+      rerender(
+        <ActiveStudyCard
+          {...baseProps}
+          card={{ ...TEST_CARDS[0], id: "foo/bar?baz" }}
+        />,
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Copy card link" }));
+      });
+      expect(writeText).toHaveBeenLastCalledWith(
+        `${window.location.origin}/?card=foo%2Fbar%3Fbaz`,
+      );
+      expect(
+        screen.getByRole("button", { name: "Copied card link" }),
+      ).toBeInTheDocument();
+
+      // Unavailable clipboard API fails gracefully without throwing or showing Copied feedback.
+      rerender(<ActiveStudyCard {...baseProps} card={TEST_CARDS[0]} />);
+      Object.defineProperty(navigator, "clipboard", {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Copy card link" }));
+      });
+      expect(
+        screen.queryByRole("button", { name: "Copied card link" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Copy card link" }),
+      ).toHaveTextContent("Copy link");
+
+      // Restore mock clipboard to exercise active timer cleanup on unmount.
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText },
+        configurable: true,
+        writable: true,
+      });
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "Copy card link" }));
       });

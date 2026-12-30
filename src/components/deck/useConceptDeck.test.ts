@@ -2579,6 +2579,26 @@ describe("useConceptDeck", () => {
 
     unmount();
 
+    // Direct triage + Undo and QuickSearch jump from a URL-encoded deep-linked card never snap back to ?card=<id>.
+    const encodedCards = [
+      ...cards,
+      { ...CAP_CARD, id: "cap/theorem?v=1", title: "Encoded CAP" },
+    ];
+    window.history.replaceState({}, "", "/?card=cap%2Ftheorem%3Fv%3D1");
+    const { result: directResult, unmount: unmountDirect } = renderHook(() =>
+      useConceptDeck(encodedCards),
+    );
+    expect(directResult.current.activeCard?.id).toBe("cap/theorem?v=1");
+    act(() => directResult.current.handleReveal());
+    act(() => directResult.current.handleMark("mastered"));
+    // Priority order is [card-db, card-cap, cap/theorem?v=1, card-web], so +1 advances from index 2 to card-web.
+    expect(directResult.current.activeCard?.id).toBe(TEST_CARDS[0].id);
+    act(() => directResult.current.handleUndo());
+    expect(directResult.current.activeCard?.id).toBe("cap/theorem?v=1");
+    act(() => directResult.current.handleJumpToCard(CAP_CARD.id));
+    expect(directResult.current.activeCard?.id).toBe(CAP_CARD.id);
+    unmountDirect();
+
     // Unknown or blank ?card params fall back cleanly to default priority index 0.
     window.history.replaceState({}, "", "/?card=unknown-concept");
     const { result: unknownResult, unmount: unmountUnknown } = renderHook(() =>
