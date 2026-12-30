@@ -354,6 +354,115 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
     expect(wrapper).not.toHaveClass("w-full");
   });
 
+  it("assigns unique per-instance heading IDs across simultaneous sidebar/mobile/summary mounts and clears mobile alerts on export", async () => {
+    const noopExport = () => "{}";
+    const onImportBackup = vi.fn((raw: string) => parseProgressBackup(raw));
+
+    const { container, unmount } = render(
+      <>
+        <ProgressBackupControl
+          onExportBackup={noopExport}
+          onImportBackup={onImportBackup}
+          layout="sidebar"
+        />
+        <ProgressBackupControl
+          onExportBackup={noopExport}
+          onImportBackup={onImportBackup}
+          layout="sidebar"
+        />
+        <ProgressBackupControl
+          onExportBackup={noopExport}
+          onImportBackup={onImportBackup}
+          layout="mobile"
+          suppressImportSuccessFeedback
+        />
+        <ProgressBackupControl
+          onExportBackup={noopExport}
+          onImportBackup={onImportBackup}
+          layout="summary"
+        />
+      </>,
+    );
+
+    const groups = screen.getAllByRole("group", { name: "Backup" });
+    expect(groups).toHaveLength(4);
+
+    // Every sidebar instance gets a distinct useId() target so DOM IDs never collide
+    const sidebarHeadingIds = groups
+      .slice(0, 2)
+      .map((group) => group.getAttribute("aria-labelledby"));
+    expect(sidebarHeadingIds[0]).toBeTruthy();
+    expect(sidebarHeadingIds[1]).toBeTruthy();
+    expect(sidebarHeadingIds[0]).not.toBe(sidebarHeadingIds[1]);
+
+    // Mobile and summary layouts use aria-label directly rather than heading aria-labelledby
+    expect(groups[2]).not.toHaveAttribute("aria-labelledby");
+    expect(groups[3]).not.toHaveAttribute("aria-labelledby");
+
+    const allIds = Array.from(container.querySelectorAll("[id]")).map(
+      (el) => el.id,
+    );
+    expect(new Set(allIds).size).toBe(allIds.length);
+    unmount();
+
+    // Invalid schema alert in mobile layout clears when user subsequently exports
+    const createObjectURL = vi.fn(() => "blob:flick-mobile-clear");
+    const revokeObjectURL = vi.fn();
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    Object.defineProperty(URL, "createObjectURL", {
+      value: createObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    try {
+      render(
+        <ProgressBackupControl
+          onExportBackup={noopExport}
+          onImportBackup={onImportBackup}
+          layout="mobile"
+          suppressImportSuccessFeedback
+        />,
+      );
+
+      const fileInput = screen.getByLabelText("Import backup JSON file");
+      fireEvent.change(fileInput, {
+        target: { files: [createJsonFile(JSON.stringify({ version: 99 }))] },
+      });
+
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          /unsupported|invalid/i,
+        );
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Export backup" }));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Backup exported.");
+    } finally {
+      clickSpy.mockRestore();
+      Object.defineProperty(URL, "createObjectURL", {
+        value: originalCreate,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(URL, "revokeObjectURL", {
+        value: originalRevoke,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
+
   it("renders BackupStatusBanner cleanly with role='status', aria-hidden icons, and dismiss action", () => {
     const onDismiss = vi.fn();
     const { rerender } = render(
