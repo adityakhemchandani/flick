@@ -15,6 +15,7 @@ export interface DeckCardStackProps {
   totalFiltered: number;
   peekCount: number;
   revealed: boolean;
+  blindRecall?: boolean;
   revealFocusSignal: number;
   isBookmarked: boolean;
   isMastered: boolean;
@@ -44,6 +45,7 @@ export function DeckCardStack({
   totalFiltered,
   peekCount,
   revealed,
+  blindRecall = false,
   revealFocusSignal,
   isBookmarked,
   isMastered,
@@ -108,6 +110,7 @@ export function DeckCardStack({
           cardPosition={cardPosition}
           totalFiltered={totalFiltered}
           revealed={revealed}
+          blindRecall={blindRecall}
           revealFocusSignal={revealFocusSignal}
           isBookmarked={isBookmarked}
           isMastered={isMastered}

@@ -9,6 +9,7 @@ import {
   type StatusFilter,
   type TopicStats,
 } from "./constants";
+import { BlindRecallToggle } from "./BlindRecallToggle";
 import { DeckQueueFilterButtons } from "./DeckQueueFilterButtons";
 import { DeckTopicNav } from "./DeckTopicNav";
 import { PassSizeControl } from "./PassSizeControl";
@@ -33,11 +34,13 @@ export interface DeckFiltersSidebarProps {
   hasRetryFilter?: boolean;
   weakestTopic: Topic | null;
   canShuffle: boolean;
+  blindRecall?: boolean;
   getTopicStats: (topic: Topic) => TopicStats;
   onTopicChange: (topic: Topic | "all") => void;
   onDifficultyChange: (difficulty: Difficulty | "all") => void;
   onStatusFilter: (next: StatusFilter) => void;
   onPassSizeChange?: (size: PassSize) => void;
+  onToggleBlindRecall?: () => void;
   onStudyWeakestTopic: () => void;
   onShufflePass: () => void;
   onResetFilters: () => void;
@@ -65,11 +68,13 @@ export function DeckFiltersSidebar({
   hasRetryFilter = false,
   weakestTopic,
   canShuffle,
+  blindRecall = false,
   getTopicStats,
   onTopicChange,
   onDifficultyChange,
   onStatusFilter,
   onPassSizeChange,
+  onToggleBlindRecall,
   onStudyWeakestTopic,
   onShufflePass,
   onResetFilters,
@@ -192,18 +197,27 @@ export function DeckFiltersSidebar({
 
         <div className="my-3 border-t border-border" />
 
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={onShufflePass}
-          disabled={!canShuffle}
-          aria-label="Shuffle pass"
-          title="Shuffle pass (S)"
-          className="w-full justify-center"
-        >
-          <Shuffle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          Shuffle pass
-        </Button>
+        <div className="flex flex-col gap-2">
+          {onToggleBlindRecall && (
+            <BlindRecallToggle
+              enabled={blindRecall}
+              onToggle={onToggleBlindRecall}
+              layout="sidebar"
+            />
+          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onShufflePass}
+            disabled={!canShuffle}
+            aria-label="Shuffle pass"
+            title="Shuffle pass (S)"
+            className="w-full justify-center"
+          >
+            <Shuffle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            Shuffle pass
+          </Button>
+        </div>
 
         {onExportBackup && onImportBackup && (
           <>

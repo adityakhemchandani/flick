@@ -8,6 +8,7 @@ import {
   subscribeProgress,
 } from "@/lib/progress/storage";
 import { extractMissedCardIds, shouldShowRetryMissed } from "./sessionSummary";
+import { useBlindRecall } from "./useBlindRecall";
 import { useCardNotes, useNotesSnapshot } from "./useCardNotes";
 import { useDeckBackup } from "./useDeckBackup";
 import { useDeckCardView } from "./useDeckCardView";
@@ -46,6 +47,7 @@ export function useConceptDeck(
   );
   // Subscribe once before filtering so Noted counts, queue filtering, and card editor share one store snapshot.
   const notes = useNotesSnapshot();
+  const { blindRecall, handleToggleBlindRecall } = useBlindRecall();
   const { dailyStreak, recordTriage, restoreStreak } = useStudyStreak();
 
   const {
@@ -261,15 +263,15 @@ export function useConceptDeck(
 
   return {
     ...filterState, sprintCardIds, retryCardIds, missedCardIds, actionableMissedCardIds,
-    revealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
+    blindRecall, revealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
     progress, notes, activeCardNote, isNoteEditorOpen, noteEditorFocusSignal,
     dailyStreak, safeIndex, activeCard, isBookmarked, isMastered, isReview,
     isSessionComplete, sessionSummary, backupImportNotice, dismissBackupNotice,
     handleTopicChange, handleDifficultyChange, handleStatusFilter, handlePassSizeChange,
-    handleResetFilters, handleResetProgress, handleExportBackup, handleImportBackup,
-    handleStudyReviewQueue, handleStudyWeakestTopic, handleStudyAgain, handleRetryMissed,
-    handleShufflePass, handleJumpToCard, handleStep, handleMark, handleBookmark,
-    handleOpenNoteEditor, handleCloseNoteEditor, handleSaveNote, handleDeleteNote,
-    handleUndo, handleReveal,
+    handleToggleBlindRecall, handleResetFilters, handleResetProgress, handleExportBackup,
+    handleImportBackup, handleStudyReviewQueue, handleStudyWeakestTopic, handleStudyAgain,
+    handleRetryMissed, handleShufflePass, handleJumpToCard, handleStep, handleMark,
+    handleBookmark, handleOpenNoteEditor, handleCloseNoteEditor, handleSaveNote,
+    handleDeleteNote, handleUndo, handleReveal,
   };
 }

@@ -42,6 +42,10 @@ import {
   resetProgressCache,
 } from "@/lib/progress/storage";
 import {
+  BLIND_RECALL_STORAGE_KEY,
+  resetBlindRecallCache,
+} from "@/lib/recall/storage";
+import {
   SOUND_STORAGE_KEY,
   resetSoundPreferenceCache,
 } from "@/lib/sound/storage";
@@ -122,6 +126,7 @@ describe("ConceptDeck", () => {
     resetProgressCache();
     resetNotesCache();
     resetStreakCache();
+    resetBlindRecallCache();
     resetSoundPreferenceCache();
     resetThemeCache();
     motionConfigSpy.mockClear();
@@ -3069,6 +3074,125 @@ describe("ConceptDeck", () => {
         within(container).getByRole("button", { name: "Next sprint (5)" }),
       );
       expect(within(container).getByText("1 / 5")).toBeInTheDocument();
+    } finally {
+      act(() => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
+  it("hydrates Blind recall deterministically from SSR and hides card header badges until reveal across desktop and mobile toggles", () => {
+    window.localStorage.setItem(BLIND_RECALL_STORAGE_KEY, "enabled");
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: [],
+        reviewIds: [TEST_CARDS[0].id],
+        bookmarkedIds: [],
+      }),
+    );
+    window.localStorage.setItem(
+      NOTES_STORAGE_KEY,
+      JSON.stringify({
+        [TEST_CARDS[0].id]: "Focus on retry safety",
+      }),
+    );
+
+    // Server render deterministically defaults blindRecall to false (badges visible, toggle not pressed).
+    const ssrHtml = renderToString(<ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />);
+    expect(ssrHtml).toContain("Blind recall");
+    expect(ssrHtml).toContain("Backend &amp; APIs");
+    expect(ssrHtml).not.toContain("Hints hidden");
+
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const container = document.createElement("div");
+    container.innerHTML = ssrHtml;
+    document.body.appendChild(container);
+
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      act(() => {
+        root = hydrateRoot(
+          container,
+          <ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />,
+        );
+      });
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      const desktop = within(container).getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = within(container).getByRole("region", {
+        name: "Deck filters",
+      });
+      const desktopToggle = within(desktop).getByRole("button", {
+        name: "Blind recall",
+      });
+      const mobileToggle = within(mobile).getByRole("button", {
+        name: "Blind recall",
+      });
+
+      // Post-hydration client picks up persisted Blind recall === true across both viewports.
+      expect(desktopToggle).toHaveAttribute("aria-pressed", "true");
+      expect(mobileToggle).toHaveAttribute("aria-pressed", "true");
+
+      // Active unrevealed card hides topic, difficulty, status, and Noted badges while keeping position, bookmark, prompt, and attribution.
+      const firstCard = getCardArticle(TEST_CARDS[0].title);
+      expect(within(firstCard).getByText("Hints hidden")).toBeInTheDocument();
+      expect(
+        within(firstCard).queryByText("Backend & APIs"),
+      ).not.toBeInTheDocument();
+      expect(
+        within(firstCard).queryByText("Beginner"),
+      ).not.toBeInTheDocument();
+      expect(
+        within(firstCard).queryByText("Needs review"),
+      ).not.toBeInTheDocument();
+      expect(within(firstCard).queryByText("Noted")).not.toBeInTheDocument();
+      expect(within(firstCard).getByText("1 / 3")).toBeInTheDocument();
+      expect(
+        within(firstCard).getByRole("button", { name: "Bookmark card" }),
+      ).toBeInTheDocument();
+      expect(within(firstCard).getByText(TEST_CARDS[0].prompt)).toBeInTheDocument();
+      expect(
+        within(firstCard).getByRole("link", { name: TEST_CARDS[0].sourceTitle }),
+      ).toBeInTheDocument();
+
+      // Revealing via Space reveals all badges cleanly.
+      fireEvent.keyDown(window, { code: "Space", key: " " });
+      expect(
+        within(firstCard).queryByText("Hints hidden"),
+      ).not.toBeInTheDocument();
+      expect(within(firstCard).getByText("Backend & APIs")).toBeInTheDocument();
+      expect(within(firstCard).getByText("Beginner")).toBeInTheDocument();
+      expect(within(firstCard).getByText("Needs review")).toBeInTheDocument();
+      expect(within(firstCard).getByText("Noted")).toBeInTheDocument();
+
+      // Advancing to the next unrevealed card hides its topic/difficulty badges again.
+      fireEvent.click(within(firstCard).getByRole("button", { name: "Got it" }));
+      const secondCard = getCardArticle(TEST_CARDS[1].title);
+      expect(within(secondCard).getByText("Hints hidden")).toBeInTheDocument();
+      expect(
+        within(secondCard).queryByText("Data & Storage"),
+      ).not.toBeInTheDocument();
+      expect(
+        within(secondCard).queryByText("Intermediate"),
+      ).not.toBeInTheDocument();
+
+      // Toggling Blind recall off from mobile immediately restores badges on the unrevealed card and syncs desktop.
+      fireEvent.click(mobileToggle);
+      expect(desktopToggle).toHaveAttribute("aria-pressed", "false");
+      expect(mobileToggle).toHaveAttribute("aria-pressed", "false");
+      expect(
+        within(secondCard).queryByText("Hints hidden"),
+      ).not.toBeInTheDocument();
+      expect(within(secondCard).getByText("Data & Storage")).toBeInTheDocument();
+      expect(within(secondCard).getByText("Intermediate")).toBeInTheDocument();
     } finally {
       act(() => {
         root?.unmount();
