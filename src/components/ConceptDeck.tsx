@@ -134,6 +134,9 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               onShufflePass={deck.handleShufflePass}
               onResetFilters={deck.handleResetFilters}
               onResetProgress={deck.handleResetProgress}
+              onExportBackup={deck.handleExportBackup}
+              onImportBackup={deck.handleImportBackup}
+              suppressImportSuccessFeedback
               isShortcutsOpen={isShortcutsOpen}
               onOpenShortcuts={handleOpenShortcuts}
             />

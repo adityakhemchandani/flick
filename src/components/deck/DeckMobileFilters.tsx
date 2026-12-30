@@ -1,6 +1,7 @@
 import { CircleHelp, RotateCcw, Shuffle, Target } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { Difficulty, Topic } from "@/lib/cards/schema";
+import type { ProgressBackupParseResult } from "@/lib/progress/backup";
 import {
   DIFFICULTIES,
   DIFFICULTY_LABELS,
@@ -12,6 +13,7 @@ import {
 import { BlindRecallToggle } from "./BlindRecallToggle";
 import { DeckQueueFilterButtons } from "./DeckQueueFilterButtons";
 import { PassSizeControl } from "./PassSizeControl";
+import { ProgressBackupControl } from "./ProgressBackupControl";
 import { ResetProgressControl } from "./ResetProgressControl";
 
 /**
@@ -43,12 +45,15 @@ export interface DeckMobileFiltersProps {
   onShufflePass: () => void;
   onResetFilters: () => void;
   onResetProgress?: () => void;
+  onExportBackup?: () => string;
+  onImportBackup?: (rawJson: string) => ProgressBackupParseResult;
+  suppressImportSuccessFeedback?: boolean;
   isShortcutsOpen?: boolean;
   onOpenShortcuts?: () => void;
 }
 
 /**
- * Compact inline topic, difficulty, queue, sprint, and progress reset controls shown on viewports below `lg`.
+ * Compact inline topic, difficulty, queue, sprint, backup, and progress reset controls shown on viewports below `lg`.
  */
 export function DeckMobileFilters({
   topics,
@@ -76,6 +81,9 @@ export function DeckMobileFilters({
   onShufflePass,
   onResetFilters,
   onResetProgress,
+  onExportBackup,
+  onImportBackup,
+  suppressImportSuccessFeedback = false,
   isShortcutsOpen = false,
   onOpenShortcuts,
 }: DeckMobileFiltersProps) {
@@ -240,6 +248,14 @@ export function DeckMobileFilters({
             passSize={passSize}
             onPassSizeChange={onPassSizeChange}
             layout="mobile"
+          />
+        )}
+        {onExportBackup && onImportBackup && (
+          <ProgressBackupControl
+            onExportBackup={onExportBackup}
+            onImportBackup={onImportBackup}
+            layout="mobile"
+            suppressImportSuccessFeedback={suppressImportSuccessFeedback}
           />
         )}
         {hasProgress && onResetProgress && (

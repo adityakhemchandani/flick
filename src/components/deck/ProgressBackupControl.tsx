@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useId, useRef, useState, type ChangeEvent } from "react";
 import { Download, Upload } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
@@ -19,8 +19,8 @@ export interface ProgressBackupControlProps {
   onExportBackup: () => string;
   /** Validates and restores backup JSON into local progress and streak stores. */
   onImportBackup: (rawJson: string) => ProgressBackupParseResult;
-  /** Visual density matching the desktop sidebar or end-of-session summary card. */
-  layout?: "sidebar" | "summary";
+  /** Visual density matching the desktop sidebar, mobile filter bar, or end-of-session summary card. */
+  layout?: "sidebar" | "summary" | "mobile";
   /**
    * When true, omits inline import-success `role="status"` feedback because a persistent
    * parent surface (such as `BackupStatusBanner`) announces the restored summary instead.
@@ -90,6 +90,8 @@ export function ProgressBackupControl({
   suppressImportSuccessFeedback = false,
 }: ProgressBackupControlProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Unique per-instance heading ID prevents ARIA collisions across simultaneous desktop/mobile mounts.
+  const headingId = useId();
   const [feedback, setFeedback] = useState<BackupFeedback | null>(null);
 
   const handleExport = () => {
@@ -162,9 +164,21 @@ export function ProgressBackupControl({
   };
 
   return (
-    <div className="w-full">
+    <div
+      className={cn(
+        // Keep mobile Export/Import inline in flex-wrap filter rows, expanding full-width when feedback renders.
+        layout === "mobile"
+          ? feedback
+            ? "w-full max-w-full"
+            : "max-w-full"
+          : "w-full",
+      )}
+    >
       {layout === "sidebar" && (
-        <h2 className="mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+        <h2
+          id={headingId}
+          className="mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+        >
           Backup
         </h2>
       )}
@@ -181,9 +195,12 @@ export function ProgressBackupControl({
       />
 
       <div
+        role="group"
+        aria-labelledby={layout === "sidebar" ? headingId : undefined}
+        aria-label={layout === "sidebar" ? undefined : "Backup"}
         className={cn(
           "flex flex-wrap items-center",
-          layout === "sidebar" ? "gap-1.5" : "gap-2",
+          layout === "summary" ? "gap-2" : "gap-1.5",
         )}
       >
         <Button
@@ -219,7 +236,7 @@ export function ProgressBackupControl({
         <p
           role={feedback.kind === "error" ? "alert" : "status"}
           className={cn(
-            "mt-2 rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug break-words",
+            "mt-2 w-full rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug break-words",
             feedback.kind === "error"
               ? "border-amber-300/80 bg-amber-50/80 text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
               : "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200",

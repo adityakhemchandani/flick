@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConceptDeck } from "@/components/ConceptDeck";
 import { BackupStatusBanner } from "@/components/deck/BackupStatusBanner";
 import { DeckFiltersSidebar } from "@/components/deck/DeckFiltersSidebar";
+import { DeckMobileFilters } from "@/components/deck/DeckMobileFilters";
 import { ProgressBackupControl } from "@/components/deck/ProgressBackupControl";
 import { SessionSummaryCard } from "@/components/deck/SessionSummaryCard";
 import { CAP_CARD, TEST_CARDS, getCardArticle } from "@/components/deck/testFixtures";
@@ -148,12 +149,12 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("wires ProgressBackupControl in DeckFiltersSidebar and SessionSummaryCard", () => {
+  it("wires ProgressBackupControl in DeckFiltersSidebar, DeckMobileFilters, and SessionSummaryCard", () => {
     const noop = vi.fn();
     const onExportBackup = vi.fn(() => "{}");
     const onImportBackup = vi.fn((raw: string) => parseProgressBackup(raw));
 
-    render(
+    const { rerender } = render(
       <>
         <DeckFiltersSidebar
           topics={["backend-apis"]}
@@ -177,6 +178,29 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
           onResetProgress={noop}
           onExportBackup={onExportBackup}
           onImportBackup={onImportBackup}
+        />
+        <DeckMobileFilters
+          topics={["backend-apis"]}
+          totalCards={5}
+          masteredCount={0}
+          reviewCount={0}
+          bookmarkedCount={0}
+          unseenCount={5}
+          selectedTopic="all"
+          selectedDifficulty="all"
+          statusFilter="all"
+          weakestTopic="backend-apis"
+          canShuffle={true}
+          getTopicStats={() => ({ mastered: 0, total: 5 })}
+          onTopicChange={noop}
+          onDifficultyChange={noop}
+          onStatusFilter={noop}
+          onStudyWeakestTopic={noop}
+          onShufflePass={noop}
+          onResetFilters={noop}
+          onExportBackup={onExportBackup}
+          onImportBackup={onImportBackup}
+          suppressImportSuccessFeedback
         />
         <SessionSummaryCard
           summary={{
@@ -203,6 +227,7 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
     const desktop = screen.getByRole("complementary", {
       name: "Topics and filters",
     });
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
     const summary = screen.getByRole("article", { name: "Session complete" });
 
     expect(
@@ -212,11 +237,121 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
       within(desktop).getByRole("button", { name: "Import backup" }),
     ).toBeInTheDocument();
     expect(
+      within(mobile).getByRole("group", { name: "Backup" }),
+    ).toBeInTheDocument();
+    expect(
+      within(mobile).getByRole("button", { name: "Export backup" }),
+    ).toBeInTheDocument();
+    expect(
+      within(mobile).getByRole("button", { name: "Import backup" }),
+    ).toBeInTheDocument();
+    expect(
       within(summary).getByRole("button", { name: "Export backup" }),
     ).toBeInTheDocument();
     expect(
       within(summary).getByRole("button", { name: "Import backup" }),
     ).toBeInTheDocument();
+
+    // Standalone DeckMobileFilters omits backup controls when callbacks are not provided
+    rerender(
+      <DeckMobileFilters
+        topics={["backend-apis"]}
+        totalCards={5}
+        masteredCount={0}
+        reviewCount={0}
+        bookmarkedCount={0}
+        unseenCount={5}
+        selectedTopic="all"
+        selectedDifficulty="all"
+        statusFilter="all"
+        weakestTopic="backend-apis"
+        canShuffle={true}
+        getTopicStats={() => ({ mastered: 0, total: 5 })}
+        onTopicChange={noop}
+        onDifficultyChange={noop}
+        onStatusFilter={noop}
+        onStudyWeakestTopic={noop}
+        onShufflePass={noop}
+        onResetFilters={noop}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Export backup" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Import backup" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders compact 375px-safe mobile layout in ProgressBackupControl and expands full-width for inline feedback", async () => {
+    const onImportBackup = vi.fn((raw: string) => parseProgressBackup(raw));
+
+    render(
+      <ProgressBackupControl
+        onExportBackup={() => "{}"}
+        onImportBackup={onImportBackup}
+        layout="mobile"
+        suppressImportSuccessFeedback
+      />,
+    );
+
+    expect(
+      screen.queryByRole("heading", { name: "Backup" }),
+    ).not.toBeInTheDocument();
+
+    const group = screen.getByRole("group", { name: "Backup" });
+    const wrapper = group.parentElement;
+    expect(group).toHaveClass("flex-wrap", "gap-1.5");
+    expect(wrapper).toHaveClass("max-w-full");
+    expect(wrapper).not.toHaveClass("w-full");
+
+    const exportBtn = within(group).getByRole("button", {
+      name: "Export backup",
+    });
+    const importBtn = within(group).getByRole("button", {
+      name: "Import backup",
+    });
+    expect(exportBtn).toHaveClass("max-w-full");
+    expect(exportBtn).not.toHaveClass("flex-1");
+    expect(importBtn).toHaveClass("max-w-full");
+    expect(importBtn).not.toHaveClass("flex-1");
+    expect(exportBtn.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    expect(importBtn.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+
+    // Invalid file expands the mobile container to w-full so the inline alert wraps cleanly at 375px
+    const fileInput = screen.getByLabelText("Import backup JSON file");
+    fireEvent.change(fileInput, {
+      target: { files: [createJsonFile("{invalid-mobile")] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(/not valid JSON/i);
+    });
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveClass("w-full", "break-words");
+    expect(wrapper).toHaveClass("w-full", "max-w-full");
+
+    // Valid import clears the inline alert (restoring compact width) and avoids duplicate inline status
+    const validPayload = serializeProgressBackup(
+      { masteredIds: ["card-web"], reviewIds: [], bookmarkedIds: [] },
+      { lastActiveDate: "2026-04-15", todayCount: 1, streakDays: 2 },
+      "2026-04-15T12:00:00.000Z",
+    );
+    fireEvent.change(fileInput, {
+      target: { files: [createJsonFile(validPayload)] },
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(wrapper).not.toHaveClass("w-full");
   });
 
   it("renders BackupStatusBanner cleanly with role='status', aria-hidden icons, and dismiss action", () => {
@@ -356,6 +491,112 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
     expect(within(main).queryByRole("status")).not.toBeInTheDocument();
   });
 
+  it("supports mid-deck backup export and import from DeckMobileFilters with BackupStatusBanner as the sole import status surface", async () => {
+    const today = getLocalDateString();
+    render(<ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />);
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+    const deckSection = screen.getByRole("region", { name: "Concept deck" });
+
+    // Mobile Export & Import are available mid-deck before any cards are triaged
+    const mobileExportBtn = within(mobile).getByRole("button", {
+      name: "Export backup",
+    });
+    const mobileFileInput = within(mobile).getByLabelText(
+      "Import backup JSON file",
+    );
+
+    // Invalid JSON in DeckMobileFilters stays local as role="alert" and does not touch storage
+    fireEvent.change(mobileFileInput, {
+      target: { files: [createJsonFile("{bad-mobile-json")] },
+    });
+    await waitFor(() => {
+      expect(within(mobile).getByRole("alert")).toHaveTextContent(
+        /not valid JSON/i,
+      );
+    });
+    expect(within(desktop).queryByRole("alert")).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(STREAK_STORAGE_KEY)).toBeNull();
+
+    // Valid backup imported from DeckMobileFilters clears inline alert and shows a single BackupStatusBanner
+    const validPayload = serializeProgressBackup(
+      {
+        masteredIds: ["card-web", "stale-mobile-mastered"],
+        reviewIds: ["card-cap", "stale-mobile-review"],
+        bookmarkedIds: ["card-db"],
+      },
+      {
+        lastActiveDate: today,
+        todayCount: 3,
+        streakDays: 4,
+      },
+      "2026-04-15T12:00:00.000Z",
+    );
+
+    fireEvent.change(mobileFileInput, {
+      target: { files: [createJsonFile(validPayload)] },
+    });
+
+    await waitFor(() => {
+      expect(within(deckSection).getByRole("status")).toHaveTextContent(
+        /Backup imported \(1 mastered, 1 review, 4d streak\)\./i,
+      );
+    });
+    expect(within(mobile).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(mobile).queryByRole("status")).not.toBeInTheDocument();
+    expect(within(desktop).queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(
+      screen.getByRole("heading", { name: "CAP Theorem" }),
+    ).toBeInTheDocument();
+
+    // Subsequent mobile export clears BackupStatusBanner and shows local "Backup exported." status
+    const createObjectURL = vi.fn(() => "blob:flick-mobile-export");
+    const revokeObjectURL = vi.fn();
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    Object.defineProperty(URL, "createObjectURL", {
+      value: createObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    try {
+      fireEvent.click(mobileExportBtn);
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:flick-mobile-export");
+      expect(within(deckSection).queryByRole("status")).not.toBeInTheDocument();
+      expect(within(mobile).getByRole("status")).toHaveTextContent(
+        "Backup exported.",
+      );
+    } finally {
+      clickSpy.mockRestore();
+      Object.defineProperty(URL, "createObjectURL", {
+        value: originalCreate,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(URL, "revokeObjectURL", {
+        value: originalRevoke,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
+
   it("exits SessionSummaryCard cleanly, filters unknown IDs, and preserves the deck-level import status banner after restartPass()", async () => {
     const today = getLocalDateString();
     render(<ConceptDeck cards={TEST_CARDS} />);
@@ -458,8 +699,11 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
     );
 
     const ssrHtml = renderToString(<ConceptDeck cards={TEST_CARDS} />);
-    expect(ssrHtml).toContain("Export backup");
-    expect(ssrHtml).toContain("Import backup");
+    expect(ssrHtml.match(/aria-label="Export backup"/g)).toHaveLength(2);
+    expect(ssrHtml.match(/aria-label="Import backup"/g)).toHaveLength(2);
+    expect(ssrHtml.match(/aria-label="Import backup JSON file"/g)).toHaveLength(
+      2,
+    );
 
     const container = document.createElement("div");
     container.innerHTML = ssrHtml;
