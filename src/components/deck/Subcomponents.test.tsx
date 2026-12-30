@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { motionValue } from "motion/react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -2198,5 +2198,157 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(screen.getByText("Mastered")).toBeInTheDocument();
     expect(screen.getByText("Needs review")).toBeInTheDocument();
     expect(screen.getByText("Noted")).toBeInTheDocument();
+  });
+
+  it("copies canonical card share URLs from CardHeaderBar with accessible feedback, drag-guard, and clipboard error fallback", async () => {
+    vi.useFakeTimers();
+    const originalClipboard = navigator.clipboard;
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+      writable: true,
+    });
+    window.history.replaceState({}, "", "/?utm=slack&card=old#hash");
+
+    try {
+      const dragX = motionValue(0);
+      const baseProps = {
+        card: TEST_CARDS[0],
+        cardPosition: 1,
+        totalFiltered: 2,
+        revealed: false,
+        isBookmarked: false,
+        isMastered: false,
+        isReview: false,
+        dragX,
+        onReveal: vi.fn(),
+        onMark: vi.fn(),
+        onBookmark: vi.fn(),
+      };
+
+      const { rerender, unmount } = render(<ActiveStudyCard {...baseProps} />);
+
+      const article = screen.getByRole("article");
+      const nativePointerDown = vi.fn();
+      article.addEventListener("pointerdown", nativePointerDown);
+
+      const copyBtn = screen.getByRole("button", { name: "Copy card link" });
+      expect(copyBtn).toHaveTextContent("Copy link");
+      expect(copyBtn.parentElement).toHaveClass("flex-wrap");
+      expect(copyBtn.querySelector("svg")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+
+      // Stopping pointerdown prevents Copy link taps from starting a swipe drag.
+      fireEvent.pointerDown(copyBtn);
+      expect(nativePointerDown).not.toHaveBeenCalled();
+
+      await act(async () => {
+        fireEvent.click(copyBtn);
+      });
+
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/?card=${TEST_CARDS[0].id}`,
+      );
+      const copiedBtn = screen.getByRole("button", {
+        name: "Copied card link",
+      });
+      expect(copiedBtn).toHaveTextContent("Copied");
+      expect(copiedBtn.querySelector("svg")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+
+      // Feedback clears automatically after 1500ms.
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(
+        screen.getByRole("button", { name: "Copy card link" }),
+      ).toHaveTextContent("Copy link");
+
+      // Switching cards clears any active copied feedback immediately.
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Copy card link" }));
+      });
+      expect(
+        screen.getByRole("button", { name: "Copied card link" }),
+      ).toBeInTheDocument();
+      rerender(<ActiveStudyCard {...baseProps} card={TEST_CARDS[1]} />);
+      expect(
+        screen.getByRole("button", { name: "Copy card link" }),
+      ).toHaveTextContent("Copy link");
+
+      // Clipboard rejection never throws or fakes Copied feedback.
+      writeText.mockRejectedValueOnce(new Error("Clipboard denied"));
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Copy card link" }));
+      });
+      expect(
+        screen.queryByRole("button", { name: "Copied card link" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Copy card link" }),
+      ).toHaveTextContent("Copy link");
+
+      // URL-encodes special characters in card IDs cleanly.
+      rerender(
+        <ActiveStudyCard
+          {...baseProps}
+          card={{ ...TEST_CARDS[0], id: "foo/bar?baz" }}
+        />,
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Copy card link" }));
+      });
+      expect(writeText).toHaveBeenLastCalledWith(
+        `${window.location.origin}/?card=foo%2Fbar%3Fbaz`,
+      );
+      expect(
+        screen.getByRole("button", { name: "Copied card link" }),
+      ).toBeInTheDocument();
+
+      // Unavailable clipboard API fails gracefully without throwing or showing Copied feedback.
+      rerender(<ActiveStudyCard {...baseProps} card={TEST_CARDS[0]} />);
+      Object.defineProperty(navigator, "clipboard", {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Copy card link" }));
+      });
+      expect(
+        screen.queryByRole("button", { name: "Copied card link" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Copy card link" }),
+      ).toHaveTextContent("Copy link");
+
+      // Restore mock clipboard to exercise active timer cleanup on unmount.
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText },
+        configurable: true,
+        writable: true,
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Copy card link" }));
+      });
+      article.removeEventListener("pointerdown", nativePointerDown);
+      unmount();
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+    } finally {
+      vi.useRealTimers();
+      window.history.replaceState({}, "", "/");
+      Object.defineProperty(navigator, "clipboard", {
+        value: originalClipboard,
+        configurable: true,
+        writable: true,
+      });
+    }
   });
 });

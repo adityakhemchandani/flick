@@ -9,6 +9,7 @@ import {
 } from "@/lib/progress/storage";
 import { extractMissedCardIds, shouldShowRetryMissed } from "./sessionSummary";
 import { useBlindRecall } from "./useBlindRecall";
+import { useCardDeepLink } from "./useCardDeepLink";
 import { useCardNotes, useNotesSnapshot } from "./useCardNotes";
 import { useDeckBackup } from "./useDeckBackup";
 import { useDeckCardView } from "./useDeckCardView";
@@ -94,6 +95,7 @@ export function useConceptDeck(
     clearSessionState,
     restoreSession,
   } = useDeckSession(unlockPassOrder);
+  const deepLinkIndex = useCardDeepLink(cards, resolveJump);
   const {
     safeIndex,
     activeCard,
@@ -105,7 +107,7 @@ export function useConceptDeck(
     restoreCardView,
     handleStep,
     handleReveal,
-  } = useDeckCardView(filteredCards, isSessionComplete);
+  } = useDeckCardView(filteredCards, isSessionComplete, deepLinkIndex);
   const {
     activeCardNote,
     isNoteEditorOpen,
