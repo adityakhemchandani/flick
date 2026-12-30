@@ -2103,8 +2103,41 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(desktopToggle).toHaveAttribute("aria-pressed", "true");
     expect(desktopToggle).toHaveClass("bg-accent");
     expect(desktopToggle).toHaveTextContent("On");
+    expect(desktopToggle).toHaveAttribute(
+      "title",
+      "Show topic, difficulty, and status badges before reveal",
+    );
     expect(mobileToggle).toHaveAttribute("aria-pressed", "true");
     expect(mobileToggle).toHaveClass("bg-accent");
+    expect(mobileToggle).toHaveAttribute(
+      "title",
+      "Show topic, difficulty, and status badges before reveal",
+    );
+
+    // Blind recall is a study preference, not a filter or progress count: enabling it alone never shows Reset filters or Reset progress.
+    const zeroProgressProps = {
+      ...sharedProps,
+      masteredCount: 0,
+      unseenCount: 5,
+    };
+    rerender(
+      <>
+        <DeckFiltersSidebar {...zeroProgressProps} blindRecall={true} />
+        <DeckMobileFilters {...zeroProgressProps} blindRecall={true} />
+      </>,
+    );
+    expect(
+      within(desktop).queryByRole("button", { name: "Reset filters" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(desktop).queryByRole("button", { name: "Reset progress" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(mobile).queryByRole("button", { name: "Reset filters" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(mobile).queryByRole("button", { name: "Reset progress" }),
+    ).not.toBeInTheDocument();
   });
 
   it("hides topic, difficulty, status, and note badges in ActiveStudyCard while blindRecall is enabled and unrevealed", () => {
@@ -2115,7 +2148,7 @@ describe("Extracted ConceptDeck sub-components", () => {
       cardPosition: 1,
       totalFiltered: 2,
       blindRecall: true,
-      isBookmarked: false,
+      isBookmarked: true,
       isMastered: true,
       isReview: true,
       note: "Remember PUT vs POST",
@@ -2129,15 +2162,20 @@ describe("Extracted ConceptDeck sub-components", () => {
       <ActiveStudyCard {...baseProps} revealed={false} />,
     );
 
-    // Unrevealed under Blind recall: all five metadata/status badges are hidden.
-    expect(screen.getByText("Hints hidden")).toBeInTheDocument();
+    // Unrevealed under Blind recall: all five metadata/status badges are hidden behind an accessible placeholder.
+    const hintsHiddenBadge = screen.getByText("Hints hidden");
+    expect(hintsHiddenBadge).toBeInTheDocument();
+    expect(hintsHiddenBadge.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
     expect(screen.queryByText("Backend & APIs")).not.toBeInTheDocument();
     expect(screen.queryByText("Beginner")).not.toBeInTheDocument();
     expect(screen.queryByText("Mastered")).not.toBeInTheDocument();
     expect(screen.queryByText("Needs review")).not.toBeInTheDocument();
     expect(screen.queryByText("Noted")).not.toBeInTheDocument();
 
-    // Card position, bookmark control, title, prompt, and attribution remain visible and usable.
+    // Card position, bookmarked state/control, title, prompt, and attribution remain visible and usable.
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: TEST_CARDS[0].title }),
@@ -2146,7 +2184,10 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(
       screen.getByRole("link", { name: TEST_CARDS[0].sourceTitle }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Bookmark card" }));
+    const bookmarkBtn = screen.getByRole("button", { name: "Remove bookmark" });
+    expect(bookmarkBtn).toHaveAttribute("aria-pressed", "true");
+    expect(bookmarkBtn).toHaveTextContent("Bookmarked");
+    fireEvent.click(bookmarkBtn);
     expect(onBookmark).toHaveBeenCalledTimes(1);
 
     // Once revealed, all badges appear and the hidden placeholder unmounts.

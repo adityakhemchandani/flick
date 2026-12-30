@@ -291,4 +291,19 @@ describe("blind recall preference storage", () => {
       removeSpy.mockRestore();
     }
   });
+
+  it("handles server environments safely when window is undefined", () => {
+    vi.stubGlobal("window", undefined);
+    try {
+      expect(loadBlindRecall()).toBe(false);
+      expect(getBlindRecallSnapshot()).toBe(false);
+      saveBlindRecall(true);
+      expect(getBlindRecallSnapshot()).toBe(false);
+
+      const unsubscribe = subscribeBlindRecall(() => {});
+      expect(() => unsubscribe()).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

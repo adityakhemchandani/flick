@@ -2509,6 +2509,28 @@ describe("useConceptDeck", () => {
       "enabled",
     );
 
+    // Backup imports restore progress/streak without overriding the local Blind recall study preference.
+    const backupJson = serializeProgressBackup(
+      {
+        masteredIds: [TEST_CARDS[0].id],
+        reviewIds: [],
+        bookmarkedIds: [],
+      },
+      {
+        lastActiveDate: getLocalDateString(),
+        todayCount: 1,
+        streakDays: 1,
+      },
+    );
+    act(() => {
+      const parsed = result.current.handleImportBackup(backupJson);
+      expect(parsed.ok).toBe(true);
+    });
+    expect(result.current.blindRecall).toBe(true);
+    expect(window.localStorage.getItem(BLIND_RECALL_STORAGE_KEY)).toBe(
+      "enabled",
+    );
+
     act(() => result.current.handleToggleBlindRecall());
     expect(result.current.blindRecall).toBe(false);
     expect(window.localStorage.getItem(BLIND_RECALL_STORAGE_KEY)).toBe(

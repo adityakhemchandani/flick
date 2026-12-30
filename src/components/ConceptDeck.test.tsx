@@ -3201,4 +3201,92 @@ describe("ConceptDeck", () => {
       consoleErrorSpy.mockRestore();
     }
   });
+
+  it("preserves revealed badges when toggling Blind recall on mid-reveal, hides Mastered on unrevealed step/search, and restores revealed badges on Undo", () => {
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: [CAP_CARD.id],
+        reviewIds: [],
+        bookmarkedIds: [TEST_CARDS[0].id],
+      }),
+    );
+
+    render(<ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />);
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+    const desktopToggle = within(desktop).getByRole("button", {
+      name: "Blind recall",
+    });
+    const mobileToggle = within(mobile).getByRole("button", {
+      name: "Blind recall",
+    });
+
+    // Reveal first card before enabling Blind recall.
+    const firstCard = getCardArticle(TEST_CARDS[0].title);
+    fireEvent.click(
+      within(firstCard).getByRole("button", { name: "Reveal explanation" }),
+    );
+    expect(within(firstCard).getByText("Backend & APIs")).toBeInTheDocument();
+    expect(within(firstCard).getByText("Beginner")).toBeInTheDocument();
+
+    // Toggling Blind recall on while already revealed keeps current badges visible and syncs both toggles without triggering Reset filters.
+    fireEvent.click(desktopToggle);
+    expect(desktopToggle).toHaveAttribute("aria-pressed", "true");
+    expect(mobileToggle).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(desktop).queryByRole("button", { name: "Reset filters" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(firstCard).queryByText("Hints hidden"),
+    ).not.toBeInTheDocument();
+    expect(within(firstCard).getByText("Backend & APIs")).toBeInTheDocument();
+
+    // Stepping backward wraps to Mastered CAP_CARD unrevealed: Mastered, topic, and difficulty badges are hidden until reveal.
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    const capCard = getCardArticle(CAP_CARD.title);
+    expect(within(capCard).getByText("Hints hidden")).toBeInTheDocument();
+    expect(
+      within(capCard).queryByText("Distributed Systems"),
+    ).not.toBeInTheDocument();
+    expect(within(capCard).queryByText("Advanced")).not.toBeInTheDocument();
+    expect(within(capCard).queryByText("Mastered")).not.toBeInTheDocument();
+    expect(within(capCard).getByText("3 / 3")).toBeInTheDocument();
+
+    // Reveal CAP_CARD -> Mastered badge appears; triage Got it -> wraps to unrevealed Bookmarked card 1 with Hints hidden & Bookmarked preserved.
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    expect(within(capCard).getByText("Mastered")).toBeInTheDocument();
+    fireEvent.click(within(capCard).getByRole("button", { name: "Got it" }));
+
+    const wrappedFirstCard = getCardArticle(TEST_CARDS[0].title);
+    expect(within(wrappedFirstCard).getByText("Hints hidden")).toBeInTheDocument();
+    expect(
+      within(wrappedFirstCard).getByRole("button", { name: "Remove bookmark" }),
+    ).toHaveTextContent("Bookmarked");
+
+    // 1-step Undo (Z) restores CAP_CARD in its revealed state, so badges reappear immediately without re-revealing.
+    fireEvent.keyDown(window, { key: "z" });
+    const restoredCapCard = getCardArticle(CAP_CARD.title);
+    expect(
+      within(restoredCapCard).queryByText("Hints hidden"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(restoredCapCard).getByText("Distributed Systems"),
+    ).toBeInTheDocument();
+    expect(within(restoredCapCard).getByText("Mastered")).toBeInTheDocument();
+
+    // Quick Search jump lands on target card unrevealed with Hints hidden under Blind recall.
+    fireEvent.click(screen.getByRole("button", { name: "Search concepts" }));
+    fireEvent.click(
+      screen.getByRole("option", { name: new RegExp(TEST_CARDS[1].title, "i") }),
+    );
+    const jumpedCard = getCardArticle(TEST_CARDS[1].title);
+    expect(within(jumpedCard).getByText("Hints hidden")).toBeInTheDocument();
+    expect(
+      within(jumpedCard).queryByText("Data & Storage"),
+    ).not.toBeInTheDocument();
+  });
 });
