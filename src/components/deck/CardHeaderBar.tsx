@@ -123,7 +123,7 @@ export function CardHeaderBar({
           variant="secondary"
           size="sm"
           onClick={handleCopyLink}
-          aria-label={copied ? "Copied card link" : "Copy card link"}
+          aria-label={copied ? "Copied" : "Copy link"}
         >
           {copied ? (
             <>
@@ -145,7 +145,7 @@ export function CardHeaderBar({
           size="sm"
           onClick={onBookmark}
           aria-pressed={isBookmarked}
-          aria-label={isBookmarked ? "Remove bookmark" : "Bookmark card"}
+          aria-label={isBookmarked ? "Bookmarked" : "Bookmark"}
         >
           <Bookmark
             className={cn(
