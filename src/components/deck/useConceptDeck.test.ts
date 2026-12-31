@@ -22,8 +22,10 @@ import {
 } from "@/lib/sound/storage";
 import {
   DAILY_GOAL_CARDS,
+  DAILY_GOAL_STORAGE_KEY,
   STREAK_STORAGE_KEY,
   getLocalDateString,
+  resetDailyGoalCache,
   resetStreakCache,
 } from "@/lib/streak/storage";
 import { THEME_STORAGE_KEY, resetThemeCache } from "@/lib/theme/storage";
@@ -36,6 +38,7 @@ describe("useConceptDeck", () => {
     resetProgressCache();
     resetNotesCache();
     resetStreakCache();
+    resetDailyGoalCache();
     resetBlindRecallCache();
     resetSoundPreferenceCache();
     resetThemeCache();
@@ -2615,6 +2618,107 @@ describe("useConceptDeck", () => {
     expect(blankResult.current.activeCard?.id).toBe(TEST_CARDS[1].id);
     expect(blankResult.current.safeIndex).toBe(0);
     unmountBlank();
+
+    playSpy.mockRestore();
+  });
+
+  it("persists configurable daily goal targets and updates dailyStreak live without mutating streak history or clearing on resets/backups", () => {
+    const playSpy = vi.spyOn(sfxModule, "playSound");
+    const today = getLocalDateString();
+    const initialStreak = {
+      lastActiveDate: today,
+      todayCount: 3,
+      streakDays: 4,
+    };
+    const serializedStreak = JSON.stringify(initialStreak);
+    window.localStorage.setItem(STREAK_STORAGE_KEY, serializedStreak);
+
+    const { result } = renderHook(() => useConceptDeck(TEST_CARDS));
+
+    expect(result.current.dailyGoal).toBe(5);
+    expect(result.current.dailyStreak).toEqual({
+      todayCount: 3,
+      goalCards: 5,
+      streakDays: 4,
+      isGoalComplete: false,
+      studiedToday: true,
+    });
+    expect(result.current.hasActiveFilters).toBe(false);
+    expect(result.current.hasProgress).toBe(false);
+
+    // Lowering the daily goal to 3 completes today's goal immediately with "tick" SFX and without touching flick.streak.v1.
+    act(() => result.current.handleDailyGoalChange(3));
+    expect(result.current.dailyGoal).toBe(3);
+    expect(window.localStorage.getItem(DAILY_GOAL_STORAGE_KEY)).toBe("3");
+    expect(window.localStorage.getItem(STREAK_STORAGE_KEY)).toBe(
+      serializedStreak,
+    );
+    expect(result.current.dailyStreak).toEqual({
+      todayCount: 3,
+      goalCards: 3,
+      streakDays: 4,
+      isGoalComplete: true,
+      studiedToday: true,
+    });
+    expect(result.current.hasActiveFilters).toBe(false);
+    expect(result.current.hasProgress).toBe(false);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    expect(playSpy).toHaveBeenCalledWith("tick");
+
+    // Clicking the already active target is a no-op with no extra SFX.
+    act(() => result.current.handleDailyGoalChange(3));
+    expect(playSpy).toHaveBeenCalledTimes(1);
+
+    // Raising the target to 10 flips isGoalComplete back to false while preserving streak history.
+    act(() => result.current.handleDailyGoalChange(10));
+    expect(result.current.dailyGoal).toBe(10);
+    expect(result.current.dailyStreak).toEqual({
+      todayCount: 3,
+      goalCards: 10,
+      streakDays: 4,
+      isGoalComplete: false,
+      studiedToday: true,
+    });
+    expect(window.localStorage.getItem(STREAK_STORAGE_KEY)).toBe(
+      serializedStreak,
+    );
+    expect(playSpy).toHaveBeenCalledTimes(2);
+
+    // Filter reset, progress reset, and backup import all preserve flick.daily-goal.v1.
+    act(() => result.current.handleTopicChange("backend-apis"));
+    act(() => result.current.handleResetFilters());
+    expect(result.current.dailyGoal).toBe(10);
+
+    act(() => result.current.handleBookmark());
+    act(() => result.current.handleResetProgress());
+    expect(result.current.dailyGoal).toBe(10);
+    expect(window.localStorage.getItem(DAILY_GOAL_STORAGE_KEY)).toBe("10");
+
+    const backupJson = serializeProgressBackup(
+      {
+        masteredIds: [TEST_CARDS[0].id],
+        reviewIds: [],
+        bookmarkedIds: [],
+      },
+      {
+        lastActiveDate: today,
+        todayCount: 10,
+        streakDays: 5,
+      },
+    );
+    act(() => {
+      const parsed = result.current.handleImportBackup(backupJson);
+      expect(parsed.ok).toBe(true);
+    });
+    expect(result.current.dailyGoal).toBe(10);
+    expect(window.localStorage.getItem(DAILY_GOAL_STORAGE_KEY)).toBe("10");
+    expect(result.current.dailyStreak).toEqual({
+      todayCount: 10,
+      goalCards: 10,
+      streakDays: 5,
+      isGoalComplete: true,
+      studiedToday: true,
+    });
 
     playSpy.mockRestore();
   });

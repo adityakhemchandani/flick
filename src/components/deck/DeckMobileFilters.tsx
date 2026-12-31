@@ -3,6 +3,10 @@ import { Button } from "@/components/ui/Button";
 import type { Difficulty, Topic } from "@/lib/cards/schema";
 import type { ProgressBackupParseResult } from "@/lib/progress/backup";
 import {
+  DEFAULT_DAILY_GOAL,
+  type DailyGoalTarget,
+} from "@/lib/streak/goal";
+import {
   DIFFICULTIES,
   DIFFICULTY_LABELS,
   TOPIC_LABELS,
@@ -11,6 +15,7 @@ import {
   type TopicStats,
 } from "./constants";
 import { BlindRecallToggle } from "./BlindRecallToggle";
+import { DailyGoalControl } from "./DailyGoalControl";
 import { DeckQueueFilterButtons } from "./DeckQueueFilterButtons";
 import { PassSizeControl } from "./PassSizeControl";
 import { ProgressBackupControl } from "./ProgressBackupControl";
@@ -31,6 +36,7 @@ export interface DeckMobileFiltersProps {
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
   passSize?: PassSize;
+  dailyGoal?: DailyGoalTarget;
   hasRetryFilter?: boolean;
   weakestTopic: Topic | null;
   canShuffle: boolean;
@@ -40,6 +46,7 @@ export interface DeckMobileFiltersProps {
   onDifficultyChange: (difficulty: Difficulty | "all") => void;
   onStatusFilter: (next: StatusFilter) => void;
   onPassSizeChange?: (size: PassSize) => void;
+  onDailyGoalChange?: (goal: DailyGoalTarget) => void;
   onToggleBlindRecall?: () => void;
   onStudyWeakestTopic: () => void;
   onShufflePass: () => void;
@@ -67,6 +74,7 @@ export function DeckMobileFilters({
   selectedDifficulty,
   statusFilter,
   passSize = "all",
+  dailyGoal = DEFAULT_DAILY_GOAL,
   hasRetryFilter = false,
   weakestTopic,
   canShuffle,
@@ -76,6 +84,7 @@ export function DeckMobileFilters({
   onDifficultyChange,
   onStatusFilter,
   onPassSizeChange,
+  onDailyGoalChange,
   onToggleBlindRecall,
   onStudyWeakestTopic,
   onShufflePass,
@@ -247,6 +256,13 @@ export function DeckMobileFilters({
           <PassSizeControl
             passSize={passSize}
             onPassSizeChange={onPassSizeChange}
+            layout="mobile"
+          />
+        )}
+        {onDailyGoalChange && (
+          <DailyGoalControl
+            dailyGoal={dailyGoal}
+            onDailyGoalChange={onDailyGoalChange}
             layout="mobile"
           />
         )}

@@ -85,6 +85,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             selectedDifficulty={deck.selectedDifficulty}
             statusFilter={deck.statusFilter}
             passSize={deck.passSize}
+            dailyGoal={deck.dailyGoal}
             hasRetryFilter={deck.isRetryPass}
             weakestTopic={actionableWeakestTopic}
             canShuffle={deck.canShuffle}
@@ -94,6 +95,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             onDifficultyChange={deck.handleDifficultyChange}
             onStatusFilter={deck.handleStatusFilter}
             onPassSizeChange={deck.handlePassSizeChange}
+            onDailyGoalChange={deck.handleDailyGoalChange}
             onToggleBlindRecall={deck.handleToggleBlindRecall}
             onStudyWeakestTopic={deck.handleStudyWeakestTopic}
             onShufflePass={deck.handleShufflePass}
@@ -120,6 +122,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               selectedDifficulty={deck.selectedDifficulty}
               statusFilter={deck.statusFilter}
               passSize={deck.passSize}
+              dailyGoal={deck.dailyGoal}
               hasRetryFilter={deck.isRetryPass}
               weakestTopic={actionableWeakestTopic}
               canShuffle={deck.canShuffle}
@@ -129,6 +132,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               onDifficultyChange={deck.handleDifficultyChange}
               onStatusFilter={deck.handleStatusFilter}
               onPassSizeChange={deck.handlePassSizeChange}
+              onDailyGoalChange={deck.handleDailyGoalChange}
               onToggleBlindRecall={deck.handleToggleBlindRecall}
               onStudyWeakestTopic={deck.handleStudyWeakestTopic}
               onShufflePass={deck.handleShufflePass}

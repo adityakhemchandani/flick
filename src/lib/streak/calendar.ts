@@ -117,19 +117,26 @@ export function diffLocalCalendarDays(
 }
 
 /**
- * Resolves effective today count and active streak for `today`, preserving yesterday's streak
- * before today's first triage and resetting cleanly when the gap exceeds 1 local calendar day.
+ * Resolves effective today count, configured daily goal completion, and active streak for `today`,
+ * preserving yesterday's streak before today's first triage and resetting cleanly when the gap exceeds 1 local calendar day.
  */
 export function resolveDailyStreak(
   state: StreakState,
   today?: string,
+  goalCards: number = DAILY_GOAL_CARDS,
 ): DailyStreakSummary {
+  // Guard non-positive or non-integer caller inputs back to the default daily target.
+  const targetGoal =
+    Number.isInteger(goalCards) && goalCards >= 1
+      ? goalCards
+      : DAILY_GOAL_CARDS;
+
   // Early-return for EMPTY_STREAK before reading the clock so SSR prerender stays deterministic
   // under Next.js cacheComponents without calling new Date() on the server.
   if (state.lastActiveDate === null) {
     return {
       todayCount: 0,
-      goalCards: DAILY_GOAL_CARDS,
+      goalCards: targetGoal,
       streakDays: 0,
       isGoalComplete: false,
       studiedToday: false,
@@ -142,9 +149,9 @@ export function resolveDailyStreak(
   if (gapDays === 0) {
     return {
       todayCount: state.todayCount,
-      goalCards: DAILY_GOAL_CARDS,
+      goalCards: targetGoal,
       streakDays: state.streakDays,
-      isGoalComplete: state.todayCount >= DAILY_GOAL_CARDS,
+      isGoalComplete: state.todayCount >= targetGoal,
       studiedToday: state.todayCount > 0,
     };
   }
@@ -153,7 +160,7 @@ export function resolveDailyStreak(
     // Yesterday was active: surface the active streak before today's first triage.
     return {
       todayCount: 0,
-      goalCards: DAILY_GOAL_CARDS,
+      goalCards: targetGoal,
       streakDays: state.streakDays,
       isGoalComplete: false,
       studiedToday: false,
@@ -163,7 +170,7 @@ export function resolveDailyStreak(
   // Gap > 1 local calendar day (or invalid backward clock drift): reset streak cleanly.
   return {
     todayCount: 0,
-    goalCards: DAILY_GOAL_CARDS,
+    goalCards: targetGoal,
     streakDays: 0,
     isGoalComplete: false,
     studiedToday: false,

@@ -2351,4 +2351,89 @@ describe("Extracted ConceptDeck sub-components", () => {
       });
     }
   });
+
+  it("renders accessible DailyGoalControl groups in DeckFiltersSidebar and DeckMobileFilters without triggering Reset filters", () => {
+    const onDailyGoalChange = vi.fn();
+    const sharedProps = {
+      topics: ["backend-apis"] as const,
+      totalCards: 4,
+      masteredCount: 0,
+      reviewCount: 0,
+      bookmarkedCount: 0,
+      unseenCount: 4,
+      selectedTopic: "all" as const,
+      selectedDifficulty: "all" as const,
+      statusFilter: "all" as const,
+      dailyGoal: 10 as const,
+      weakestTopic: null,
+      canShuffle: true,
+      getTopicStats: () => ({ mastered: 0, total: 4 }),
+      onTopicChange: vi.fn(),
+      onDifficultyChange: vi.fn(),
+      onStatusFilter: vi.fn(),
+      onDailyGoalChange,
+      onStudyWeakestTopic: vi.fn(),
+      onShufflePass: vi.fn(),
+      onResetFilters: vi.fn(),
+    };
+
+    render(
+      <>
+        <DeckFiltersSidebar {...sharedProps} onResetProgress={vi.fn()} />
+        <DeckMobileFilters {...sharedProps} />
+      </>,
+    );
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+
+    // Customizing dailyGoal is a study preference and must not surface Reset filters.
+    expect(
+      within(desktop).queryByRole("button", { name: "Reset filters" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(mobile).queryByRole("button", { name: "Reset filters" }),
+    ).not.toBeInTheDocument();
+
+    const desktopGroup = within(desktop).getByRole("group", {
+      name: "Daily goal",
+    });
+    const mobileGroup = within(mobile).getByRole("group", {
+      name: "Daily goal",
+    });
+    expect(desktopGroup.getAttribute("aria-labelledby")).toBeTruthy();
+    expect(mobileGroup).toHaveClass("max-w-full", "flex-wrap");
+
+    for (const target of [3, 5, 10, 15] as const) {
+      const label = `${target} cards daily goal`;
+      const desktopBtn = within(desktopGroup).getByRole("button", {
+        name: label,
+      });
+      const mobileBtn = within(mobileGroup).getByRole("button", {
+        name: label,
+      });
+      expect(desktopBtn).toHaveTextContent(String(target));
+      expect(mobileBtn).toHaveTextContent(String(target));
+      expect(desktopBtn).toHaveAttribute(
+        "aria-pressed",
+        target === 10 ? "true" : "false",
+      );
+      expect(mobileBtn).toHaveAttribute(
+        "aria-pressed",
+        target === 10 ? "true" : "false",
+      );
+    }
+
+    fireEvent.click(
+      within(desktopGroup).getByRole("button", { name: "3 cards daily goal" }),
+    );
+    expect(onDailyGoalChange).toHaveBeenCalledWith(3);
+
+    fireEvent.click(
+      within(mobileGroup).getByRole("button", { name: "15 cards daily goal" }),
+    );
+    expect(onDailyGoalChange).toHaveBeenLastCalledWith(15);
+  });
 });
