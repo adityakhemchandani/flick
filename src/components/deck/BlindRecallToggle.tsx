@@ -20,8 +20,8 @@ export function BlindRecallToggle({
   layout,
 }: BlindRecallToggleProps) {
   const title = enabled
-    ? "Show topic, difficulty, and status badges before reveal"
-    : "Hide topic, difficulty, and status badges until reveal";
+    ? "Show topic, difficulty, and status badges before reveal (H)"
+    : "Hide topic, difficulty, and status badges until reveal (H)";
 
   if (layout === "sidebar") {
     return (

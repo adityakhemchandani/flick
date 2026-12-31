@@ -354,6 +354,7 @@ describe("useDeckKeyboardShortcuts", () => {
       canShuffle: true,
       isShortcutsOpen: true,
       onEditNote: vi.fn(),
+      onToggleBlindRecall: vi.fn(),
       onToggleSearch,
       onToggleShortcuts,
     });
@@ -367,6 +368,7 @@ describe("useDeckKeyboardShortcuts", () => {
     fireEvent.keyDown(window, { key: "n" });
     fireEvent.keyDown(window, { key: "z" });
     fireEvent.keyDown(window, { key: "s" });
+    fireEvent.keyDown(window, { key: "h" });
     fireEvent.keyDown(window, { key: "m" });
     fireEvent.keyDown(window, { key: "/" });
     fireEvent.keyDown(window, { key: "k", metaKey: true });
@@ -376,6 +378,7 @@ describe("useDeckKeyboardShortcuts", () => {
     expect(openRevealedOptions.onEditNote).not.toHaveBeenCalled();
     expect(openRevealedOptions.onUndo).not.toHaveBeenCalled();
     expect(openRevealedOptions.onShuffle).not.toHaveBeenCalled();
+    expect(openRevealedOptions.onToggleBlindRecall).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBeNull();
     expect(onToggleSearch).not.toHaveBeenCalled();
     expect(onToggleShortcuts).toHaveBeenCalledTimes(2);
@@ -392,5 +395,71 @@ describe("useDeckKeyboardShortcuts", () => {
 
     fireEvent.keyDown(window, { key: "?", shiftKey: true });
     expect(onToggleShortcuts).toHaveBeenCalledTimes(3);
+  });
+
+  it("dispatches H/h to onToggleBlindRecall and ignores modifiers, editable targets, and open overlays", () => {
+    const onToggleBlindRecall = vi.fn();
+    const { rerender } = renderHook(
+      (props: DeckKeyboardShortcutOptions) => useDeckKeyboardShortcuts(props),
+      { initialProps: createOptions() },
+    );
+
+    // Without onToggleBlindRecall, pressing H does not call preventDefault
+    const unboundEvent = new KeyboardEvent("keydown", {
+      key: "h",
+      cancelable: true,
+    });
+    window.dispatchEvent(unboundEvent);
+    expect(unboundEvent.defaultPrevented).toBe(false);
+
+    rerender(createOptions({ hasActiveCard: false, onToggleBlindRecall }));
+
+    // Works case-insensitively even when hasActiveCard is false (persistent study preference)
+    const lowerEvent = new KeyboardEvent("keydown", {
+      key: "h",
+      cancelable: true,
+    });
+    const upperEvent = new KeyboardEvent("keydown", {
+      key: "H",
+      shiftKey: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(lowerEvent);
+    window.dispatchEvent(upperEvent);
+    expect(onToggleBlindRecall).toHaveBeenCalledTimes(2);
+    expect(lowerEvent.defaultPrevented).toBe(true);
+    expect(upperEvent.defaultPrevented).toBe(true);
+
+    // Modifier chords (Cmd+H / Ctrl+H / Alt+H) must never be hijacked
+    fireEvent.keyDown(window, { key: "h", metaKey: true });
+    fireEvent.keyDown(window, { key: "h", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "h", altKey: true });
+    expect(onToggleBlindRecall).toHaveBeenCalledTimes(2);
+
+    // Editable targets (input, textarea, select, contentEditable) ignore H
+    for (const tag of ["input", "textarea", "select"] as const) {
+      const el = document.createElement(tag);
+      document.body.appendChild(el);
+      fireEvent.keyDown(el, { key: "h" });
+      el.remove();
+    }
+    const editable = document.createElement("div");
+    Object.defineProperty(editable, "isContentEditable", {
+      value: true,
+      configurable: true,
+    });
+    document.body.appendChild(editable);
+    fireEvent.keyDown(editable, { key: "h" });
+    editable.remove();
+    expect(onToggleBlindRecall).toHaveBeenCalledTimes(2);
+
+    // Open Quick Search and Shortcuts Help overlays suppress H
+    rerender(createOptions({ isSearchOpen: true, onToggleBlindRecall }));
+    fireEvent.keyDown(window, { key: "h" });
+    expect(onToggleBlindRecall).toHaveBeenCalledTimes(2);
+
+    rerender(createOptions({ isShortcutsOpen: true, onToggleBlindRecall }));
+    fireEvent.keyDown(window, { key: "h" });
+    expect(onToggleBlindRecall).toHaveBeenCalledTimes(2);
   });
 });
