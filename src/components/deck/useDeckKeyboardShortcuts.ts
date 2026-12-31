@@ -21,13 +21,14 @@ export interface DeckKeyboardShortcutOptions {
   onEditNote?: () => void;
   onUndo: () => void;
   onShuffle?: () => void;
+  onToggleBlindRecall?: () => void;
   onToggleSearch?: () => void;
   onToggleShortcuts?: () => void;
 }
 
 /**
- * Registers global keyboard shortcuts (`Cmd/Ctrl+K`, `/`, `?`, `Space`, `←`/`→`, `1`, `2`, `B`, `N`, `Z`, `S`, `M`)
- * for quick search, shortcuts help, deck navigation, triage, personal notes, shuffling, and sound mute while ignoring inputs, modifier keys, and focused controls.
+ * Registers global keyboard shortcuts (`Cmd/Ctrl+K`, `/`, `?`, `Space`, `←`/`→`, `1`, `2`, `B`, `N`, `Z`, `S`, `H`, `M`)
+ * for quick search, shortcuts help, deck navigation, triage, personal notes, shuffling, blind recall, and sound mute while ignoring inputs, modifier keys, and focused controls.
  */
 export function useDeckKeyboardShortcuts({
   hasActiveCard,
@@ -44,6 +45,7 @@ export function useDeckKeyboardShortcuts({
   onEditNote,
   onUndo,
   onShuffle,
+  onToggleBlindRecall,
   onToggleSearch,
   onToggleShortcuts,
 }: DeckKeyboardShortcutOptions): void {
@@ -158,6 +160,9 @@ export function useDeckKeyboardShortcuts({
       } else if (event.key.toLowerCase() === "s" && canShuffle && onShuffle) {
         event.preventDefault();
         onShuffle();
+      } else if (event.key.toLowerCase() === "h" && onToggleBlindRecall) {
+        event.preventDefault();
+        onToggleBlindRecall();
       } else if (event.key.toLowerCase() === "m") {
         event.preventDefault();
         const next = toggleSoundPreference();
@@ -183,6 +188,7 @@ export function useDeckKeyboardShortcuts({
     onReveal,
     onShuffle,
     onStep,
+    onToggleBlindRecall,
     onToggleSearch,
     onToggleShortcuts,
     onUndo,

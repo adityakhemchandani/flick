@@ -255,6 +255,7 @@ export function useConceptDeck(
     onEditNote: handleOpenNoteEditor,
     onUndo: handleUndo,
     onShuffle: handleShufflePass,
+    onToggleBlindRecall: handleToggleBlindRecall,
     onToggleSearch: options.onToggleSearch,
     onToggleShortcuts: options.onToggleShortcuts,
   });

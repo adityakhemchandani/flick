@@ -53,6 +53,10 @@ describe("Extracted ConceptDeck sub-components", () => {
       name: "Shortcuts and gestures",
     });
     const shortcutsList = within(shortcuts).getByRole("list");
+    expect(DECK_SHORTCUTS).toContainEqual({
+      label: "Blind recall",
+      keys: ["H"],
+    });
     for (const item of DECK_SHORTCUTS) {
       expect(within(shortcutsList).getByText(item.label)).toBeInTheDocument();
       for (const key of item.keys) {
@@ -2080,11 +2084,19 @@ describe("Extracted ConceptDeck sub-components", () => {
 
     expect(desktopToggle).toHaveAttribute("aria-pressed", "false");
     expect(desktopToggle).toHaveTextContent("Off");
+    expect(desktopToggle).toHaveAttribute(
+      "title",
+      "Hide topic, difficulty, and status badges until reveal (H)",
+    );
     expect(desktopToggle.querySelector("svg")).toHaveAttribute(
       "aria-hidden",
       "true",
     );
     expect(mobileToggle).toHaveAttribute("aria-pressed", "false");
+    expect(mobileToggle).toHaveAttribute(
+      "title",
+      "Hide topic, difficulty, and status badges until reveal (H)",
+    );
     expect(mobileToggle.querySelector("svg")).toHaveAttribute(
       "aria-hidden",
       "true",
@@ -2106,13 +2118,13 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(desktopToggle).toHaveTextContent("On");
     expect(desktopToggle).toHaveAttribute(
       "title",
-      "Show topic, difficulty, and status badges before reveal",
+      "Show topic, difficulty, and status badges before reveal (H)",
     );
     expect(mobileToggle).toHaveAttribute("aria-pressed", "true");
     expect(mobileToggle).toHaveClass("bg-accent");
     expect(mobileToggle).toHaveAttribute(
       "title",
-      "Show topic, difficulty, and status badges before reveal",
+      "Show topic, difficulty, and status badges before reveal (H)",
     );
 
     // Blind recall is a study preference, not a filter or progress count: enabling it alone never shows Reset filters or Reset progress.

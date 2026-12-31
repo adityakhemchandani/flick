@@ -27,6 +27,7 @@ export const DECK_SHORTCUTS: readonly DeckShortcutItem[] = [
   { label: "Personal note", keys: ["N"] },
   { label: "Undo last", keys: ["Z"] },
   { label: "Shuffle pass", keys: ["S"] },
+  { label: "Blind recall", keys: ["H"] },
   { label: "Mute sound", keys: ["M"] },
   { label: "Prev / Next", keys: ["←", "→"] },
   { label: "Shortcuts help", keys: ["?"] },

@@ -3631,4 +3631,110 @@ describe("ConceptDeck", () => {
       warnSpy.mockRestore();
     }
   });
+
+  it("toggles Blind recall via H shortcut, plays tick SFX, suppresses H in modals/inputs/modifiers, and keeps shortcuts legends in parity", () => {
+    const playSoundSpy = vi
+      .spyOn(sfxModule, "playSound")
+      .mockImplementation(() => {});
+
+    try {
+      render(<ConceptDeck cards={TEST_CARDS} />);
+
+      const desktop = screen.getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = screen.getByRole("region", { name: "Deck filters" });
+      const desktopToggle = within(desktop).getByRole("button", {
+        name: "Blind recall",
+      });
+      const mobileToggle = within(mobile).getByRole("button", {
+        name: "Blind recall",
+      });
+      const card = getCardArticle(TEST_CARDS[0].title);
+
+      expect(desktopToggle).toHaveAttribute("aria-pressed", "false");
+      expect(desktopToggle).toHaveAttribute(
+        "title",
+        "Hide topic, difficulty, and status badges until reveal (H)",
+      );
+      expect(within(card).getByText("Backend & APIs")).toBeInTheDocument();
+
+      // Desktop shortcuts sidebar lists Blind recall -> H.
+      const shortcutsSidebar = screen.getByRole("complementary", {
+        name: "Shortcuts and gestures",
+      });
+      expect(
+        within(shortcutsSidebar).getByText("Blind recall"),
+      ).toBeInTheDocument();
+      expect(within(shortcutsSidebar).getByText("H")).toBeInTheDocument();
+
+      // Pressing lowercase h enables Blind recall, hides unrevealed badges, persists storage, and plays tick SFX.
+      fireEvent.keyDown(window, { key: "h" });
+      expect(desktopToggle).toHaveAttribute("aria-pressed", "true");
+      expect(mobileToggle).toHaveAttribute("aria-pressed", "true");
+      expect(desktopToggle).toHaveAttribute(
+        "title",
+        "Show topic, difficulty, and status badges before reveal (H)",
+      );
+      expect(within(card).getByText("Hints hidden")).toBeInTheDocument();
+      expect(
+        within(card).queryByText("Backend & APIs"),
+      ).not.toBeInTheDocument();
+      expect(window.localStorage.getItem(BLIND_RECALL_STORAGE_KEY)).toBe(
+        "enabled",
+      );
+      expect(playSoundSpy).toHaveBeenCalledWith("tick");
+
+      // Modifier chords (Cmd+H, Ctrl+H, Alt+H) do not toggle Blind recall.
+      fireEvent.keyDown(window, { key: "h", metaKey: true });
+      fireEvent.keyDown(window, { key: "h", ctrlKey: true });
+      fireEvent.keyDown(window, { key: "h", altKey: true });
+      expect(desktopToggle).toHaveAttribute("aria-pressed", "true");
+      expect(playSoundSpy).toHaveBeenCalledTimes(1);
+
+      // Open QuickSearchPalette suppresses H.
+      fireEvent.keyDown(window, { key: "k", metaKey: true });
+      expect(
+        screen.getByRole("dialog", { name: /quick search/i }),
+      ).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "h" });
+      expect(desktopToggle).toHaveAttribute("aria-pressed", "true");
+      fireEvent.keyDown(window, { key: "Escape" });
+
+      // Open DeckShortcutsDialog lists Blind recall -> H and suppresses H while open.
+      fireEvent.keyDown(window, { key: "?", shiftKey: true });
+      const shortcutsDialog = screen.getByRole("dialog", {
+        name: "Shortcuts & gestures",
+      });
+      expect(
+        within(shortcutsDialog).getByText("Blind recall"),
+      ).toBeInTheDocument();
+      expect(within(shortcutsDialog).getByText("H")).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "h" });
+      expect(desktopToggle).toHaveAttribute("aria-pressed", "true");
+      fireEvent.keyDown(window, { key: "Escape" });
+
+      // Typing h inside the revealed personal note textarea does not toggle Blind recall.
+      fireEvent.click(
+        within(card).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(card).getByRole("button", { name: "Add note" }));
+      const noteInput = within(card).getByRole("textbox", {
+        name: /personal note/i,
+      });
+      fireEvent.keyDown(noteInput, { key: "h" });
+      expect(desktopToggle).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(within(card).getByRole("button", { name: "Cancel" }));
+
+      // Pressing uppercase H disables Blind recall and updates storage.
+      fireEvent.keyDown(window, { key: "H", shiftKey: true });
+      expect(desktopToggle).toHaveAttribute("aria-pressed", "false");
+      expect(mobileToggle).toHaveAttribute("aria-pressed", "false");
+      expect(window.localStorage.getItem(BLIND_RECALL_STORAGE_KEY)).toBe(
+        "disabled",
+      );
+    } finally {
+      playSoundSpy.mockRestore();
+    }
+  });
 });
