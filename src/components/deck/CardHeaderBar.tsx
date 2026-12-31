@@ -145,7 +145,7 @@ export function CardHeaderBar({
           size="sm"
           onClick={onBookmark}
           aria-pressed={isBookmarked}
-          aria-label={isBookmarked ? "Remove bookmark" : "Bookmark card"}
+          aria-label={isBookmarked ? "Bookmark" : "Bookmark"}
         >
           <Bookmark
             className={cn(
