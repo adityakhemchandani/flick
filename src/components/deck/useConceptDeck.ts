@@ -49,7 +49,13 @@ export function useConceptDeck(
   // Subscribe once before filtering so Noted counts, queue filtering, and card editor share one store snapshot.
   const notes = useNotesSnapshot();
   const { blindRecall, handleToggleBlindRecall } = useBlindRecall();
-  const { dailyStreak, recordTriage, restoreStreak } = useStudyStreak();
+  const {
+    dailyStreak,
+    dailyGoal,
+    handleDailyGoalChange,
+    recordTriage,
+    restoreStreak,
+  } = useStudyStreak();
 
   const {
     sessionOrderIds,
@@ -267,10 +273,10 @@ export function useConceptDeck(
     ...filterState, sprintCardIds, retryCardIds, missedCardIds, actionableMissedCardIds,
     blindRecall, revealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
     progress, notes, activeCardNote, isNoteEditorOpen, noteEditorFocusSignal,
-    dailyStreak, safeIndex, activeCard, isBookmarked, isMastered, isReview,
+    dailyStreak, dailyGoal, safeIndex, activeCard, isBookmarked, isMastered, isReview,
     isSessionComplete, sessionSummary, backupImportNotice, dismissBackupNotice,
     handleTopicChange, handleDifficultyChange, handleStatusFilter, handlePassSizeChange,
-    handleToggleBlindRecall, handleResetFilters, handleResetProgress, handleExportBackup,
+    handleDailyGoalChange, handleToggleBlindRecall, handleResetFilters, handleResetProgress, handleExportBackup,
     handleImportBackup, handleStudyReviewQueue, handleStudyWeakestTopic, handleStudyAgain,
     handleRetryMissed, handleShufflePass, handleJumpToCard, handleStep, handleMark,
     handleBookmark, handleOpenNoteEditor, handleCloseNoteEditor, handleSaveNote,

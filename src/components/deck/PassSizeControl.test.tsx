@@ -6,7 +6,11 @@ import { ConceptDeck } from "@/components/ConceptDeck";
 import type { Card } from "@/lib/cards/schema";
 import { serializeProgressBackup } from "@/lib/progress/backup";
 import { resetProgressCache, saveProgress } from "@/lib/progress/storage";
-import { EMPTY_STREAK, resetStreakCache } from "@/lib/streak/storage";
+import {
+  EMPTY_STREAK,
+  resetDailyGoalCache,
+  resetStreakCache,
+} from "@/lib/streak/storage";
 import { DeckFiltersSidebar } from "./DeckFiltersSidebar";
 import { DeckMobileFilters } from "./DeckMobileFilters";
 import { PassSizeControl } from "./PassSizeControl";
@@ -31,6 +35,7 @@ describe("PassSizeControl & study sprint modes", () => {
     window.localStorage.clear();
     resetProgressCache();
     resetStreakCache();
+    resetDailyGoalCache();
   });
 
   it("renders accessible PassSizeControl in sidebar and mobile layouts with aria-pressed and flex-wrap", () => {

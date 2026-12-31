@@ -51,8 +51,10 @@ import {
   resetSoundPreferenceCache,
 } from "@/lib/sound/storage";
 import {
+  DAILY_GOAL_STORAGE_KEY,
   STREAK_STORAGE_KEY,
   getLocalDateString,
+  resetDailyGoalCache,
   resetStreakCache,
 } from "@/lib/streak/storage";
 import { THEME_STORAGE_KEY, resetThemeCache } from "@/lib/theme/storage";
@@ -128,6 +130,7 @@ describe("ConceptDeck", () => {
     resetProgressCache();
     resetNotesCache();
     resetStreakCache();
+    resetDailyGoalCache();
     resetBlindRecallCache();
     resetSoundPreferenceCache();
     resetThemeCache();
@@ -3397,6 +3400,235 @@ describe("ConceptDeck", () => {
         configurable: true,
         writable: true,
       });
+    }
+  });
+
+  it("hydrates SSR daily goal deterministically and syncs DeckHeader, SessionSummaryCard, responsive controls, and cross-tab updates live", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const today = getLocalDateString();
+    const initialStreak = JSON.stringify({
+      lastActiveDate: today,
+      todayCount: 3,
+      streakDays: 2,
+    });
+
+    // Server render must deterministically use the default 5-card daily goal and 0/5 empty streak.
+    const ssrHtml = renderToString(<ConceptDeck cards={TEST_CARDS} />);
+    expect(ssrHtml).toContain("Daily goal: 0 of 5 cards today");
+
+    window.localStorage.setItem(DAILY_GOAL_STORAGE_KEY, "3");
+    window.localStorage.setItem(STREAK_STORAGE_KEY, initialStreak);
+
+    const container = document.createElement("div");
+    container.innerHTML = ssrHtml;
+    document.body.appendChild(container);
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, <ConceptDeck cards={TEST_CARDS} />);
+      });
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      // Hydrated DeckHeader reflects 3/3 goal completion immediately.
+      expect(
+        screen.getByLabelText(
+          "Daily goal: 3 of 3 cards today, 2-day streak (goal complete)",
+        ),
+      ).toHaveTextContent("Today:3/3");
+
+      const desktop = screen.getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const mobile = screen.getByRole("region", { name: "Deck filters" });
+      const desktopGoalGroup = within(desktop).getByRole("group", {
+        name: "Daily goal",
+      });
+      const mobileGoalGroup = within(mobile).getByRole("group", {
+        name: "Daily goal",
+      });
+
+      expect(
+        within(desktopGoalGroup).getByRole("button", {
+          name: "3 cards daily goal",
+        }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(
+        within(mobileGoalGroup).getByRole("button", {
+          name: "3 cards daily goal",
+        }),
+      ).toHaveAttribute("aria-pressed", "true");
+
+      // Changing goal from mobile to 10 updates DeckHeader and desktop buttons without mutating streak history or exposing Reset filters.
+      fireEvent.click(
+        within(mobileGoalGroup).getByRole("button", {
+          name: "10 cards daily goal",
+        }),
+      );
+      expect(
+        screen.getByLabelText("Daily goal: 3 of 10 cards today, 2-day streak"),
+      ).toHaveTextContent("Today:3/10");
+      expect(
+        within(desktopGoalGroup).getByRole("button", {
+          name: "10 cards daily goal",
+        }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(
+        within(desktop).queryByRole("button", { name: "Reset filters" }),
+      ).not.toBeInTheDocument();
+      expect(window.localStorage.getItem(STREAK_STORAGE_KEY)).toBe(
+        initialStreak,
+      );
+
+      // Triage both cards in TEST_CARDS (3 -> 5 today) to mount SessionSummaryCard.
+      for (const card of TEST_CARDS) {
+        const article = getCardArticle(card.title);
+        fireEvent.click(
+          within(article).getByRole("button", { name: "Reveal explanation" }),
+        );
+        fireEvent.click(within(article).getByRole("button", { name: "Got it" }));
+      }
+
+      const summary = screen.getByRole("article", { name: "Session complete" });
+      expect(within(summary).getByText("Today: 5/10")).toBeInTheDocument();
+      const summaryGoalBar = within(summary).getByRole("progressbar", {
+        name: "Daily study goal",
+      });
+      expect(summaryGoalBar).toHaveAttribute("aria-valuenow", "5");
+      expect(summaryGoalBar).toHaveAttribute("aria-valuemax", "10");
+
+      // Switching desktop target to 5 completes the goal live across both DeckHeader and SessionSummaryCard.
+      fireEvent.click(
+        within(desktopGoalGroup).getByRole("button", {
+          name: "5 cards daily goal",
+        }),
+      );
+      expect(
+        screen.getByLabelText(
+          "Daily goal: 5 of 5 cards today, 2-day streak (goal complete)",
+        ),
+      ).toHaveTextContent("Today:5/5");
+      expect(within(summary).getByText("Today: 5/5")).toBeInTheDocument();
+      expect(summaryGoalBar).toHaveAttribute("aria-valuenow", "5");
+      expect(summaryGoalBar).toHaveAttribute("aria-valuemax", "5");
+
+      // Cross-tab storage update to 15 syncs DeckHeader, SessionSummaryCard, and both control groups live.
+      act(() => {
+        window.localStorage.setItem(DAILY_GOAL_STORAGE_KEY, "15");
+        window.dispatchEvent(
+          new StorageEvent("storage", {
+            key: DAILY_GOAL_STORAGE_KEY,
+            newValue: "15",
+          }),
+        );
+      });
+      expect(
+        screen.getByLabelText("Daily goal: 5 of 15 cards today, 2-day streak"),
+      ).toHaveTextContent("Today:5/15");
+      expect(within(summary).getByText("Today: 5/15")).toBeInTheDocument();
+      expect(summaryGoalBar).toHaveAttribute("aria-valuemax", "15");
+      expect(
+        within(mobileGoalGroup).getByRole("button", {
+          name: "15 cards daily goal",
+        }),
+      ).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      if (root) {
+        const mountedRoot = root as ReturnType<typeof hydrateRoot>;
+        await act(async () => {
+          mountedRoot.unmount();
+        });
+      }
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
+  it("falls back to 5 on corrupted daily goal storage and preserves a custom goal across UI Reset filters and Reset progress", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    window.localStorage.setItem(DAILY_GOAL_STORAGE_KEY, "corrupted-goal");
+
+    try {
+      render(<ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />);
+
+      expect(
+        screen.getByLabelText("Daily goal: 0 of 5 cards today"),
+      ).toHaveTextContent("Today:0/5");
+
+      const desktop = screen.getByRole("complementary", {
+        name: "Topics and filters",
+      });
+      const desktopGoalGroup = within(desktop).getByRole("group", {
+        name: "Daily goal",
+      });
+      expect(
+        within(desktopGoalGroup).getByRole("button", {
+          name: "5 cards daily goal",
+        }),
+      ).toHaveAttribute("aria-pressed", "true");
+
+      // Switch to 15 cards/day, apply a topic filter, and triage 1 card.
+      fireEvent.click(
+        within(desktopGoalGroup).getByRole("button", {
+          name: "15 cards daily goal",
+        }),
+      );
+      expect(
+        screen.getByLabelText("Daily goal: 0 of 15 cards today"),
+      ).toHaveTextContent("Today:0/15");
+
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: /Backend & APIs/i }),
+      );
+      const firstCard = getCardArticle(TEST_CARDS[0].title);
+      fireEvent.click(
+        within(firstCard).getByRole("button", { name: "Reveal explanation" }),
+      );
+      fireEvent.click(within(firstCard).getByRole("button", { name: "Got it" }));
+
+      expect(
+        screen.getByLabelText(
+          "Daily goal: 1 of 15 cards today, 1-day streak",
+        ),
+      ).toHaveTextContent("Today:1/15");
+
+      // UI Reset filters resets topic selection without resetting the 15-card daily goal.
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: "Reset filters" }),
+      );
+      expect(
+        within(desktopGoalGroup).getByRole("button", {
+          name: "15 cards daily goal",
+        }),
+      ).toHaveAttribute("aria-pressed", "true");
+
+      // UI two-step Reset progress clears card mastery while preserving the 15-card daily goal and streak.
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: "Reset progress" }),
+      );
+      fireEvent.click(
+        within(desktop).getByRole("button", { name: "Confirm reset" }),
+      );
+
+      expect(
+        screen.getByLabelText("Mastery: 0 of 3 cards"),
+      ).toHaveTextContent("0/3");
+      expect(
+        screen.getByLabelText(
+          "Daily goal: 1 of 15 cards today, 1-day streak",
+        ),
+      ).toHaveTextContent("Today:1/15");
+      expect(
+        within(desktopGoalGroup).getByRole("button", {
+          name: "15 cards daily goal",
+        }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(window.localStorage.getItem(DAILY_GOAL_STORAGE_KEY)).toBe("15");
+    } finally {
+      warnSpy.mockRestore();
     }
   });
 });

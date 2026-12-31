@@ -3,6 +3,10 @@ import { Button } from "@/components/ui/Button";
 import type { Difficulty, Topic } from "@/lib/cards/schema";
 import type { ProgressBackupParseResult } from "@/lib/progress/backup";
 import {
+  DEFAULT_DAILY_GOAL,
+  type DailyGoalTarget,
+} from "@/lib/streak/goal";
+import {
   DIFFICULTIES,
   DIFFICULTY_LABELS,
   type PassSize,
@@ -10,6 +14,7 @@ import {
   type TopicStats,
 } from "./constants";
 import { BlindRecallToggle } from "./BlindRecallToggle";
+import { DailyGoalControl } from "./DailyGoalControl";
 import { DeckQueueFilterButtons } from "./DeckQueueFilterButtons";
 import { DeckTopicNav } from "./DeckTopicNav";
 import { PassSizeControl } from "./PassSizeControl";
@@ -31,6 +36,7 @@ export interface DeckFiltersSidebarProps {
   selectedDifficulty: Difficulty | "all";
   statusFilter: StatusFilter;
   passSize?: PassSize;
+  dailyGoal?: DailyGoalTarget;
   hasRetryFilter?: boolean;
   weakestTopic: Topic | null;
   canShuffle: boolean;
@@ -40,6 +46,7 @@ export interface DeckFiltersSidebarProps {
   onDifficultyChange: (difficulty: Difficulty | "all") => void;
   onStatusFilter: (next: StatusFilter) => void;
   onPassSizeChange?: (size: PassSize) => void;
+  onDailyGoalChange?: (goal: DailyGoalTarget) => void;
   onToggleBlindRecall?: () => void;
   onStudyWeakestTopic: () => void;
   onShufflePass: () => void;
@@ -65,6 +72,7 @@ export function DeckFiltersSidebar({
   selectedDifficulty,
   statusFilter,
   passSize = "all",
+  dailyGoal = DEFAULT_DAILY_GOAL,
   hasRetryFilter = false,
   weakestTopic,
   canShuffle,
@@ -74,6 +82,7 @@ export function DeckFiltersSidebar({
   onDifficultyChange,
   onStatusFilter,
   onPassSizeChange,
+  onDailyGoalChange,
   onToggleBlindRecall,
   onStudyWeakestTopic,
   onShufflePass,
@@ -190,6 +199,17 @@ export function DeckFiltersSidebar({
             <PassSizeControl
               passSize={passSize}
               onPassSizeChange={onPassSizeChange}
+              layout="sidebar"
+            />
+          </>
+        )}
+
+        {onDailyGoalChange && (
+          <>
+            <div className="my-3 border-t border-border" />
+            <DailyGoalControl
+              dailyGoal={dailyGoal}
+              onDailyGoalChange={onDailyGoalChange}
               layout="sidebar"
             />
           </>

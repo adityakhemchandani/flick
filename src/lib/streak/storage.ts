@@ -26,6 +26,20 @@ export {
   type StreakState,
 };
 
+export {
+  DAILY_GOAL_STORAGE_KEY,
+  DAILY_GOAL_TARGETS,
+  DEFAULT_DAILY_GOAL,
+  DailyGoalTargetSchema,
+  getDailyGoalSnapshot,
+  getServerDailyGoalSnapshot,
+  loadDailyGoal,
+  resetDailyGoalCache,
+  saveDailyGoal,
+  subscribeDailyGoal,
+  type DailyGoalTarget,
+} from "./goal";
+
 /**
  * Versioned `localStorage` key storing persisted daily study streak state.
  */
