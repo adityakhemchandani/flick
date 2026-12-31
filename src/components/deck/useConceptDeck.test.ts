@@ -2722,4 +2722,52 @@ describe("useConceptDeck", () => {
 
     playSpy.mockRestore();
   });
+
+  it("recomputes custom daily goal completion accurately across triage and 1-step Undo", () => {
+    const today = getLocalDateString();
+    window.localStorage.setItem(DAILY_GOAL_STORAGE_KEY, "3");
+    window.localStorage.setItem(
+      STREAK_STORAGE_KEY,
+      JSON.stringify({
+        lastActiveDate: today,
+        todayCount: 2,
+        streakDays: 2,
+      }),
+    );
+
+    const { result } = renderHook(() =>
+      useConceptDeck([...TEST_CARDS, CAP_CARD]),
+    );
+
+    expect(result.current.dailyGoal).toBe(3);
+    expect(result.current.dailyStreak).toEqual({
+      todayCount: 2,
+      goalCards: 3,
+      streakDays: 2,
+      isGoalComplete: false,
+      studiedToday: true,
+    });
+
+    // Triaging one card completes the 3-card goal (2 -> 3).
+    act(() => result.current.handleReveal());
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.dailyStreak).toEqual({
+      todayCount: 3,
+      goalCards: 3,
+      streakDays: 2,
+      isGoalComplete: true,
+      studiedToday: true,
+    });
+
+    // 1-step Undo restores todayCount (3 -> 2) while keeping the custom 3-card goal intact.
+    act(() => result.current.handleUndo());
+    expect(result.current.dailyGoal).toBe(3);
+    expect(result.current.dailyStreak).toEqual({
+      todayCount: 2,
+      goalCards: 3,
+      streakDays: 2,
+      isGoalComplete: false,
+      studiedToday: true,
+    });
+  });
 });

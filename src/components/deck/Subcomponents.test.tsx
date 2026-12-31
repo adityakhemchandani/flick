@@ -3,6 +3,7 @@ import { motionValue } from "motion/react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ActiveStudyCard } from "@/components/deck/ActiveStudyCard";
+import { DailyGoalControl } from "@/components/deck/DailyGoalControl";
 import { DeckFiltersSidebar } from "@/components/deck/DeckFiltersSidebar";
 import { DeckHeader } from "@/components/deck/DeckHeader";
 import { DeckMobileFilters } from "@/components/deck/DeckMobileFilters";
@@ -2435,5 +2436,74 @@ describe("Extracted ConceptDeck sub-components", () => {
       within(mobileGroup).getByRole("button", { name: "15 cards daily goal" }),
     );
     expect(onDailyGoalChange).toHaveBeenLastCalledWith(15);
+  });
+
+  it("assigns distinct per-instance heading IDs across multiple DailyGoalControl sidebar mounts and clamps SessionSummaryCard goal progress on overflow", () => {
+    const { unmount } = render(
+      <>
+        <div data-testid="goal-sidebar-a">
+          <DailyGoalControl
+            dailyGoal={3}
+            onDailyGoalChange={vi.fn()}
+            layout="sidebar"
+          />
+        </div>
+        <div data-testid="goal-sidebar-b">
+          <DailyGoalControl
+            dailyGoal={15}
+            onDailyGoalChange={vi.fn()}
+            layout="sidebar"
+          />
+        </div>
+      </>,
+    );
+
+    const groupA = within(screen.getByTestId("goal-sidebar-a")).getByRole(
+      "group",
+      { name: "Daily goal" },
+    );
+    const groupB = within(screen.getByTestId("goal-sidebar-b")).getByRole(
+      "group",
+      { name: "Daily goal" },
+    );
+    const idA = groupA.getAttribute("aria-labelledby");
+    const idB = groupB.getAttribute("aria-labelledby");
+    expect(idA).toBeTruthy();
+    expect(idB).toBeTruthy();
+    expect(idA).not.toBe(idB);
+    unmount();
+
+    render(
+      <SessionSummaryCard
+        summary={{
+          masteredCount: 5,
+          reviewCount: 0,
+          totalTriaged: 5,
+          reason: "deck-pass",
+        }}
+        dailyStreak={{
+          todayCount: 5,
+          goalCards: 3,
+          streakDays: 3,
+          isGoalComplete: true,
+          studiedToday: true,
+        }}
+        reviewQueueCount={0}
+        weakestTopic={null}
+        hasActiveFilters={false}
+        canStudyAgain
+        onStudyReviewQueue={vi.fn()}
+        onStudyWeakestTopic={vi.fn()}
+        onStudyAgain={vi.fn()}
+        onResetFilters={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Today: 5/3")).toBeInTheDocument();
+    const goalBar = screen.getByRole("progressbar", {
+      name: "Daily study goal",
+    });
+    expect(goalBar).toHaveAttribute("aria-valuenow", "3");
+    expect(goalBar).toHaveAttribute("aria-valuemax", "3");
   });
 });

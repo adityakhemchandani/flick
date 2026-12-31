@@ -9,6 +9,7 @@ import {
   DAILY_GOAL_STORAGE_KEY,
   DAILY_GOAL_TARGETS,
   DEFAULT_DAILY_GOAL,
+  DailyGoalTargetSchema,
   getDailyGoalSnapshot,
   getServerDailyGoalSnapshot,
   loadDailyGoal,
@@ -17,6 +18,7 @@ import {
   subscribeDailyGoal,
   type DailyGoalTarget,
 } from "@/lib/streak/goal";
+import * as streakStorage from "@/lib/streak/storage";
 
 // Replace window.localStorage via Object.defineProperty (LESSONS.md #13) for Node 20/22/25 parity.
 function withLocalStorage(
@@ -149,6 +151,24 @@ describe("daily goal preference storage", () => {
       expect(listenerA).toHaveBeenCalledTimes(1);
       expect(listenerB).toHaveBeenCalledTimes(2);
       expect(getDailyGoalSnapshot()).toBe(5);
+
+      // Cross-tab invalid storage write invalidates cached snapshot and falls back safely to 5.
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        saveDailyGoal(15);
+        expect(getDailyGoalSnapshot()).toBe(15);
+        window.localStorage.setItem(DAILY_GOAL_STORAGE_KEY, "99");
+        window.dispatchEvent(
+          new StorageEvent("storage", {
+            key: DAILY_GOAL_STORAGE_KEY,
+            newValue: "99",
+          }),
+        );
+        expect(getDailyGoalSnapshot()).toBe(5);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        warnSpy.mockRestore();
+      }
 
       // Unsubscribing the final listener detaches the shared window listener once.
       unsubB();
@@ -284,6 +304,32 @@ describe("daily goal preference storage", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("validates DailyGoalTargetSchema boundaries and re-exports daily goal helpers from streak/storage", () => {
+    for (const valid of [3, 5, 10, 15]) {
+      expect(DailyGoalTargetSchema.safeParse(valid)).toEqual({
+        success: true,
+        data: valid,
+      });
+    }
+
+    for (const invalid of [0, 4, 5.5, -5, "5", null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(DailyGoalTargetSchema.safeParse(invalid).success).toBe(false);
+    }
+
+    expect(streakStorage.DAILY_GOAL_STORAGE_KEY).toBe(DAILY_GOAL_STORAGE_KEY);
+    expect(streakStorage.DAILY_GOAL_TARGETS).toBe(DAILY_GOAL_TARGETS);
+    expect(streakStorage.DEFAULT_DAILY_GOAL).toBe(DEFAULT_DAILY_GOAL);
+    expect(streakStorage.DailyGoalTargetSchema).toBe(DailyGoalTargetSchema);
+    expect(streakStorage.loadDailyGoal).toBe(loadDailyGoal);
+    expect(streakStorage.saveDailyGoal).toBe(saveDailyGoal);
+    expect(streakStorage.getDailyGoalSnapshot).toBe(getDailyGoalSnapshot);
+    expect(streakStorage.getServerDailyGoalSnapshot).toBe(
+      getServerDailyGoalSnapshot,
+    );
+    expect(streakStorage.subscribeDailyGoal).toBe(subscribeDailyGoal);
+    expect(streakStorage.resetDailyGoalCache).toBe(resetDailyGoalCache);
+  });
 });
 
 describe("resolveDailyStreak with configurable goalCards", () => {
@@ -351,5 +397,25 @@ describe("resolveDailyStreak with configurable goalCards", () => {
     expect(resolveDailyStreak(state, "2026-05-10", Number.NaN).goalCards).toBe(
       5,
     );
+    expect(
+      resolveDailyStreak(state, "2026-05-10", Number.POSITIVE_INFINITY)
+        .goalCards,
+    ).toBe(5);
+
+    // Overflow todayCount (> 10) completes 10-card goal while remaining incomplete against 15-card goal.
+    let twelveCards = state;
+    for (let i = 0; i < 9; i += 1) {
+      twelveCards = recordDailyTriage(twelveCards, "2026-05-10");
+    }
+    expect(resolveDailyStreak(twelveCards, "2026-05-10", 10)).toMatchObject({
+      todayCount: 12,
+      goalCards: 10,
+      isGoalComplete: true,
+    });
+    expect(resolveDailyStreak(twelveCards, "2026-05-10", 15)).toMatchObject({
+      todayCount: 12,
+      goalCards: 15,
+      isGoalComplete: false,
+    });
   });
 });

@@ -22,6 +22,7 @@ import { resetSoundPreferenceCache } from "@/lib/sound/storage";
 import {
   STREAK_STORAGE_KEY,
   getLocalDateString,
+  resetDailyGoalCache,
   resetStreakCache,
 } from "@/lib/streak/storage";
 import { resetThemeCache } from "@/lib/theme/storage";
@@ -35,6 +36,7 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
     window.localStorage.clear();
     resetProgressCache();
     resetStreakCache();
+    resetDailyGoalCache();
     resetSoundPreferenceCache();
     resetThemeCache();
   });
