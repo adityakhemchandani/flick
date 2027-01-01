@@ -51,6 +51,10 @@ import {
   resetSoundPreferenceCache,
 } from "@/lib/sound/storage";
 import {
+  SRS_STORAGE_KEY,
+  resetSrsCache,
+} from "@/lib/srs/schedule";
+import {
   DAILY_GOAL_STORAGE_KEY,
   STREAK_STORAGE_KEY,
   getLocalDateString,
@@ -128,6 +132,7 @@ describe("ConceptDeck", () => {
     document.documentElement.classList.remove("dark");
     setReducedMotionPreference(false);
     resetProgressCache();
+    resetSrsCache();
     resetNotesCache();
     resetStreakCache();
     resetDailyGoalCache();
@@ -3736,5 +3741,119 @@ describe("ConceptDeck", () => {
     } finally {
       playSoundSpy.mockRestore();
     }
+  });
+
+  it("integrates spaced-repetition Due queue, card badge, interval hint, Study due queue CTA, Undo, Reset progress, and deterministic SSR hydration", () => {
+    // 1. Deterministic SSR hydration under EMPTY_SRS (0 Due, zero console/hydration errors).
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    try {
+      const ssrHtml = renderToString(<ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />);
+      expect(ssrHtml).toContain("Due");
+      container.innerHTML = ssrHtml;
+      let root: ReturnType<typeof hydrateRoot> | undefined;
+      act(() => {
+        root = hydrateRoot(
+          container,
+          <ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />,
+        );
+      });
+      expect(errorSpy).not.toHaveBeenCalled();
+      act(() => root?.unmount());
+    } finally {
+      container.remove();
+      errorSpy.mockRestore();
+    }
+
+    // 2. Client integration with one overdue mastered card ("card-cap") and two unseen cards.
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-cap"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+    window.localStorage.setItem(
+      SRS_STORAGE_KEY,
+      JSON.stringify({
+        "card-cap": {
+          step: 0,
+          nextReviewDate: "2020-01-01",
+          lastReviewedDate: "2019-12-31",
+        },
+      }),
+    );
+    window.localStorage.setItem(BLIND_RECALL_STORAGE_KEY, "enabled");
+
+    render(<ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />);
+
+    // Overdue mastered card is promoted first, Due badge is hidden before reveal under Blind recall.
+    const card = getCardArticle("CAP Theorem");
+    expect(within(card).getByText("Hints hidden")).toBeInTheDocument();
+    expect(within(card).queryByText("Due")).not.toBeInTheDocument();
+
+    // Desktop and mobile Due filter buttons show count 1.
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+    const desktopDueBtn = within(desktop).getByRole("button", {
+      name: /Due\s*1/i,
+    });
+    expect(within(mobile).getByRole("button", { name: "Due (1)" })).toBeInTheDocument();
+
+    // Isolate Due queue, reveal card, verify Due badge + 3d interval hint, then mark Got it -> Due queue cleared.
+    fireEvent.click(desktopDueBtn);
+    expect(desktopDueBtn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(
+      within(getCardArticle("CAP Theorem")).getByRole("button", {
+        name: "Reveal explanation",
+      }),
+    );
+    expect(
+      within(getCardArticle("CAP Theorem")).getByText("Due"),
+    ).toBeInTheDocument();
+    expect(
+      within(getCardArticle("CAP Theorem")).getByText(
+        "Next review if mastered: 3d",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(getCardArticle("CAP Theorem")).getByRole("button", {
+        name: "Got it",
+      }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Due queue cleared" }),
+    ).toBeInTheDocument();
+    const persistedAfterGotIt = JSON.parse(
+      window.localStorage.getItem(SRS_STORAGE_KEY) ?? "{}",
+    ) as Record<string, { step: number }>;
+    expect(persistedAfterGotIt["card-cap"]?.step).toBe(1);
+
+    // 1-step Undo (Z) restores the due card, Due badge, and step 0 schedule.
+    fireEvent.keyDown(window, { key: "z" });
+    expect(
+      within(getCardArticle("CAP Theorem")).getByText("Due"),
+    ).toBeInTheDocument();
+    const persistedAfterUndo = JSON.parse(
+      window.localStorage.getItem(SRS_STORAGE_KEY) ?? "{}",
+    ) as Record<string, { step: number }>;
+    expect(persistedAfterUndo["card-cap"]?.step).toBe(0);
+
+    // Reset progress clears flick.srs.v1 while preserving Blind recall preference.
+    fireEvent.click(
+      within(desktop).getByRole("button", { name: "Reset progress" }),
+    );
+    fireEvent.click(
+      within(desktop).getByRole("button", { name: "Confirm reset" }),
+    );
+    expect(window.localStorage.getItem(SRS_STORAGE_KEY)).toBe("{}");
+    expect(window.localStorage.getItem(BLIND_RECALL_STORAGE_KEY)).toBe(
+      "enabled",
+    );
   });
 });

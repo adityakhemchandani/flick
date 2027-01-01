@@ -4,6 +4,7 @@ import { useCallback } from "react";
 import type { Difficulty, Topic } from "@/lib/cards/schema";
 import { EMPTY_PROGRESS, saveProgress } from "@/lib/progress/storage";
 import { playSound } from "@/lib/sound";
+import { EMPTY_SRS, saveSrs } from "@/lib/srs/schedule";
 import type {
   PassSize,
   SessionCompleteReason,
@@ -100,8 +101,10 @@ export function useDeckPassActions({
   }, [clearFilters, restartPass]);
 
   const handleResetProgress = useCallback(() => {
-    // Clear only card progress (mastery, review, bookmarks); preserve daily streak, notes, sound, and theme settings.
+    // Clear card progress (mastery, review, bookmarks) and SRS schedules; preserve daily streak,
+    // daily goal, notes, blind recall, sound, and theme preferences.
     saveProgress(EMPTY_PROGRESS);
+    saveSrs(EMPTY_SRS);
     clearUndoSnapshot();
     dismissBackupNotice();
     clearFilters();
@@ -115,6 +118,18 @@ export function useDeckPassActions({
       selectedTopic: "all",
       selectedDifficulty: "all",
       statusFilter: "review",
+      retryCardIds: null,
+    });
+    restartPass();
+    playSound("tick");
+  }, [applyFilters, restartPass]);
+
+  const handleStudyDueQueue = useCallback(() => {
+    // Clear topic/difficulty/retry narrowing so every mastered card due today is immediately reachable.
+    applyFilters({
+      selectedTopic: "all",
+      selectedDifficulty: "all",
+      statusFilter: "due",
       retryCardIds: null,
     });
     restartPass();
@@ -197,6 +212,7 @@ export function useDeckPassActions({
     handleResetFilters,
     handleResetProgress,
     handleStudyReviewQueue,
+    handleStudyDueQueue,
     handleStudyWeakestTopic,
     handleStudyAgain,
     handleRetryMissed,

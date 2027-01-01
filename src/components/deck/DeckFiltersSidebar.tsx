@@ -31,6 +31,7 @@ export interface DeckFiltersSidebarProps {
   reviewCount: number;
   bookmarkedCount: number;
   unseenCount: number;
+  dueCount?: number;
   notedCount?: number;
   selectedTopic: Topic | "all";
   selectedDifficulty: Difficulty | "all";
@@ -67,6 +68,7 @@ export function DeckFiltersSidebar({
   reviewCount,
   bookmarkedCount,
   unseenCount,
+  dueCount = 0,
   notedCount = 0,
   selectedTopic,
   selectedDifficulty,
@@ -184,6 +186,7 @@ export function DeckFiltersSidebar({
         </h2>
         <DeckQueueFilterButtons
           statusFilter={statusFilter}
+          dueCount={dueCount}
           unseenCount={unseenCount}
           reviewCount={reviewCount}
           masteredCount={masteredCount}

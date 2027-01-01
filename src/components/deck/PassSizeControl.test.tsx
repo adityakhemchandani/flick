@@ -6,6 +6,7 @@ import { ConceptDeck } from "@/components/ConceptDeck";
 import type { Card } from "@/lib/cards/schema";
 import { serializeProgressBackup } from "@/lib/progress/backup";
 import { resetProgressCache, saveProgress } from "@/lib/progress/storage";
+import { resetSrsCache } from "@/lib/srs/schedule";
 import {
   EMPTY_STREAK,
   resetDailyGoalCache,
@@ -34,6 +35,7 @@ describe("PassSizeControl & study sprint modes", () => {
   beforeEach(() => {
     window.localStorage.clear();
     resetProgressCache();
+    resetSrsCache();
     resetStreakCache();
     resetDailyGoalCache();
   });

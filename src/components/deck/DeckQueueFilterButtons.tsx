@@ -9,6 +9,7 @@ type ActiveQueueVariant = "primary" | "warning" | "success";
  */
 export interface DeckQueueFilterButtonsProps {
   statusFilter: StatusFilter;
+  dueCount?: number;
   unseenCount: number;
   reviewCount: number;
   masteredCount: number;
@@ -19,11 +20,12 @@ export interface DeckQueueFilterButtonsProps {
 }
 
 /**
- * Renders accessible `aria-pressed` queue isolation toggles (`Unseen`, `Needs review`, `Mastered`,
+ * Renders accessible `aria-pressed` queue isolation toggles (`Due`, `Unseen`, `Needs review`, `Mastered`,
  * `Bookmarked`, and `Noted`) for both the desktop sidebar stack and the `flex-wrap` mobile bar.
  */
 export function DeckQueueFilterButtons({
   statusFilter,
+  dueCount = 0,
   unseenCount,
   reviewCount,
   masteredCount,
@@ -38,6 +40,7 @@ export function DeckQueueFilterButtons({
     ActiveQueueVariant,
     number,
   ])[] = [
+    ["due", "Due", "primary", dueCount],
     ["unseen", "Unseen", "primary", unseenCount],
     ["review", "Needs review", "warning", reviewCount],
     ["mastered", "Mastered", "success", masteredCount],

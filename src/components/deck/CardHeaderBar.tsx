@@ -24,6 +24,7 @@ export interface CardHeaderBarProps {
   isBookmarked: boolean;
   isMastered: boolean;
   isReview: boolean;
+  isDue?: boolean;
   hasNote: boolean;
   /** Hides topic, difficulty, and status/note badges before explanation reveal during Blind recall. */
   hideHints?: boolean;
@@ -45,6 +46,7 @@ export function CardHeaderBar({
   isBookmarked,
   isMastered,
   isReview,
+  isDue = false,
   hasNote,
   hideHints = false,
   animateReveal = false,
@@ -101,6 +103,7 @@ export function CardHeaderBar({
           <Badge variant="neutral">{TOPIC_LABELS[topic]}</Badge>
           <Badge variant="outline">{DIFFICULTY_LABELS[difficulty]}</Badge>
           {isMastered && <Badge variant="success">Mastered</Badge>}
+          {isDue && <Badge variant="info">Due</Badge>}
           {isReview && <Badge variant="warning">Needs review</Badge>}
           {hasNote && (
             <Badge variant="info">

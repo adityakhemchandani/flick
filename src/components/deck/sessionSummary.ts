@@ -33,7 +33,7 @@ export function hasCompletedDeckPass(
 
 /**
  * Computes the next session triage map and whether the current pass or active queue
- * (`review`, `mastered`, or `unseen`) has been completed by triaging `activeCardId`.
+ * (`due`, `review`, `mastered`, or `unseen`) has been completed by triaging `activeCardId`.
  * Pass `hasMoreInQueueAfterRemoval = true` when an active sprint slice hits 0 cards
  * while additional matching cards remain outside the sprint so the pass completes
  * without falsely reporting the entire queue cleared.
@@ -57,11 +57,14 @@ export function resolveSessionTriageTransition(
   const removedFromMasteredQueue =
     statusFilter === "mastered" && status === "review";
   const removedFromUnseenQueue = statusFilter === "unseen";
+  // Any triage inside Due removes the card from today's due queue (either scheduled forward or moved to review).
+  const removedFromDueQueue = statusFilter === "due";
 
   if (
     removedFromReviewQueue ||
     removedFromMasteredQueue ||
-    removedFromUnseenQueue
+    removedFromUnseenQueue ||
+    removedFromDueQueue
   ) {
     const remainingCards = filteredCards.filter(
       (card) => card.id !== activeCardId,
@@ -70,17 +73,19 @@ export function resolveSessionTriageTransition(
     const nextIndexAfterRemoval =
       nextLength <= 0 ? 0 : Math.min(safeIndex, nextLength - 1);
 
-    // Clearing the final card in Needs review, Mastered, or Unseen completes that queue only
+    // Clearing the final card in Due, Needs review, Mastered, or Unseen completes that queue only
     // when no matching cards remain outside an active sprint; otherwise complete the pass.
     const completeReason: SessionCompleteReason | null =
       nextLength <= 0
         ? hasMoreInQueueAfterRemoval
           ? "deck-pass"
-          : removedFromUnseenQueue
-            ? "unseen-cleared"
-            : removedFromMasteredQueue
-              ? "mastered-cleared"
-              : "review-cleared"
+          : removedFromDueQueue
+            ? "due-cleared"
+            : removedFromUnseenQueue
+              ? "unseen-cleared"
+              : removedFromMasteredQueue
+                ? "mastered-cleared"
+                : "review-cleared"
         : hasCompletedDeckPass(remainingCards, nextSessionTriage)
           ? "deck-pass"
           : null;
@@ -195,4 +200,27 @@ export function shouldShowRetryMissed({
   }
 
   return true;
+}
+
+/**
+ * Derives both all missed card IDs from a completed pass and the actionable subset shown on `Retry missed`,
+ * returning empty arrays while a pass is still in progress (including SSR).
+ */
+export function resolveSessionMissedCards(
+  isSessionComplete: boolean,
+  sessionTriage: SessionTriageMap,
+  cards: readonly Card[],
+  visibility: Omit<RetryMissedVisibilityInput, "missedCardIds">,
+): { missedCardIds: string[]; actionableMissedCardIds: string[] } {
+  if (!isSessionComplete) {
+    return { missedCardIds: [], actionableMissedCardIds: [] };
+  }
+  const missedCardIds = extractMissedCardIds(sessionTriage, cards);
+  const actionableMissedCardIds = shouldShowRetryMissed({
+    missedCardIds,
+    ...visibility,
+  })
+    ? missedCardIds
+    : [];
+  return { missedCardIds, actionableMissedCardIds };
 }

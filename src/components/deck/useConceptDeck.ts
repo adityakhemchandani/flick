@@ -7,7 +7,8 @@ import {
   getServerProgressSnapshot,
   subscribeProgress,
 } from "@/lib/progress/storage";
-import { extractMissedCardIds, shouldShowRetryMissed } from "./sessionSummary";
+import { resolveActiveCardMeta } from "./deckCounts";
+import { resolveSessionMissedCards } from "./sessionSummary";
 import { useBlindRecall } from "./useBlindRecall";
 import { useCardDeepLink } from "./useCardDeepLink";
 import { useCardNotes, useNotesSnapshot } from "./useCardNotes";
@@ -18,6 +19,7 @@ import { useDeckKeyboardShortcuts } from "./useDeckKeyboardShortcuts";
 import { useDeckPassActions } from "./useDeckPassActions";
 import { useDeckSession } from "./useDeckSession";
 import { useDeckTriage } from "./useDeckTriage";
+import { useReviewSchedule } from "./useReviewSchedule";
 import { useStudyStreak } from "./useStudyStreak";
 
 /**
@@ -46,8 +48,9 @@ export function useConceptDeck(
     getProgressSnapshot,
     getServerProgressSnapshot,
   );
-  // Subscribe once before filtering so Noted counts, queue filtering, and card editor share one store snapshot.
+  // Subscribe once before filtering so Noted counts, due priority, queue filtering, and card editor share one store snapshot.
   const notes = useNotesSnapshot();
+  const { srs, recordSrsTriage, restoreSrs } = useReviewSchedule();
   const { blindRecall, handleToggleBlindRecall } = useBlindRecall();
   const {
     dailyStreak,
@@ -75,7 +78,7 @@ export function useConceptDeck(
     applyFilters,
     clearFilters,
     ...filterState
-  } = useDeckFilters(cards, progress, notes);
+  } = useDeckFilters(cards, progress, notes, srs);
   const {
     selectedTopic,
     selectedDifficulty,
@@ -143,6 +146,7 @@ export function useConceptDeck(
     cards,
     progress,
     notes,
+    srs,
     activeCard,
     filteredCards,
     availableCardCount,
@@ -158,6 +162,8 @@ export function useConceptDeck(
     sessionTriage,
     recordTriage,
     restoreStreak,
+    recordSrsTriage,
+    restoreSrs,
     lockSessionOrder,
     lockSprintSlice,
     setSessionOrderIds,
@@ -170,22 +176,19 @@ export function useConceptDeck(
     handleStep,
   });
 
-  // Derive missed card IDs from the completed pass during render (empty on SSR) and suppress
-  // Retry missed when it would identically duplicate Study review queue.
-  const missedCardIds = isSessionComplete
-    ? extractMissedCardIds(sessionTriage, cards)
-    : [];
-  const actionableMissedCardIds = shouldShowRetryMissed({
-    missedCardIds,
-    reviewQueueCount: reviewCount,
-    selectedTopic,
-    selectedDifficulty,
-    statusFilter,
-    passSize,
-    isRetryPass,
-  })
-    ? missedCardIds
-    : [];
+  const { missedCardIds, actionableMissedCardIds } = resolveSessionMissedCards(
+    isSessionComplete,
+    sessionTriage,
+    cards,
+    {
+      reviewQueueCount: reviewCount,
+      selectedTopic,
+      selectedDifficulty,
+      statusFilter,
+      passSize,
+      isRetryPass,
+    },
+  );
 
   const handleBackupRestored = useCallback(() => {
     // Exit any ephemeral missed-card replay pass when restoring external backup state.
@@ -214,6 +217,7 @@ export function useConceptDeck(
     handleResetFilters,
     handleResetProgress,
     handleStudyReviewQueue,
+    handleStudyDueQueue,
     handleStudyWeakestTopic,
     handleStudyAgain,
     handleRetryMissed,
@@ -260,27 +264,20 @@ export function useConceptDeck(
     onToggleShortcuts: options.onToggleShortcuts,
   });
 
-  const isBookmarked = Boolean(
-    activeCard && progress.bookmarkedIds.includes(activeCard.id),
-  );
-  const isMastered = Boolean(
-    activeCard && progress.masteredIds.includes(activeCard.id),
-  );
-  const isReview = Boolean(
-    activeCard && progress.reviewIds.includes(activeCard.id),
-  );
+  const activeCardMeta = resolveActiveCardMeta(activeCard, progress, srs);
 
   return {
-    ...filterState, sprintCardIds, retryCardIds, missedCardIds, actionableMissedCardIds,
-    blindRecall, revealed, revealFocusSignal, undoSnapshot, dragX, nextCardScale,
-    progress, notes, activeCardNote, isNoteEditorOpen, noteEditorFocusSignal,
-    dailyStreak, dailyGoal, safeIndex, activeCard, isBookmarked, isMastered, isReview,
+    ...filterState, ...activeCardMeta, sprintCardIds, retryCardIds, missedCardIds,
+    actionableMissedCardIds, blindRecall, revealed, revealFocusSignal, undoSnapshot,
+    dragX, nextCardScale, progress, notes, srs, activeCardNote, isNoteEditorOpen,
+    noteEditorFocusSignal, dailyStreak, dailyGoal, safeIndex, activeCard,
     isSessionComplete, sessionSummary, backupImportNotice, dismissBackupNotice,
     handleTopicChange, handleDifficultyChange, handleStatusFilter, handlePassSizeChange,
-    handleDailyGoalChange, handleToggleBlindRecall, handleResetFilters, handleResetProgress, handleExportBackup,
-    handleImportBackup, handleStudyReviewQueue, handleStudyWeakestTopic, handleStudyAgain,
-    handleRetryMissed, handleShufflePass, handleJumpToCard, handleStep, handleMark,
-    handleBookmark, handleOpenNoteEditor, handleCloseNoteEditor, handleSaveNote,
-    handleDeleteNote, handleUndo, handleReveal,
+    handleDailyGoalChange, handleToggleBlindRecall, handleResetFilters,
+    handleResetProgress, handleExportBackup, handleImportBackup, handleStudyReviewQueue,
+    handleStudyDueQueue, handleStudyWeakestTopic, handleStudyAgain, handleRetryMissed,
+    handleShufflePass, handleJumpToCard, handleStep, handleMark, handleBookmark,
+    handleOpenNoteEditor, handleCloseNoteEditor, handleSaveNote, handleDeleteNote,
+    handleUndo, handleReveal,
   };
 }

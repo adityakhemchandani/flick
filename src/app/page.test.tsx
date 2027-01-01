@@ -6,6 +6,7 @@ import { getCardArticle } from "@/components/deck/testFixtures";
 import { TopicSchema } from "@/lib/cards/schema";
 import { resetProgressCache } from "@/lib/progress/storage";
 import { resetSoundPreferenceCache } from "@/lib/sound/storage";
+import { resetSrsCache } from "@/lib/srs/schedule";
 import {
   resetDailyGoalCache,
   resetStreakCache,
@@ -16,6 +17,7 @@ describe("Home page seed deck integration", () => {
   beforeEach(() => {
     window.localStorage.clear();
     resetProgressCache();
+    resetSrsCache();
     resetStreakCache();
     resetDailyGoalCache();
     resetSoundPreferenceCache();

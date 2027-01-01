@@ -10,6 +10,7 @@ import {
   type ProgressState,
 } from "@/lib/progress/storage";
 import { playSound } from "@/lib/sound";
+import { EMPTY_SRS, type SrsMap } from "@/lib/srs/schedule";
 import type { StreakState } from "@/lib/streak/storage";
 import type {
   PassSize,
@@ -29,6 +30,7 @@ export interface UseDeckTriageOptions {
   cards: readonly Card[];
   progress: ProgressState;
   notes?: NotesMap;
+  srs?: SrsMap;
   activeCard: Card | undefined;
   filteredCards: readonly Card[];
   availableCardCount: number;
@@ -44,6 +46,12 @@ export interface UseDeckTriageOptions {
   sessionTriage: SessionTriageMap;
   recordTriage: () => StreakState;
   restoreStreak: (previous: StreakState) => void;
+  recordSrsTriage?: (
+    cardId: string,
+    status: "mastered" | "review",
+    isAlreadyMastered: boolean,
+  ) => SrsMap;
+  restoreSrs?: (previous: SrsMap) => void;
   lockSessionOrder: () => void;
   lockSprintSlice: () => void;
   setSessionOrderIds: (ids: readonly string[] | null) => void;
@@ -64,6 +72,7 @@ export function useDeckTriage({
   cards,
   progress,
   notes = EMPTY_NOTES,
+  srs = EMPTY_SRS,
   activeCard,
   filteredCards,
   availableCardCount,
@@ -79,6 +88,8 @@ export function useDeckTriage({
   sessionTriage,
   recordTriage,
   restoreStreak,
+  recordSrsTriage,
+  restoreSrs,
   lockSessionOrder,
   lockSprintSlice,
   setSessionOrderIds,
@@ -101,11 +112,21 @@ export function useDeckTriage({
       if (!activeCard) return;
       playSound(status === "mastered" ? "master" : "review");
       const previousStreak = recordTriage();
-      // Snapshot triage sets, streak state, session order, sprint slice, and filter context
+      // Review takes precedence over mastered on overlapping storage payloads when resolving the next SRS step.
+      const isAlreadyMastered =
+        progress.masteredIds.includes(activeCard.id) &&
+        !progress.reviewIds.includes(activeCard.id);
+      const previousSrs = recordSrsTriage?.(
+        activeCard.id,
+        status,
+        isAlreadyMastered,
+      );
+      // Snapshot triage sets, SRS schedule, streak state, session order, sprint slice, and filter context
       // (excluding bookmarkedIds) so Undo restores triage without erasing later bookmarks.
       setUndoSnapshot({
         masteredIds: progress.masteredIds,
         reviewIds: progress.reviewIds,
+        previousSrs,
         previousStreak,
         sessionTriage,
         sessionOrderIds,
@@ -140,7 +161,7 @@ export function useDeckTriage({
         return;
       }
       if (transition.removedFromQueue) {
-        // Triaging a card out of the active queue (mastering in review, reviewing in mastered,
+        // Triaging a card out of the active queue (due, mastering in review, reviewing in mastered,
         // or any triage in unseen) removes it immediately; clamp index in place so the next card is not skipped.
         resetCardView(transition.nextIndexAfterRemoval);
         return;
@@ -155,6 +176,7 @@ export function useDeckTriage({
       lockSessionOrder,
       passSize,
       progress,
+      recordSrsTriage,
       recordTriage,
       resetCardView,
       retryCardIds,
@@ -202,15 +224,19 @@ export function useDeckTriage({
   const handleUndo = useCallback(() => {
     if (!undoSnapshot) return;
     playSound("tick");
-    // Merge snapshot triage sets with live bookmarkedIds and notes to clamp index for shrunk filters.
+    // Merge snapshot triage sets and SRS with live bookmarkedIds and notes to clamp index for shrunk filters.
     const { restoredProgress, clampedIndex } = resolveRestoredUndo(
       cards,
       undoSnapshot,
       progress.bookmarkedIds,
       notes,
+      srs,
     );
 
     saveProgress(restoredProgress);
+    if (undoSnapshot.previousSrs !== undefined) {
+      restoreSrs?.(undoSnapshot.previousSrs);
+    }
     restoreStreak(undoSnapshot.previousStreak);
     applyFilters({
       selectedTopic: undoSnapshot.selectedTopic,
@@ -231,8 +257,10 @@ export function useDeckTriage({
     progress.bookmarkedIds,
     restoreCardView,
     restoreSession,
+    restoreSrs,
     restoreStreak,
     setSessionOrderIds,
+    srs,
     undoSnapshot,
   ]);
 

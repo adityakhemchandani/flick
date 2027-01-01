@@ -1,10 +1,19 @@
 import type { Card, Topic } from "@/lib/cards/schema";
 import { EMPTY_NOTES, type NotesMap } from "@/lib/notes/storage";
 import type { ProgressState } from "@/lib/progress/storage";
+import {
+  EMPTY_SRS,
+  getNextMasteryIntervalDays,
+  hasSrsEntries,
+  isCardDue,
+  type SrsIntervalDays,
+  type SrsMap,
+} from "@/lib/srs/schedule";
+import { getLocalDateString } from "@/lib/streak/calendar";
 import type { TopicStats } from "./constants";
 
 /**
- * Active-card progress and note counts derived by intersecting persisted IDs with the loaded deck.
+ * Active-card progress, due-review, and note counts derived by intersecting persisted IDs with the loaded deck.
  */
 export interface DeckProgressCounts {
   masteredCount: number;
@@ -12,6 +21,18 @@ export interface DeckProgressCounts {
   bookmarkedCount: number;
   unseenCount: number;
   notedCount: number;
+  dueCount: number;
+}
+
+/**
+ * Derived status flags and upcoming Leitner review interval for the currently active study card.
+ */
+export interface ActiveCardMeta {
+  isBookmarked: boolean;
+  isMastered: boolean;
+  isReview: boolean;
+  isDue: boolean;
+  nextMasteryIntervalDays?: SrsIntervalDays;
 }
 
 /**
@@ -41,13 +62,15 @@ export function computeTopicStats(
 }
 
 /**
- * Counts unique persisted progress IDs and non-empty personal notes present in the active
- * card set so stale, blank, or duplicate `localStorage` entries never inflate queue badges.
+ * Counts unique persisted progress IDs, active due reviews, and non-empty personal notes present
+ * in the active card set so stale, blank, or duplicate `localStorage` entries never inflate queue badges.
  */
 export function computeProgressCounts(
   cards: readonly Card[],
   progress: ProgressState,
   notes: NotesMap = EMPTY_NOTES,
+  srs: SrsMap = EMPTY_SRS,
+  today?: string,
 ): DeckProgressCounts {
   const activeCardIds = new Set(cards.map((card) => card.id));
   const collectActiveIds = (ids: readonly string[]) => {
@@ -66,10 +89,22 @@ export function computeProgressCounts(
   // Union mastered and review IDs before subtracting so any overlapping persisted
   // entries are never double-subtracted from the active deck count.
   const activeSeen = new Set([...activeMastered, ...activeReview]);
+  // Resolve today once only when persisted SRS entries exist so SSR EMPTY_SRS never calls new Date().
+  const resolvedToday =
+    today ?? (hasSrsEntries(srs) ? getLocalDateString() : undefined);
+
   let notedCount = 0;
   for (const id of activeCardIds) {
     if (hasCardNote(notes, id)) {
       notedCount += 1;
+    }
+  }
+
+  let dueCount = 0;
+  for (const id of activeMastered) {
+    // Review takes precedence over mastered on corrupted overlapping payloads.
+    if (!activeReview.has(id) && isCardDue(srs, id, resolvedToday)) {
+      dueCount += 1;
     }
   }
 
@@ -79,5 +114,46 @@ export function computeProgressCounts(
     bookmarkedCount: activeBookmarked.size,
     unseenCount: cards.length - activeSeen.size,
     notedCount,
+    dueCount,
+  };
+}
+
+/**
+ * Derives bookmark, mastery, review, due-status, and next-interval metadata for the active card.
+ */
+export function resolveActiveCardMeta(
+  activeCard: Card | undefined,
+  progress: ProgressState,
+  srs: SrsMap = EMPTY_SRS,
+  today?: string,
+): ActiveCardMeta {
+  if (!activeCard) {
+    return {
+      isBookmarked: false,
+      isMastered: false,
+      isReview: false,
+      isDue: false,
+      nextMasteryIntervalDays: undefined,
+    };
+  }
+
+  const isBookmarked = progress.bookmarkedIds.includes(activeCard.id);
+  const isMastered = progress.masteredIds.includes(activeCard.id);
+  const isReview = progress.reviewIds.includes(activeCard.id);
+  const isEffectiveMastered = isMastered && !isReview;
+  const isDue = isEffectiveMastered && isCardDue(srs, activeCard.id, today);
+  const nextMasteryIntervalDays = getNextMasteryIntervalDays(
+    srs,
+    activeCard.id,
+    isEffectiveMastered,
+    today,
+  );
+
+  return {
+    isBookmarked,
+    isMastered,
+    isReview,
+    isDue,
+    nextMasteryIntervalDays,
   };
 }

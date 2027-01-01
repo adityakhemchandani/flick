@@ -80,6 +80,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
             reviewCount={deck.reviewCount}
             bookmarkedCount={deck.bookmarkedCount}
             unseenCount={deck.unseenCount}
+            dueCount={deck.dueCount}
             notedCount={deck.notedCount}
             selectedTopic={deck.selectedTopic}
             selectedDifficulty={deck.selectedDifficulty}
@@ -117,6 +118,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
               reviewCount={deck.reviewCount}
               bookmarkedCount={deck.bookmarkedCount}
               unseenCount={deck.unseenCount}
+              dueCount={deck.dueCount}
               notedCount={deck.notedCount}
               selectedTopic={deck.selectedTopic}
               selectedDifficulty={deck.selectedDifficulty}
@@ -158,6 +160,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                   dailyStreak={deck.dailyStreak}
                   missedCardIds={deck.actionableMissedCardIds}
                   reviewQueueCount={deck.reviewCount}
+                  dueQueueCount={deck.dueCount}
                   weakestTopic={actionableWeakestTopic}
                   hasActiveFilters={deck.hasActiveFilters}
                   hasProgress={deck.hasProgress}
@@ -166,6 +169,7 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                   nextSprintCount={deck.nextSprintCount}
                   onRetryMissed={deck.handleRetryMissed}
                   onStudyReviewQueue={deck.handleStudyReviewQueue}
+                  onStudyDueQueue={deck.handleStudyDueQueue}
                   onStudyWeakestTopic={deck.handleStudyWeakestTopic}
                   onStudyAgain={deck.handleStudyAgain}
                   onResetFilters={deck.handleResetFilters}
@@ -186,6 +190,8 @@ export function ConceptDeck({ cards }: ConceptDeckProps) {
                   isBookmarked={deck.isBookmarked}
                   isMastered={deck.isMastered}
                   isReview={deck.isReview}
+                  isDue={deck.isDue}
+                  nextMasteryIntervalDays={deck.nextMasteryIntervalDays}
                   note={deck.activeCardNote}
                   isNoteEditorOpen={deck.isNoteEditorOpen}
                   noteEditorFocusSignal={deck.noteEditorFocusSignal}

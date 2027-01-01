@@ -21,6 +21,10 @@ import {
   resetSoundPreferenceCache,
 } from "@/lib/sound/storage";
 import {
+  SRS_STORAGE_KEY,
+  resetSrsCache,
+} from "@/lib/srs/schedule";
+import {
   DAILY_GOAL_CARDS,
   DAILY_GOAL_STORAGE_KEY,
   STREAK_STORAGE_KEY,
@@ -36,6 +40,7 @@ describe("useConceptDeck", () => {
     window.history.replaceState({}, "", "/");
     window.localStorage.clear();
     resetProgressCache();
+    resetSrsCache();
     resetNotesCache();
     resetStreakCache();
     resetDailyGoalCache();
@@ -2769,5 +2774,78 @@ describe("useConceptDeck", () => {
       isGoalComplete: false,
       studiedToday: true,
     });
+  });
+
+  it("promotes due mastered cards ahead of unseen, advances intervals on Got it, clears on Review again, restores on Undo, and clears SRS on Reset progress while preserving preferences", () => {
+    const today = getLocalDateString();
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-cap"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+    window.localStorage.setItem(
+      SRS_STORAGE_KEY,
+      JSON.stringify({
+        "card-cap": {
+          step: 0,
+          nextReviewDate: "2020-01-01",
+          lastReviewedDate: "2019-12-31",
+        },
+      }),
+    );
+    window.localStorage.setItem(BLIND_RECALL_STORAGE_KEY, "enabled");
+    window.localStorage.setItem(DAILY_GOAL_STORAGE_KEY, "10");
+
+    const { result } = renderHook(() =>
+      useConceptDeck([...TEST_CARDS, CAP_CARD]),
+    );
+
+    // Due mastered card ("card-cap") is promoted ahead of unseen cards ("card-web", "card-db").
+    expect(result.current.dueCount).toBe(1);
+    expect(result.current.activeCard?.id).toBe("card-cap");
+    expect(result.current.isDue).toBe(true);
+    expect(result.current.nextMasteryIntervalDays).toBe(3);
+
+    // Isolate Due queue and mark Got it -> advances step 0 -> 1 (+3d) and emits "due-cleared".
+    act(() => result.current.handleStatusFilter("due"));
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual(["card-cap"]);
+    act(() => result.current.handleReveal());
+    act(() => result.current.handleMark("mastered"));
+
+    expect(result.current.sessionSummary?.reason).toBe("due-cleared");
+    expect(result.current.dueCount).toBe(0);
+    expect(result.current.srs["card-cap"]?.step).toBe(1);
+    expect(result.current.srs["card-cap"]?.lastReviewedDate).toBe(today);
+
+    // 1-step Undo restores previousSrs, dueCount, and active card inside Due queue.
+    act(() => result.current.handleUndo());
+    expect(result.current.isSessionComplete).toBe(false);
+    expect(result.current.statusFilter).toBe("due");
+    expect(result.current.dueCount).toBe(1);
+    expect(result.current.srs["card-cap"]?.step).toBe(0);
+    expect(result.current.srs["card-cap"]?.nextReviewDate).toBe("2020-01-01");
+
+    // Marking Review again removes the SRS entry and moves the card into Needs review.
+    act(() => result.current.handleMark("review"));
+    expect(result.current.srs["card-cap"]).toBeUndefined();
+    expect(result.current.dueCount).toBe(0);
+    expect(result.current.reviewCount).toBe(1);
+
+    // Reset filters preserves SRS; Reset progress clears flick.srs.v1 while preserving preferences.
+    act(() => result.current.handleResetFilters());
+    act(() => result.current.handleReveal());
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.srs["card-cap"]?.step).toBe(0);
+    act(() => result.current.handleResetFilters());
+    expect(result.current.srs["card-cap"]?.step).toBe(0);
+
+    act(() => result.current.handleResetProgress());
+    expect(result.current.srs).toEqual({});
+    expect(window.localStorage.getItem(SRS_STORAGE_KEY)).toBe("{}");
+    expect(result.current.blindRecall).toBe(true);
+    expect(result.current.dailyGoal).toBe(10);
   });
 });

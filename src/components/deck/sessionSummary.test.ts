@@ -294,6 +294,54 @@ describe("sessionSummary helpers", () => {
       true,
     );
     expect(masteredSprintDone.completeReason).toBe("deck-pass");
+
+    const dueSprintDone = resolveSessionTriageTransition(
+      [TEST_CARDS[0]],
+      "card-web",
+      0,
+      "due",
+      "mastered",
+      {},
+      true,
+    );
+    expect(dueSprintDone.completeReason).toBe("deck-pass");
+    expect(dueSprintDone.removedFromQueue).toBe(true);
+  });
+
+  it("removes cards on both mastered and review triage inside statusFilter 'due' and emits 'due-cleared' on the final card", () => {
+    const midMaster = resolveSessionTriageTransition(
+      TEST_CARDS,
+      "card-web",
+      0,
+      "due",
+      "mastered",
+      {},
+    );
+    expect(midMaster.removedFromQueue).toBe(true);
+    expect(midMaster.nextIndexAfterRemoval).toBe(0);
+    expect(midMaster.completeReason).toBeNull();
+
+    const clearedByReview = resolveSessionTriageTransition(
+      [TEST_CARDS[1]],
+      "card-db",
+      0,
+      "due",
+      "review",
+      midMaster.nextSessionTriage,
+    );
+    expect(clearedByReview.removedFromQueue).toBe(true);
+    expect(clearedByReview.nextIndexAfterRemoval).toBe(0);
+    expect(clearedByReview.completeReason).toBe("due-cleared");
+
+    const clearedByMaster = resolveSessionTriageTransition(
+      [TEST_CARDS[0]],
+      "card-web",
+      0,
+      "due",
+      "mastered",
+      {},
+    );
+    expect(clearedByMaster.completeReason).toBe("due-cleared");
   });
 
   it("does not shrink the noted queue on triage and completes normally with 'deck-pass'", () => {

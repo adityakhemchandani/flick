@@ -16,6 +16,7 @@ import {
 } from "./constants";
 import { BlindRecallToggle } from "./BlindRecallToggle";
 import { DailyGoalControl } from "./DailyGoalControl";
+import { DeckMobileTopicPills } from "./DeckMobileTopicPills";
 import { DeckQueueFilterButtons } from "./DeckQueueFilterButtons";
 import { PassSizeControl } from "./PassSizeControl";
 import { ProgressBackupControl } from "./ProgressBackupControl";
@@ -31,6 +32,7 @@ export interface DeckMobileFiltersProps {
   reviewCount: number;
   bookmarkedCount: number;
   unseenCount: number;
+  dueCount?: number;
   notedCount?: number;
   selectedTopic: Topic | "all";
   selectedDifficulty: Difficulty | "all";
@@ -69,6 +71,7 @@ export function DeckMobileFilters({
   reviewCount,
   bookmarkedCount,
   unseenCount,
+  dueCount = 0,
   notedCount = 0,
   selectedTopic,
   selectedDifficulty,
@@ -122,38 +125,14 @@ export function DeckMobileFilters({
       aria-label="Deck filters"
       className="flex flex-col gap-2.5 lg:hidden"
     >
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Button
-          variant={selectedTopic === "all" ? "primary" : "secondary"}
-          size="sm"
-          onClick={() => onTopicChange("all")}
-          aria-pressed={selectedTopic === "all"}
-          className="max-w-full rounded-full"
-        >
-          <span>All</span>
-          <span className="shrink-0 font-mono text-[11px] opacity-75">
-            {masteredCount}/{totalCards}
-          </span>
-        </Button>
-        {topics.map((topic) => {
-          const stats = getTopicStats(topic);
-          return (
-            <Button
-              key={topic}
-              variant={selectedTopic === topic ? "primary" : "secondary"}
-              size="sm"
-              onClick={() => onTopicChange(topic)}
-              aria-pressed={selectedTopic === topic}
-              className="max-w-full rounded-full"
-            >
-              <span className="truncate">{TOPIC_LABELS[topic]}</span>
-              <span className="shrink-0 font-mono text-[11px] opacity-75">
-                {stats.mastered}/{stats.total}
-              </span>
-            </Button>
-          );
-        })}
-      </div>
+      <DeckMobileTopicPills
+        topics={topics}
+        totalCards={totalCards}
+        masteredCount={masteredCount}
+        selectedTopic={selectedTopic}
+        getTopicStats={getTopicStats}
+        onTopicChange={onTopicChange}
+      />
 
       {(actionableWeakestTopic || hasActiveFilters) && (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -210,6 +189,7 @@ export function DeckMobileFilters({
         <div className="flex flex-wrap items-center gap-1.5">
           <DeckQueueFilterButtons
             statusFilter={statusFilter}
+            dueCount={dueCount}
             unseenCount={unseenCount}
             reviewCount={reviewCount}
             masteredCount={masteredCount}

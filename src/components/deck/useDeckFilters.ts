@@ -9,6 +9,7 @@ import {
   shuffleCardsByPriority,
 } from "@/lib/progress/priority";
 import type { ProgressState } from "@/lib/progress/storage";
+import { EMPTY_SRS, type SrsMap } from "@/lib/srs/schedule";
 import type { PassSize, StatusFilter, TopicStats } from "./constants";
 import {
   computeProgressCounts,
@@ -39,6 +40,7 @@ export function useDeckFilters(
   cards: readonly Card[],
   progress: ProgressState,
   notes: NotesMap = EMPTY_NOTES,
+  srs: SrsMap = EMPTY_SRS,
 ) {
   const [selectedTopic, setSelectedTopic] = useState<Topic | "all">("all");
   const [selectedDifficulty, setSelectedDifficulty] = useState<
@@ -62,17 +64,18 @@ export function useDeckFilters(
 
   // Derive topic list from static cards so sidebar topic buttons stay in a stable order.
   const topics = Array.from(new Set(cards.map((card) => card.topic)));
-  // Prioritize review -> unseen -> mastered from live progress until a triage pass locks
-  // sessionOrderIds; during SSR progress is EMPTY_PROGRESS so hydration stays deterministic.
+  // Prioritize review -> due -> unseen -> mastered from live progress & SRS until a triage pass locks
+  // sessionOrderIds; during SSR progress/srs are EMPTY so hydration stays deterministic.
   const orderedCards = sessionOrderIds
     ? applyCardOrder(cards, sessionOrderIds)
-    : orderCardsByPriority(cards, progress);
+    : orderCardsByPriority(cards, progress, srs);
   const baseFilteredCards = filterDeckCards(orderedCards, {
     selectedTopic,
     selectedDifficulty,
     statusFilter,
     progress,
     notes,
+    srs,
     retryCardIds,
   });
   const filteredCards = applySprintSlice(
@@ -94,14 +97,15 @@ export function useDeckFilters(
     statusFilter !== "all" ||
     passSize !== "all" ||
     isRetryPass;
-  // Intersect persisted IDs and notes with active cards so stale localStorage entries cannot inflate counts or badges.
+  // Intersect persisted IDs, SRS due entries, and notes with active cards so stale storage entries cannot inflate counts.
   const {
     masteredCount,
     reviewCount,
     bookmarkedCount,
     unseenCount,
     notedCount,
-  } = computeProgressCounts(cards, progress, notes);
+    dueCount,
+  } = computeProgressCounts(cards, progress, notes, srs);
   // Keep hasProgress scoped strictly to card progress (Reset progress preserves personal notes).
   const hasProgress =
     masteredCount > 0 || reviewCount > 0 || bookmarkedCount > 0;
@@ -165,12 +169,14 @@ export function useDeckFilters(
 
   const shuffleFilteredOrder = useCallback(() => {
     if (filteredCards.length <= 1) return false;
-    // Shuffle within each priority tier (review -> unseen -> mastered) into sessionOrderIds
+    // Shuffle within each priority tier (review -> due -> unseen -> mastered) into sessionOrderIds
     // on explicit user action only so SSR hydration stays deterministic and active sprints stay bounded.
-    setSessionOrderIds(shuffleCardsByPriority(filteredCards, progress));
+    setSessionOrderIds(
+      shuffleCardsByPriority(filteredCards, progress, Math.random, srs),
+    );
     lockSprintSlice();
     return true;
-  }, [filteredCards, lockSprintSlice, progress]);
+  }, [filteredCards, lockSprintSlice, progress, srs]);
 
   const resolveJump = useCallback(
     (cardId: string, isSessionComplete: boolean) =>
@@ -183,6 +189,7 @@ export function useDeckFilters(
           statusFilter,
           progress,
           notes,
+          srs,
           retryCardIds,
         },
         isSessionComplete,
@@ -198,6 +205,7 @@ export function useDeckFilters(
       retryCardIds,
       selectedDifficulty,
       selectedTopic,
+      srs,
       statusFilter,
     ],
   );
@@ -227,6 +235,7 @@ export function useDeckFilters(
     bookmarkedCount,
     unseenCount,
     notedCount,
+    dueCount,
     weakestTopic,
     canStudyWeakestTopic,
     setSelectedTopic,

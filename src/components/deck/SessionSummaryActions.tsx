@@ -1,6 +1,6 @@
 "use client";
 
-import { Play, RotateCcw, Target } from "lucide-react";
+import { Clock, Play, RotateCcw, Target } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { Topic } from "@/lib/cards/schema";
 import { TOPIC_LABELS, type PassSize } from "./constants";
@@ -11,6 +11,7 @@ import { TOPIC_LABELS, type PassSize } from "./constants";
 export interface SessionSummaryActionsProps {
   missedCardIds?: readonly string[];
   reviewQueueCount: number;
+  dueQueueCount?: number;
   weakestTopic: Topic | null;
   hasActiveFilters: boolean;
   canStudyAgain: boolean;
@@ -18,18 +19,20 @@ export interface SessionSummaryActionsProps {
   nextSprintCount?: number;
   onRetryMissed?: () => void;
   onStudyReviewQueue: () => void;
+  onStudyDueQueue?: () => void;
   onStudyWeakestTopic: () => void;
   onStudyAgain: () => void;
   onResetFilters: () => void;
 }
 
 /**
- * Renders the end-of-session CTA row (`Retry missed`, `Study review queue`, `Study weakest`,
- * `Study again` / `Next sprint`, and `Reset filters`) with single-primary button hierarchy.
+ * Renders the end-of-session CTA row (`Retry missed`, `Study review queue`, `Study due queue`,
+ * `Study weakest`, `Study again` / `Next sprint`, and `Reset filters`) with single-primary button hierarchy.
  */
 export function SessionSummaryActions({
   missedCardIds = [],
   reviewQueueCount,
+  dueQueueCount = 0,
   weakestTopic,
   hasActiveFilters,
   canStudyAgain,
@@ -37,12 +40,15 @@ export function SessionSummaryActions({
   nextSprintCount,
   onRetryMissed,
   onStudyReviewQueue,
+  onStudyDueQueue,
   onStudyWeakestTopic,
   onStudyAgain,
   onResetFilters,
 }: SessionSummaryActionsProps) {
   const hasRetryMissed = missedCardIds.length > 0 && Boolean(onRetryMissed);
-  const hasPriorPrimary = hasRetryMissed || reviewQueueCount > 0;
+  const hasStudyDueQueue = dueQueueCount > 0 && Boolean(onStudyDueQueue);
+  const hasReviewPrimary = hasRetryMissed || reviewQueueCount > 0;
+  const hasPriorPrimary = hasReviewPrimary || hasStudyDueQueue;
 
   return (
     <div className="flex flex-wrap items-center gap-2.5 pt-1">
@@ -61,6 +67,17 @@ export function SessionSummaryActions({
         >
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
           Study review queue ({reviewQueueCount})
+        </Button>
+      )}
+
+      {hasStudyDueQueue && (
+        <Button
+          variant={hasReviewPrimary ? "secondary" : "primary"}
+          size="md"
+          onClick={onStudyDueQueue}
+        >
+          <Clock className="h-4 w-4" aria-hidden="true" />
+          Study due queue ({dueQueueCount})
         </Button>
       )}
 
