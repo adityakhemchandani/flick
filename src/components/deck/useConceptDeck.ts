@@ -50,7 +50,7 @@ export function useConceptDeck(
   );
   // Subscribe once before filtering so Noted counts, due priority, queue filtering, and card editor share one store snapshot.
   const notes = useNotesSnapshot();
-  const { srs, recordSrsTriage, restoreSrs } = useReviewSchedule();
+  const { srs, recordSrsTriage, restoreSrs, resetSrs } = useReviewSchedule();
   const { blindRecall, handleToggleBlindRecall } = useBlindRecall();
   const {
     dailyStreak,
@@ -206,6 +206,7 @@ export function useConceptDeck(
   } = useDeckBackup({
     cards,
     restoreStreak,
+    resetSrs,
     onRestored: handleBackupRestored,
   });
 

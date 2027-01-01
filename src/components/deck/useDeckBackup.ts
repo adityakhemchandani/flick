@@ -9,8 +9,13 @@ import {
   type ProgressBackupParseResult,
 } from "@/lib/progress/backup";
 import { getProgressSnapshot, saveProgress } from "@/lib/progress/storage";
-import { getStreakSnapshot, type StreakState } from "@/lib/streak/storage";
 import { playSound } from "@/lib/sound";
+import { EMPTY_SRS, saveSrs } from "@/lib/srs/schedule";
+import { getStreakSnapshot, type StreakState } from "@/lib/streak/storage";
+
+const defaultResetSrs = (): void => {
+  saveSrs(EMPTY_SRS);
+};
 
 /**
  * Options for coordinating local progress and streak backup export/import inside the deck.
@@ -19,16 +24,20 @@ export interface UseDeckBackupOptions {
   /** Active concept cards used to filter out stale/unknown card IDs during backup restore. */
   cards: readonly Card[];
   restoreStreak: (previous: StreakState) => void;
+  /** Clears persisted SRS schedules (`flick.srs.v1`) on valid backup restore; defaults to saving `EMPTY_SRS`. */
+  resetSrs?: () => void;
   onRestored: () => void;
 }
 
 /**
- * Encapsulates JSON progress/streak backup export, active-card-filtered Zod-validated import,
- * and persistent deck-level import confirmation state that survives `restartPass()`.
+ * Encapsulates JSON progress/streak backup export, active-card-filtered Zod-validated import
+ * (clearing stale spaced-repetition schedules on valid restore), and persistent deck-level
+ * import confirmation state that survives `restartPass()`.
  */
 export function useDeckBackup({
   cards,
   restoreStreak,
+  resetSrs = defaultResetSrs,
   onRestored,
 }: UseDeckBackupOptions) {
   const [backupImportNotice, setBackupImportNotice] = useState<string | null>(
@@ -65,16 +74,18 @@ export function useDeckBackup({
         setBackupImportNotice(null);
         return result;
       }
-      // Restore both stores with active-card-filtered IDs and reset stale undo/session/card state cleanly.
+      // Restore progress and streak with active-card-filtered IDs, clear stale SRS schedules so
+      // restored cards never inherit pre-import due dates or Leitner steps, and reset session state.
       saveProgress(result.data.progress);
       restoreStreak(result.data.streak);
+      resetSrs();
       onRestored();
       // Keep confirmation at deck level so imports from SessionSummaryCard remain visible after restartPass().
       setBackupImportNotice(formatBackupImportMessage(result.data));
       playSound("tick");
       return result;
     },
-    [activeCardIds, onRestored, restoreStreak],
+    [activeCardIds, onRestored, resetSrs, restoreStreak],
   );
 
   return {

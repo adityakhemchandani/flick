@@ -37,6 +37,10 @@ import {
   resetNotesCache,
 } from "@/lib/notes/storage";
 import {
+  MAX_BACKUP_BYTES,
+  serializeProgressBackup,
+} from "@/lib/progress/backup";
+import {
   EMPTY_PROGRESS,
   PROGRESS_STORAGE_KEY,
   resetProgressCache,
@@ -3945,5 +3949,164 @@ describe("ConceptDeck", () => {
     ) as Record<string, { step: number }>;
     expect(persistedSrs["card-web"]?.step).toBe(1);
     expect(persistedSrs["card-cap"]).toBeUndefined();
+  });
+
+  it("clears stale SRS schedules and Due badges/intervals on valid backup import while preserving them on invalid imports", async () => {
+    const today = getLocalDateString();
+    const staleSrs = JSON.stringify({
+      "card-cap": {
+        step: 2,
+        nextReviewDate: "2020-01-01",
+        lastReviewedDate: "2019-12-25",
+      },
+      "card-web": {
+        step: 3,
+        nextReviewDate: "2099-01-01",
+        lastReviewedDate: today,
+      },
+    });
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-cap", "card-web"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+    window.localStorage.setItem(SRS_STORAGE_KEY, staleSrs);
+
+    render(<ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />);
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+    const main = screen.getByRole("main");
+
+    // Pre-import state surfaces overdue CAP Theorem first with Due count 1 and 14d hint (step 2 -> step 3).
+    expect(
+      within(desktop).getByRole("button", { name: /Due\s*1/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(mobile).getByRole("button", { name: "Due (1)" }),
+    ).toBeInTheDocument();
+    const capCardBefore = getCardArticle("CAP Theorem");
+    expect(within(capCardBefore).getByText("Due")).toBeInTheDocument();
+    fireEvent.click(
+      within(capCardBefore).getByRole("button", { name: "Reveal explanation" }),
+    );
+    expect(
+      within(capCardBefore).getByText("Next review if mastered: 14d"),
+    ).toBeInTheDocument();
+
+    const sidebarFileInput = within(desktop).getByLabelText(
+      "Import backup JSON file",
+    );
+
+    // Malformed JSON import shows inline alert and preserves flick.srs.v1 and Due UI.
+    fireEvent.change(sidebarFileInput, {
+      target: {
+        files: [new File(["{bad-json"], "bad.json", { type: "application/json" })],
+      },
+    });
+    await waitFor(() => {
+      expect(within(desktop).getByRole("alert")).toHaveTextContent(
+        /not valid JSON/i,
+      );
+    });
+    expect(window.localStorage.getItem(SRS_STORAGE_KEY)).toBe(staleSrs);
+    expect(
+      within(desktop).getByRole("button", { name: /Due\s*1/i }),
+    ).toBeInTheDocument();
+
+    // Oversized file import updates inline alert and preserves flick.srs.v1.
+    fireEvent.change(sidebarFileInput, {
+      target: {
+        files: [
+          new File(["a".repeat(MAX_BACKUP_BYTES + 1)], "huge.json", {
+            type: "application/json",
+          }),
+        ],
+      },
+    });
+    await waitFor(() => {
+      expect(within(desktop).getByRole("alert")).toHaveTextContent(/too large/i);
+    });
+    expect(window.localStorage.getItem(SRS_STORAGE_KEY)).toBe(staleSrs);
+
+    // Schema-invalid / unsupported-version import updates inline alert and preserves flick.srs.v1.
+    fireEvent.change(sidebarFileInput, {
+      target: {
+        files: [
+          new File(
+            [
+              JSON.stringify({
+                version: 99,
+                exportedAt: "2026-04-15T12:00:00.000Z",
+                progress: { masteredIds: [], reviewIds: [], bookmarkedIds: [] },
+                streak: { lastActiveDate: null, todayCount: 0, streakDays: 0 },
+              }),
+            ],
+            "v99.json",
+            { type: "application/json" },
+          ),
+        ],
+      },
+    });
+    await waitFor(() => {
+      expect(within(desktop).getByRole("alert")).toHaveTextContent(
+        /unsupported/i,
+      );
+    });
+    expect(window.localStorage.getItem(SRS_STORAGE_KEY)).toBe(staleSrs);
+
+    // Valid backup import clears flick.srs.v1, drops Due count to 0, and resets restored intervals to 1d.
+    const validPayload = serializeProgressBackup(
+      {
+        masteredIds: ["card-cap"],
+        reviewIds: ["card-web"],
+        bookmarkedIds: [],
+      },
+      {
+        lastActiveDate: today,
+        todayCount: 2,
+        streakDays: 3,
+      },
+      "2026-04-15T12:00:00.000Z",
+    );
+    fireEvent.change(sidebarFileInput, {
+      target: {
+        files: [
+          new File([validPayload], "backup.json", { type: "application/json" }),
+        ],
+      },
+    });
+
+    await waitFor(() => {
+      expect(within(main).getByRole("status")).toHaveTextContent(
+        /Backup imported \(1 mastered, 1 review, 3d streak\)\./i,
+      );
+    });
+    expect(window.localStorage.getItem(SRS_STORAGE_KEY)).toBe("{}");
+    expect(
+      within(desktop).getByRole("button", { name: /Due\s*0/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(mobile).getByRole("button", { name: "Due (0)" }),
+    ).toBeInTheDocument();
+    // Review priority surfaces restored card-web ("Idempotent HTTP Methods") first.
+    expect(getCardArticle("Idempotent HTTP Methods")).toBeInTheDocument();
+
+    // Switching to Mastered confirms restored CAP Theorem has no Due badge and starts fresh at 1d.
+    fireEvent.click(
+      within(desktop).getByRole("button", { name: /Mastered\s*1/i }),
+    );
+    const capCardAfter = getCardArticle("CAP Theorem");
+    expect(within(capCardAfter).queryByText("Due")).not.toBeInTheDocument();
+    fireEvent.click(
+      within(capCardAfter).getByRole("button", { name: "Reveal explanation" }),
+    );
+    expect(
+      within(capCardAfter).getByText("Next review if mastered: 1d"),
+    ).toBeInTheDocument();
   });
 });
