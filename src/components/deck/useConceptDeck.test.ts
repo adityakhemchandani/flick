@@ -2798,6 +2798,8 @@ describe("useConceptDeck", () => {
     );
     window.localStorage.setItem(BLIND_RECALL_STORAGE_KEY, "enabled");
     window.localStorage.setItem(DAILY_GOAL_STORAGE_KEY, "10");
+    window.localStorage.setItem(SOUND_STORAGE_KEY, "muted");
+    window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
 
     const { result } = renderHook(() =>
       useConceptDeck([...TEST_CARDS, CAP_CARD]),
@@ -2809,8 +2811,13 @@ describe("useConceptDeck", () => {
     expect(result.current.isDue).toBe(true);
     expect(result.current.nextMasteryIntervalDays).toBe(3);
 
-    // Isolate Due queue and mark Got it -> advances step 0 -> 1 (+3d) and emits "due-cleared".
-    act(() => result.current.handleStatusFilter("due"));
+    // handleStudyDueQueue resets topic/difficulty narrowing and lands directly on the due queue.
+    act(() => result.current.handleTopicChange("backend-apis"));
+    act(() => result.current.handleDifficultyChange("beginner"));
+    act(() => result.current.handleStudyDueQueue());
+    expect(result.current.selectedTopic).toBe("all");
+    expect(result.current.selectedDifficulty).toBe("all");
+    expect(result.current.statusFilter).toBe("due");
     expect(result.current.filteredCards.map((c) => c.id)).toEqual(["card-cap"]);
     act(() => result.current.handleReveal());
     act(() => result.current.handleMark("mastered"));
@@ -2847,5 +2854,7 @@ describe("useConceptDeck", () => {
     expect(window.localStorage.getItem(SRS_STORAGE_KEY)).toBe("{}");
     expect(result.current.blindRecall).toBe(true);
     expect(result.current.dailyGoal).toBe(10);
+    expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBe("muted");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
   });
 });

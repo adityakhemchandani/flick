@@ -3856,4 +3856,94 @@ describe("ConceptDeck", () => {
       "enabled",
     );
   });
+
+  it("launches Due queue via SessionSummaryCard Study due queue CTA and clamps multi-card Due triage in place", () => {
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-web", "card-cap"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+    window.localStorage.setItem(
+      SRS_STORAGE_KEY,
+      JSON.stringify({
+        "card-web": {
+          step: 0,
+          nextReviewDate: "2020-01-01",
+          lastReviewedDate: "2019-12-31",
+        },
+        "card-cap": {
+          step: 1,
+          nextReviewDate: "2020-01-02",
+          lastReviewedDate: "2020-01-01",
+        },
+      }),
+    );
+
+    render(<ConceptDeck cards={[...TEST_CARDS, CAP_CARD]} />);
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+
+    // Complete a Data & Storage pass (unseen card-db) while 2 due cards live in other topics.
+    fireEvent.click(
+      within(desktop).getByRole("button", { name: /Data & Storage/i }),
+    );
+    fireEvent.click(
+      within(getCardArticle("PostgreSQL MVCC")).getByRole("button", {
+        name: "Reveal explanation",
+      }),
+    );
+    fireEvent.click(
+      within(getCardArticle("PostgreSQL MVCC")).getByRole("button", {
+        name: "Got it",
+      }),
+    );
+
+    const studyDueBtn = screen.getByRole("button", {
+      name: "Study due queue (2)",
+    });
+    fireEvent.click(studyDueBtn);
+
+    // Resets topic filter and lands on first due card ("Idempotent HTTP Methods").
+    expect(
+      within(desktop).getByRole("button", { name: /Due\s*2/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(
+      within(getCardArticle("Idempotent HTTP Methods")).getByRole("button", {
+        name: "Reveal explanation",
+      }),
+    );
+    fireEvent.click(
+      within(getCardArticle("Idempotent HTTP Methods")).getByRole("button", {
+        name: "Got it",
+      }),
+    );
+
+    // In-place clamping advances straight to the second due card without skipping.
+    expect(
+      within(desktop).getByRole("button", { name: /Due\s*1/i }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(getCardArticle("CAP Theorem")).getByRole("button", {
+        name: "Reveal explanation",
+      }),
+    );
+    fireEvent.click(
+      within(getCardArticle("CAP Theorem")).getByRole("button", {
+        name: "Review again",
+      }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Due queue cleared" }),
+    ).toBeInTheDocument();
+    const persistedSrs = JSON.parse(
+      window.localStorage.getItem(SRS_STORAGE_KEY) ?? "{}",
+    ) as Record<string, { step: number }>;
+    expect(persistedSrs["card-web"]?.step).toBe(1);
+    expect(persistedSrs["card-cap"]).toBeUndefined();
+  });
 });
