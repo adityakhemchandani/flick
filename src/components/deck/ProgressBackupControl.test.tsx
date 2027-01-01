@@ -19,6 +19,7 @@ import {
   resetProgressCache,
 } from "@/lib/progress/storage";
 import { resetSoundPreferenceCache } from "@/lib/sound/storage";
+import { resetSrsCache } from "@/lib/srs/schedule";
 import {
   STREAK_STORAGE_KEY,
   getLocalDateString,
@@ -35,6 +36,7 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
   beforeEach(() => {
     window.localStorage.clear();
     resetProgressCache();
+    resetSrsCache();
     resetStreakCache();
     resetDailyGoalCache();
     resetSoundPreferenceCache();

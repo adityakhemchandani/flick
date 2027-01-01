@@ -19,13 +19,14 @@ import { SessionSummaryActions } from "./SessionSummaryActions";
 
 /**
  * Props for the session completion summary card rendered when a deck pass
- * finishes or the Needs review / Mastered / Unseen queue is cleared.
+ * finishes or the Due / Needs review / Mastered / Unseen queue is cleared.
  */
 export interface SessionSummaryCardProps {
   summary: SessionSummary;
   dailyStreak?: DailyStreakSummary;
   missedCardIds?: readonly string[];
   reviewQueueCount: number;
+  dueQueueCount?: number;
   weakestTopic: Topic | null;
   hasActiveFilters: boolean;
   hasProgress?: boolean;
@@ -34,6 +35,7 @@ export interface SessionSummaryCardProps {
   nextSprintCount?: number;
   onRetryMissed?: () => void;
   onStudyReviewQueue: () => void;
+  onStudyDueQueue?: () => void;
   onStudyWeakestTopic: () => void;
   onStudyAgain: () => void;
   onResetFilters: () => void;
@@ -52,6 +54,7 @@ export function SessionSummaryCard({
   dailyStreak,
   missedCardIds = [],
   reviewQueueCount,
+  dueQueueCount = 0,
   weakestTopic,
   hasActiveFilters,
   hasProgress = false,
@@ -60,6 +63,7 @@ export function SessionSummaryCard({
   nextSprintCount,
   onRetryMissed,
   onStudyReviewQueue,
+  onStudyDueQueue,
   onStudyWeakestTopic,
   onStudyAgain,
   onResetFilters,
@@ -70,17 +74,20 @@ export function SessionSummaryCard({
 }: SessionSummaryCardProps) {
   const { masteredCount, reviewCount, totalTriaged, reason } = summary;
   const isQueueCleared =
+    reason === "due-cleared" ||
     reason === "review-cleared" ||
     reason === "unseen-cleared" ||
     reason === "mastered-cleared";
   const headingText =
-    reason === "review-cleared"
-      ? "Review queue cleared"
-      : reason === "unseen-cleared"
-        ? "Unseen queue cleared"
-        : reason === "mastered-cleared"
-          ? "Mastered queue cleared"
-          : "Session complete";
+    reason === "due-cleared"
+      ? "Due queue cleared"
+      : reason === "review-cleared"
+        ? "Review queue cleared"
+        : reason === "unseen-cleared"
+          ? "Unseen queue cleared"
+          : reason === "mastered-cleared"
+            ? "Mastered queue cleared"
+            : "Session complete";
   const cardLabel = totalTriaged === 1 ? "card" : "cards";
 
   return (
@@ -191,6 +198,7 @@ export function SessionSummaryCard({
       <SessionSummaryActions
         missedCardIds={missedCardIds}
         reviewQueueCount={reviewQueueCount}
+        dueQueueCount={dueQueueCount}
         weakestTopic={weakestTopic}
         hasActiveFilters={hasActiveFilters}
         canStudyAgain={canStudyAgain}
@@ -198,6 +206,7 @@ export function SessionSummaryCard({
         nextSprintCount={nextSprintCount}
         onRetryMissed={onRetryMissed}
         onStudyReviewQueue={onStudyReviewQueue}
+        onStudyDueQueue={onStudyDueQueue}
         onStudyWeakestTopic={onStudyWeakestTopic}
         onStudyAgain={onStudyAgain}
         onResetFilters={onResetFilters}

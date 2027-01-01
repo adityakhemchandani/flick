@@ -236,4 +236,79 @@ describe("shuffleCardsByPriority", () => {
       shuffleCardsByPriority([CAP_CARD], EMPTY_PROGRESS, () => 0),
     ).toEqual(["card-cap"]);
   });
+
+  it("orders and shuffles due mastered cards strictly between review and unseen tiers (review -> due -> unseen -> mastered)", () => {
+    const srs = {
+      "card-web": {
+        step: 1,
+        nextReviewDate: "2026-04-01",
+        lastReviewedDate: "2026-03-31",
+      },
+      "card-db": {
+        step: 2,
+        nextReviewDate: "2026-04-20",
+        lastReviewedDate: "2026-04-13",
+      },
+    };
+    const progress = {
+      reviewIds: ["card-raft"],
+      masteredIds: ["card-web", "card-db"],
+    };
+
+    expect(getCardPriorityTier("card-raft", progress, srs, "2026-04-10")).toBe(
+      "review",
+    );
+    expect(getCardPriorityTier("card-web", progress, srs, "2026-04-10")).toBe(
+      "due",
+    );
+    expect(getCardPriorityTier("card-cap", progress, srs, "2026-04-10")).toBe(
+      "unseen",
+    );
+    expect(getCardPriorityTier("card-db", progress, srs, "2026-04-10")).toBe(
+      "mastered",
+    );
+
+    expect(
+      orderCardsByPriority(FOUR_CARDS, progress, srs, "2026-04-10").map(
+        (c) => c.id,
+      ),
+    ).toEqual(["card-raft", "card-web", "card-cap", "card-db"]);
+
+    const sixCards: readonly Card[] = [
+      ...FOUR_CARDS,
+      { ...CAP_CARD, id: "card-due-2", title: "Due Two" },
+      { ...CAP_CARD, id: "card-mastered-2", title: "Mastered Two" },
+    ];
+    const shuffledIds = shuffleCardsByPriority(
+      sixCards,
+      {
+        reviewIds: ["card-raft"],
+        masteredIds: ["card-web", "card-due-2", "card-db", "card-mastered-2"],
+      },
+      () => 0,
+      {
+        ...srs,
+        "card-due-2": {
+          step: 0,
+          nextReviewDate: "2026-04-10",
+          lastReviewedDate: "2026-04-09",
+        },
+        "card-mastered-2": {
+          step: 3,
+          nextReviewDate: "2026-05-01",
+          lastReviewedDate: "2026-04-17",
+        },
+      },
+      "2026-04-10",
+    );
+    // Strict tier order: review -> due (shuffled) -> unseen -> mastered (shuffled)
+    expect(shuffledIds).toEqual([
+      "card-raft",
+      "card-due-2",
+      "card-web",
+      "card-cap",
+      "card-mastered-2",
+      "card-db",
+    ]);
+  });
 });

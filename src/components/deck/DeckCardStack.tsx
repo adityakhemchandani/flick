@@ -20,6 +20,8 @@ export interface DeckCardStackProps {
   isBookmarked: boolean;
   isMastered: boolean;
   isReview: boolean;
+  isDue?: boolean;
+  nextMasteryIntervalDays?: number;
   note: string;
   isNoteEditorOpen: boolean;
   noteEditorFocusSignal: number;
@@ -50,6 +52,8 @@ export function DeckCardStack({
   isBookmarked,
   isMastered,
   isReview,
+  isDue = false,
+  nextMasteryIntervalDays,
   note,
   isNoteEditorOpen,
   noteEditorFocusSignal,
@@ -115,6 +119,8 @@ export function DeckCardStack({
           isBookmarked={isBookmarked}
           isMastered={isMastered}
           isReview={isReview}
+          isDue={isDue}
+          nextMasteryIntervalDays={nextMasteryIntervalDays}
           note={note}
           isNoteEditorOpen={isNoteEditorOpen}
           noteEditorFocusSignal={noteEditorFocusSignal}

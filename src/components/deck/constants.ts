@@ -1,5 +1,6 @@
 import type { Difficulty, Topic } from "@/lib/cards/schema";
 import type { ProgressState } from "@/lib/progress/storage";
+import type { SrsMap } from "@/lib/srs/schedule";
 import type { StreakState } from "@/lib/streak/storage";
 
 /**
@@ -42,11 +43,12 @@ export const SWIPE_OFFSET_THRESHOLD = 100;
 export const SWIPE_VELOCITY_THRESHOLD = 450;
 
 /**
- * Active queue filter limiting the deck to all cards, unseen cards, mastered cards,
+ * Active queue filter limiting the deck to all cards, due reviews, unseen cards, mastered cards,
  * review queue, bookmarks, or cards with personal study notes.
  */
 export type StatusFilter =
   | "all"
+  | "due"
   | "unseen"
   | "mastered"
   | "review"
@@ -93,6 +95,7 @@ export type SessionTriageMap = Record<string, "mastered" | "review">;
  */
 export type SessionCompleteReason =
   | "deck-pass"
+  | "due-cleared"
   | "review-cleared"
   | "unseen-cleared"
   | "mastered-cleared";
@@ -109,12 +112,13 @@ export interface SessionSummary {
 
 /**
  * Triage state captured before a mark action so 1-step undo restores
- * mastered/review progress, daily streak state, session triage counts, active sprint slice,
+ * mastered/review progress, SRS schedule, daily streak state, session triage counts, active sprint slice,
  * card position, reveal state, and the exact filter context without overwriting later bookmark toggles.
  */
 export interface UndoSnapshot {
   masteredIds: ProgressState["masteredIds"];
   reviewIds: ProgressState["reviewIds"];
+  previousSrs?: SrsMap;
   previousStreak: StreakState;
   sessionTriage: SessionTriageMap;
   sessionOrderIds: readonly string[] | null;

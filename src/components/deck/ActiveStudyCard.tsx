@@ -38,6 +38,8 @@ export interface ActiveStudyCardProps {
   isBookmarked: boolean;
   isMastered: boolean;
   isReview: boolean;
+  isDue?: boolean;
+  nextMasteryIntervalDays?: number;
   note?: string;
   isNoteEditorOpen?: boolean;
   noteEditorFocusSignal?: number;
@@ -65,6 +67,8 @@ export function ActiveStudyCard({
   isBookmarked,
   isMastered,
   isReview,
+  isDue = false,
+  nextMasteryIntervalDays,
   note = "",
   isNoteEditorOpen,
   noteEditorFocusSignal,
@@ -159,6 +163,7 @@ export function ActiveStudyCard({
         isBookmarked={isBookmarked}
         isMastered={isMastered}
         isReview={isReview}
+        isDue={isDue}
         hasNote={hasNote}
         hideHints={blindRecall && !revealed}
         animateReveal={blindRecall && revealed}
@@ -224,8 +229,13 @@ export function ActiveStudyCard({
               />
             )}
 
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>Swipe left to review, right if you got it</span>
+              {nextMasteryIntervalDays !== undefined && (
+                <span className="font-mono text-foreground/75">
+                  Next review if mastered: {nextMasteryIntervalDays}d
+                </span>
+              )}
             </div>
 
             <div

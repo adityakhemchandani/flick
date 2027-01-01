@@ -1,10 +1,17 @@
 import type { Card } from "@/lib/cards/schema";
+import {
+  EMPTY_SRS,
+  hasSrsEntries,
+  isCardDue,
+  type SrsMap,
+} from "@/lib/srs/schedule";
+import { getLocalDateString } from "@/lib/streak/calendar";
 import type { ProgressState } from "./storage";
 
 /**
  * Study priority tier used to order concept cards in the default deck.
  */
-export type CardPriorityTier = "review" | "unseen" | "mastered";
+export type CardPriorityTier = "review" | "due" | "unseen" | "mastered";
 
 /**
  * Minimal progress slice required to classify a card's study priority tier.
@@ -15,29 +22,33 @@ export type CardPriorityProgress = Pick<
 >;
 
 /**
- * Classifies a card into its retention priority tier (`review` -> `unseen` -> `mastered`).
+ * Classifies a card into its retention priority tier (`review` -> `due` -> `unseen` -> `mastered`).
  * If a malformed storage payload lists a card in both sets, `review` takes precedence.
  */
 export function getCardPriorityTier(
   cardId: string,
   progress: CardPriorityProgress,
+  srs: SrsMap = EMPTY_SRS,
+  today?: string,
 ): CardPriorityTier {
   if (progress.reviewIds.includes(cardId)) {
     return "review";
   }
   if (progress.masteredIds.includes(cardId)) {
-    return "mastered";
+    return isCardDue(srs, cardId, today) ? "due" : "mastered";
   }
   return "unseen";
 }
 
 /**
- * Deterministically orders cards by priority tier (`review` -> `unseen` -> `mastered`),
+ * Deterministically orders cards by priority tier (`review` -> `due` -> `unseen` -> `mastered`),
  * preserving relative card order within each tier without mutating the input array.
  */
 export function orderCardsByPriority(
   cards: readonly Card[],
   progress: CardPriorityProgress,
+  srs: SrsMap = EMPTY_SRS,
+  today?: string,
 ): Card[] {
   if (cards.length <= 1) {
     return [...cards];
@@ -45,8 +56,12 @@ export function orderCardsByPriority(
 
   const reviewSet = new Set(progress.reviewIds);
   const masteredSet = new Set(progress.masteredIds);
+  // Resolve today once only when persisted SRS entries exist so SSR EMPTY_SRS never calls new Date().
+  const resolvedToday =
+    today ?? (hasSrsEntries(srs) ? getLocalDateString() : undefined);
 
   const reviewCards: Card[] = [];
+  const dueCards: Card[] = [];
   const unseenCards: Card[] = [];
   const masteredCards: Card[] = [];
 
@@ -55,13 +70,17 @@ export function orderCardsByPriority(
     if (reviewSet.has(card.id)) {
       reviewCards.push(card);
     } else if (masteredSet.has(card.id)) {
-      masteredCards.push(card);
+      if (isCardDue(srs, card.id, resolvedToday)) {
+        dueCards.push(card);
+      } else {
+        masteredCards.push(card);
+      }
     } else {
       unseenCards.push(card);
     }
   }
 
-  return [...reviewCards, ...unseenCards, ...masteredCards];
+  return [...reviewCards, ...dueCards, ...unseenCards, ...masteredCards];
 }
 
 /**
@@ -132,7 +151,7 @@ export function shuffleCards(
 
 /**
  * Shuffles cards independently within each retention priority tier
- * (`review` -> `unseen` -> `mastered`) without mutating the input array and returns
+ * (`review` -> `due` -> `unseen` -> `mastered`) without mutating the input array and returns
  * the resulting `sessionOrderIds`. Matches `orderCardsByPriority` overlap precedence
  * (`review` wins over `mastered`). Accepts an optional RNG in `[0, 1)` for deterministic tests.
  */
@@ -140,6 +159,8 @@ export function shuffleCardsByPriority(
   cards: readonly Card[],
   progress: CardPriorityProgress,
   random: () => number = Math.random,
+  srs: SrsMap = EMPTY_SRS,
+  today?: string,
 ): string[] {
   if (cards.length <= 1) {
     return cards.map((card) => card.id);
@@ -147,8 +168,12 @@ export function shuffleCardsByPriority(
 
   const reviewSet = new Set(progress.reviewIds);
   const masteredSet = new Set(progress.masteredIds);
+  // Resolve today once only when persisted SRS entries exist so SSR EMPTY_SRS never calls new Date().
+  const resolvedToday =
+    today ?? (hasSrsEntries(srs) ? getLocalDateString() : undefined);
 
   const reviewCards: Card[] = [];
+  const dueCards: Card[] = [];
   const unseenCards: Card[] = [];
   const masteredCards: Card[] = [];
 
@@ -157,7 +182,11 @@ export function shuffleCardsByPriority(
     if (reviewSet.has(card.id)) {
       reviewCards.push(card);
     } else if (masteredSet.has(card.id)) {
-      masteredCards.push(card);
+      if (isCardDue(srs, card.id, resolvedToday)) {
+        dueCards.push(card);
+      } else {
+        masteredCards.push(card);
+      }
     } else {
       unseenCards.push(card);
     }
@@ -165,6 +194,7 @@ export function shuffleCardsByPriority(
 
   return [
     ...shuffleCards(reviewCards, random),
+    ...shuffleCards(dueCards, random),
     ...shuffleCards(unseenCards, random),
     ...shuffleCards(masteredCards, random),
   ].map((card) => card.id);

@@ -2518,4 +2518,136 @@ describe("Extracted ConceptDeck sub-components", () => {
     expect(goalBar).toHaveAttribute("aria-valuenow", "3");
     expect(goalBar).toHaveAttribute("aria-valuemax", "3");
   });
+
+  it("renders Due queue buttons, Due badge with Blind recall hiding, next interval hint without altering triage button names, and Due queue summary controls", () => {
+    const onStatusFilter = vi.fn();
+    const onStudyDueQueue = vi.fn();
+    const baseFilterProps = {
+      topics: ["backend-apis"] as const,
+      totalCards: 4,
+      masteredCount: 2,
+      reviewCount: 0,
+      bookmarkedCount: 0,
+      unseenCount: 2,
+      dueCount: 2,
+      selectedTopic: "all" as const,
+      selectedDifficulty: "all" as const,
+      statusFilter: "due" as const,
+      weakestTopic: null,
+      canShuffle: true,
+      getTopicStats: () => ({ mastered: 2, total: 4 }),
+      onTopicChange: vi.fn(),
+      onDifficultyChange: vi.fn(),
+      onStatusFilter,
+      onStudyWeakestTopic: vi.fn(),
+      onShufflePass: vi.fn(),
+      onResetFilters: vi.fn(),
+      onResetProgress: vi.fn(),
+    };
+
+    const { rerender } = render(
+      <>
+        <DeckFiltersSidebar {...baseFilterProps} />
+        <DeckMobileFilters {...baseFilterProps} />
+      </>,
+    );
+
+    const desktop = screen.getByRole("complementary", {
+      name: "Topics and filters",
+    });
+    const mobile = screen.getByRole("region", { name: "Deck filters" });
+    const desktopDueBtn = within(desktop).getByRole("button", {
+      name: /Due\s*2/i,
+    });
+    const mobileDueBtn = within(mobile).getByRole("button", {
+      name: "Due (2)",
+    });
+    expect(desktopDueBtn).toHaveAttribute("aria-pressed", "true");
+    expect(mobileDueBtn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(mobileDueBtn);
+    expect(onStatusFilter).toHaveBeenCalledWith("due");
+
+    // ActiveStudyCard hides Due badge before reveal when Blind recall is active, then shows Due + next interval hint on reveal.
+    const dragX = motionValue(0);
+    rerender(
+      <ActiveStudyCard
+        card={TEST_CARDS[0]}
+        cardPosition={1}
+        totalFiltered={2}
+        revealed={false}
+        blindRecall
+        isBookmarked={false}
+        isMastered
+        isReview={false}
+        isDue
+        nextMasteryIntervalDays={3}
+        dragX={dragX}
+        onReveal={vi.fn()}
+        onMark={vi.fn()}
+        onBookmark={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Hints hidden")).toBeInTheDocument();
+    expect(screen.queryByText("Due")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Next review if mastered:/i),
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <ActiveStudyCard
+        card={TEST_CARDS[0]}
+        cardPosition={1}
+        totalFiltered={2}
+        revealed
+        blindRecall
+        isBookmarked={false}
+        isMastered
+        isReview={false}
+        isDue
+        nextMasteryIntervalDays={3}
+        dragX={dragX}
+        onReveal={vi.fn()}
+        onMark={vi.fn()}
+        onBookmark={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Due")).toBeInTheDocument();
+    expect(
+      screen.getByText("Next review if mastered: 3d"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Got it" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Review again" }),
+    ).toBeInTheDocument();
+
+    // SessionSummaryCard renders "Due queue cleared" and Study due queue (N) CTA.
+    rerender(
+      <SessionSummaryCard
+        summary={{
+          masteredCount: 2,
+          reviewCount: 0,
+          totalTriaged: 2,
+          reason: "due-cleared",
+        }}
+        reviewQueueCount={0}
+        dueQueueCount={2}
+        weakestTopic={null}
+        hasActiveFilters
+        canStudyAgain={false}
+        onStudyReviewQueue={vi.fn()}
+        onStudyDueQueue={onStudyDueQueue}
+        onStudyWeakestTopic={vi.fn()}
+        onStudyAgain={vi.fn()}
+        onResetFilters={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole("heading", { name: "Due queue cleared" }),
+    ).toBeInTheDocument();
+    const studyDueBtn = screen.getByRole("button", {
+      name: "Study due queue (2)",
+    });
+    fireEvent.click(studyDueBtn);
+    expect(onStudyDueQueue).toHaveBeenCalledTimes(1);
+  });
 });

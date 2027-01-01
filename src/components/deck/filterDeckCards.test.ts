@@ -260,6 +260,7 @@ describe("computeProgressCounts", () => {
       bookmarkedCount: 2,
       unseenCount: 0,
       notedCount: 0,
+      dueCount: 0,
     });
 
     // Bookmarked-only cards remain unseen; overlapping mastered + review IDs are only subtracted once.
@@ -275,6 +276,7 @@ describe("computeProgressCounts", () => {
       bookmarkedCount: 2,
       unseenCount: 2,
       notedCount: 0,
+      dueCount: 0,
     });
 
     expect(computeProgressCounts([], progress)).toEqual({
@@ -283,6 +285,7 @@ describe("computeProgressCounts", () => {
       bookmarkedCount: 0,
       unseenCount: 0,
       notedCount: 0,
+      dueCount: 0,
     });
   });
 
@@ -302,7 +305,93 @@ describe("computeProgressCounts", () => {
       bookmarkedCount: 0,
       unseenCount: 3,
       notedCount: 1,
+      dueCount: 0,
     });
+  });
+
+  it("counts active due mastered cards and filters statusFilter 'due' while respecting review precedence and Undo SRS restoration", () => {
+    const progress: ProgressState = {
+      masteredIds: ["card-web", "card-db", "card-cap"],
+      reviewIds: ["card-cap"], // overlap: review wins over due
+      bookmarkedIds: [],
+    };
+    const srs = {
+      "card-web": {
+        step: 1,
+        nextReviewDate: "2020-01-01",
+        lastReviewedDate: "2019-12-31",
+      },
+      "card-db": {
+        step: 2,
+        nextReviewDate: "2099-01-01",
+        lastReviewedDate: "2026-04-01",
+      },
+      "card-cap": {
+        step: 0,
+        nextReviewDate: "2020-01-01",
+        lastReviewedDate: "2019-12-31",
+      },
+      "stale-card": {
+        step: 0,
+        nextReviewDate: "2020-01-01",
+        lastReviewedDate: "2019-12-31",
+      },
+    };
+
+    expect(
+      computeProgressCounts(ALL_CARDS, progress, {}, srs, "2026-04-15"),
+    ).toEqual({
+      masteredCount: 3,
+      reviewCount: 1,
+      bookmarkedCount: 0,
+      unseenCount: 0,
+      notedCount: 0,
+      dueCount: 1,
+    });
+
+    const dueFiltered = filterDeckCards(ALL_CARDS, {
+      selectedTopic: "all",
+      selectedDifficulty: "all",
+      statusFilter: "due",
+      progress,
+      srs,
+    });
+    expect(dueFiltered.map((c) => c.id)).toEqual(["card-web"]);
+
+    // resolveRestoredUndo uses snapshot.previousSrs so undoing inside statusFilter 'due' restores index cleanly.
+    const restored = resolveRestoredUndo(
+      ALL_CARDS,
+      {
+        masteredIds: ["card-web", "card-db"],
+        reviewIds: [],
+        previousSrs: {
+          "card-web": {
+            step: 0,
+            nextReviewDate: "2020-01-01",
+            lastReviewedDate: "2019-12-31",
+          },
+          "card-db": {
+            step: 0,
+            nextReviewDate: "2020-01-02",
+            lastReviewedDate: "2020-01-01",
+          },
+        },
+        previousStreak: { lastActiveDate: null, todayCount: 0, streakDays: 0 },
+        sessionTriage: {},
+        sessionOrderIds: null,
+        passSize: "all",
+        sprintCardIds: null,
+        index: 1,
+        revealed: true,
+        selectedTopic: "all",
+        selectedDifficulty: "all",
+        statusFilter: "due",
+      },
+      [],
+      {},
+      {},
+    );
+    expect(restored.clampedIndex).toBe(1);
   });
 });
 

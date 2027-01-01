@@ -2,6 +2,13 @@ import type { Card, Difficulty, Topic } from "@/lib/cards/schema";
 import { EMPTY_NOTES, type NotesMap } from "@/lib/notes/storage";
 import { orderCardsByPriority } from "@/lib/progress/priority";
 import type { ProgressState } from "@/lib/progress/storage";
+import {
+  EMPTY_SRS,
+  hasSrsEntries,
+  isCardDue,
+  type SrsMap,
+} from "@/lib/srs/schedule";
+import { getLocalDateString } from "@/lib/streak/calendar";
 import type { PassSize, StatusFilter, UndoSnapshot } from "./constants";
 import { hasCardNote } from "./deckCounts";
 import { applySprintSlice } from "./sprint";
@@ -10,6 +17,8 @@ export {
   computeProgressCounts,
   computeTopicStats,
   hasCardNote,
+  resolveActiveCardMeta,
+  type ActiveCardMeta,
   type DeckProgressCounts,
 } from "./deckCounts";
 
@@ -22,6 +31,7 @@ export interface DeckFilterCriteria {
   statusFilter: StatusFilter;
   progress: ProgressState;
   notes?: NotesMap;
+  srs?: SrsMap;
   retryCardIds?: readonly string[] | null;
 }
 
@@ -34,7 +44,7 @@ export interface CardJumpTarget {
 }
 
 /**
- * Filters concept cards by active topic, difficulty, and unseen/mastered/review/bookmark/noted queue status.
+ * Filters concept cards by active topic, difficulty, and due/unseen/mastered/review/bookmark/noted queue status.
  */
 export function filterDeckCards(
   cards: readonly Card[],
@@ -44,6 +54,7 @@ export function filterDeckCards(
     statusFilter,
     progress,
     notes = EMPTY_NOTES,
+    srs = EMPTY_SRS,
     retryCardIds = null,
   }: DeckFilterCriteria,
 ): Card[] {
@@ -54,6 +65,12 @@ export function filterDeckCards(
     return cards.filter((card) => retryIdSet.has(card.id));
   }
 
+  // Resolve today once only when filtering the due queue with persisted SRS entries (SSR-safe).
+  const resolvedToday =
+    statusFilter === "due" && hasSrsEntries(srs)
+      ? getLocalDateString()
+      : undefined;
+
   return cards.filter((card) => {
     if (selectedTopic !== "all" && card.topic !== selectedTopic) {
       return false;
@@ -61,6 +78,14 @@ export function filterDeckCards(
     if (
       selectedDifficulty !== "all" &&
       card.difficulty !== selectedDifficulty
+    ) {
+      return false;
+    }
+    if (
+      statusFilter === "due" &&
+      (progress.reviewIds.includes(card.id) ||
+        !progress.masteredIds.includes(card.id) ||
+        !isCardDue(srs, card.id, resolvedToday))
     ) {
       return false;
     }
@@ -127,7 +152,11 @@ export function resolveDeckJump(
   cardId: string,
   passSize: PassSize = "all",
 ): CardJumpTarget | null {
-  const freshOrderedCards = orderCardsByPriority(cards, criteria.progress);
+  const freshOrderedCards = orderCardsByPriority(
+    cards,
+    criteria.progress,
+    criteria.srs,
+  );
   const jumpFilteredCards = isSessionComplete
     ? applySprintSlice(
         filterDeckCards(freshOrderedCards, criteria),
@@ -207,14 +236,15 @@ export function findWeakestTopic(
 }
 
 /**
- * Merges an undo triage snapshot with live bookmark IDs and notes, clamping the restored index
- * against the resulting filtered deck length to prevent wrap-around when bookmarks or notes shrink.
+ * Merges an undo triage snapshot with live bookmark IDs, notes, and restored SRS state, clamping
+ * the restored index against the resulting filtered deck length to prevent wrap-around when queues shrink.
  */
 export function resolveRestoredUndo(
   cards: readonly Card[],
   snapshot: UndoSnapshot,
   liveBookmarkedIds: ProgressState["bookmarkedIds"],
   liveNotes: NotesMap = EMPTY_NOTES,
+  liveSrs: SrsMap = EMPTY_SRS,
 ): { restoredProgress: ProgressState; clampedIndex: number } {
   const restoredProgress: ProgressState = {
     masteredIds: snapshot.masteredIds,
@@ -227,6 +257,7 @@ export function resolveRestoredUndo(
     statusFilter: snapshot.statusFilter,
     progress: restoredProgress,
     notes: liveNotes,
+    srs: snapshot.previousSrs ?? liveSrs,
     retryCardIds: snapshot.retryCardIds ?? null,
   });
   // Respect the snapshotted sprint slice so Undo clamps against the restored sprint length.
