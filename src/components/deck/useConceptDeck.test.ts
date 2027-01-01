@@ -3014,4 +3014,67 @@ describe("useConceptDeck", () => {
     expect(restoreStreak).toHaveBeenCalledTimes(1);
     expect(onRestored).toHaveBeenCalledTimes(1);
   });
+
+  it("clears undoSnapshot and Due queue view on valid backup import so Undo cannot resurrect pre-import SRS", () => {
+    const today = getLocalDateString();
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-cap"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+    window.localStorage.setItem(
+      SRS_STORAGE_KEY,
+      JSON.stringify({
+        "card-cap": {
+          step: 1,
+          nextReviewDate: "2020-01-01",
+          lastReviewedDate: "2019-12-29",
+        },
+      }),
+    );
+
+    const { result } = renderHook(() =>
+      useConceptDeck([...TEST_CARDS, CAP_CARD]),
+    );
+
+    // Activate Due queue and triage a card so undoSnapshot holds pre-import SRS.
+    act(() => result.current.handleStatusFilter("due"));
+    expect(result.current.statusFilter).toBe("due");
+    expect(result.current.dueCount).toBe(1);
+    expect(result.current.activeCard?.id).toBe("card-cap");
+
+    act(() => result.current.handleReveal());
+    act(() => result.current.handleMark("mastered"));
+    expect(result.current.undoSnapshot).not.toBeNull();
+    expect(result.current.srs["card-cap"]?.step).toBe(2);
+
+    const validBackup = serializeProgressBackup(
+      { masteredIds: ["card-web"], reviewIds: [], bookmarkedIds: [] },
+      { lastActiveDate: today, todayCount: 1, streakDays: 1 },
+      "2026-04-15T12:00:00.000Z",
+    );
+    act(() => {
+      const res = result.current.handleImportBackup(validBackup);
+      expect(res.ok).toBe(true);
+    });
+
+    expect(result.current.undoSnapshot).toBeNull();
+    expect(result.current.srs).toEqual(EMPTY_SRS);
+    expect(window.localStorage.getItem(SRS_STORAGE_KEY)).toBe("{}");
+    expect(result.current.dueCount).toBe(0);
+    expect(result.current.filteredCards).toEqual([]);
+
+    // Undo after backup import is a no-op and does not resurrect stale SRS or progress.
+    act(() => result.current.handleUndo());
+    expect(result.current.srs).toEqual(EMPTY_SRS);
+    expect(window.localStorage.getItem(SRS_STORAGE_KEY)).toBe("{}");
+    expect(result.current.progress).toEqual({
+      masteredIds: ["card-web"],
+      reviewIds: [],
+      bookmarkedIds: [],
+    });
+  });
 });

@@ -19,7 +19,7 @@ import {
   resetProgressCache,
 } from "@/lib/progress/storage";
 import { resetSoundPreferenceCache } from "@/lib/sound/storage";
-import { resetSrsCache } from "@/lib/srs/schedule";
+import { SRS_STORAGE_KEY, resetSrsCache } from "@/lib/srs/schedule";
 import {
   STREAK_STORAGE_KEY,
   getLocalDateString,
@@ -745,6 +745,11 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
       reviewIds: [],
       bookmarkedIds: [],
     });
+    const srsBeforeImport = JSON.parse(
+      window.localStorage.getItem(SRS_STORAGE_KEY) ?? "{}",
+    );
+    expect(srsBeforeImport["card-web"]?.step).toBe(0);
+    expect(srsBeforeImport["card-db"]?.step).toBe(0);
 
     const payload = serializeProgressBackup(
       {
@@ -781,6 +786,7 @@ describe("ProgressBackupControl and ConceptDeck backup integration", () => {
       reviewIds: ["card-db"],
       bookmarkedIds: [],
     });
+    expect(window.localStorage.getItem(SRS_STORAGE_KEY)).toBe("{}");
     expect(
       screen.getByRole("heading", { name: "PostgreSQL MVCC" }),
     ).toBeInTheDocument();
