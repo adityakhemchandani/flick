@@ -2,6 +2,7 @@ import { act, fireEvent, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CAP_CARD, TEST_CARDS } from "@/components/deck/testFixtures";
 import { useConceptDeck } from "@/components/deck/useConceptDeck";
+import { useDeckBackup } from "@/components/deck/useDeckBackup";
 import { NOTES_STORAGE_KEY, resetNotesCache } from "@/lib/notes/storage";
 import {
   parseProgressBackup,
@@ -21,7 +22,9 @@ import {
   resetSoundPreferenceCache,
 } from "@/lib/sound/storage";
 import {
+  EMPTY_SRS,
   SRS_STORAGE_KEY,
+  getSrsSnapshot,
   resetSrsCache,
 } from "@/lib/srs/schedule";
 import {
@@ -2856,5 +2859,159 @@ describe("useConceptDeck", () => {
     expect(result.current.dailyGoal).toBe(10);
     expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBe("muted");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+  });
+
+  it("clears stale flick.srs.v1 schedules on valid backup import while preserving SRS on failed imports", () => {
+    const today = getLocalDateString();
+    const initialSrs = {
+      "card-cap": {
+        step: 2,
+        nextReviewDate: "2020-01-01",
+        lastReviewedDate: "2019-12-25",
+      },
+      "card-web": {
+        step: 3,
+        nextReviewDate: "2099-01-01",
+        lastReviewedDate: today,
+      },
+    };
+    const serializedSrs = JSON.stringify(initialSrs);
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        masteredIds: ["card-cap", "card-web"],
+        reviewIds: [],
+        bookmarkedIds: [],
+      }),
+    );
+    window.localStorage.setItem(SRS_STORAGE_KEY, serializedSrs);
+    window.localStorage.setItem(BLIND_RECALL_STORAGE_KEY, "enabled");
+    window.localStorage.setItem(DAILY_GOAL_STORAGE_KEY, "10");
+    window.localStorage.setItem(
+      NOTES_STORAGE_KEY,
+      JSON.stringify({ "card-cap": "Keep this note" }),
+    );
+    window.localStorage.setItem(SOUND_STORAGE_KEY, "muted");
+    window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
+
+    const { result } = renderHook(() =>
+      useConceptDeck([...TEST_CARDS, CAP_CARD]),
+    );
+
+    // Pre-import state has overdue card-cap promoted first with step 2 -> 14d next interval.
+    expect(result.current.dueCount).toBe(1);
+    expect(result.current.activeCard?.id).toBe("card-cap");
+    expect(result.current.isDue).toBe(true);
+    expect(result.current.nextMasteryIntervalDays).toBe(14);
+    expect(result.current.srs).toEqual(initialSrs);
+
+    // Malformed JSON, unsupported version, and schema-invalid backups preserve flick.srs.v1.
+    const invalidPayloads = [
+      "{bad-json",
+      JSON.stringify({
+        version: 99,
+        exportedAt: "2026-04-15T12:00:00.000Z",
+        progress: { masteredIds: [], reviewIds: [], bookmarkedIds: [] },
+        streak: { lastActiveDate: null, todayCount: 0, streakDays: 0 },
+      }),
+      JSON.stringify({
+        version: 1,
+        exportedAt: "not-a-timestamp",
+        progress: { masteredIds: "bad" },
+        streak: {},
+      }),
+    ];
+    for (const payload of invalidPayloads) {
+      act(() => {
+        const res = result.current.handleImportBackup(payload);
+        expect(res.ok).toBe(false);
+      });
+      expect(result.current.srs).toEqual(initialSrs);
+      expect(window.localStorage.getItem(SRS_STORAGE_KEY)).toBe(serializedSrs);
+      expect(result.current.dueCount).toBe(1);
+      expect(result.current.isDue).toBe(true);
+      expect(result.current.nextMasteryIntervalDays).toBe(14);
+    }
+
+    // Valid backup import clears stale SRS schedules atomically alongside progress and streak.
+    const validBackup = serializeProgressBackup(
+      {
+        masteredIds: ["card-cap"],
+        reviewIds: ["card-web"],
+        bookmarkedIds: [],
+      },
+      {
+        lastActiveDate: today,
+        todayCount: 2,
+        streakDays: 3,
+      },
+      "2026-04-15T12:00:00.000Z",
+    );
+    act(() => {
+      const res = result.current.handleImportBackup(validBackup);
+      expect(res.ok).toBe(true);
+    });
+
+    expect(result.current.srs).toEqual(EMPTY_SRS);
+    expect(window.localStorage.getItem(SRS_STORAGE_KEY)).toBe("{}");
+    expect(result.current.dueCount).toBe(0);
+    expect(result.current.isDue).toBe(false);
+    // Priority order reflects restored review -> unseen -> mastered without stale due promotion.
+    expect(result.current.filteredCards.map((c) => c.id)).toEqual([
+      "card-web",
+      "card-db",
+      "card-cap",
+    ]);
+    expect(result.current.activeCard?.id).toBe("card-web");
+
+    // Restored mastered card-cap starts cleanly at 1d instead of inheriting pre-import step 2 (14d).
+    act(() => result.current.handleJumpToCard("card-cap"));
+    expect(result.current.activeCard?.id).toBe("card-cap");
+    expect(result.current.isDue).toBe(false);
+    expect(result.current.nextMasteryIntervalDays).toBe(1);
+
+    // Unrelated study preferences and notes remain intact.
+    expect(result.current.blindRecall).toBe(true);
+    expect(result.current.dailyGoal).toBe(10);
+    expect(result.current.notes).toEqual({ "card-cap": "Keep this note" });
+    expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBe("muted");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+  });
+
+  it("defaults useDeckBackup resetSrs to clearing flick.srs.v1 when omitted", () => {
+    const today = getLocalDateString();
+    const seededSrs = {
+      "card-web": {
+        step: 1,
+        nextReviewDate: "2020-01-01",
+        lastReviewedDate: "2019-12-29",
+      },
+    };
+    window.localStorage.setItem(SRS_STORAGE_KEY, JSON.stringify(seededSrs));
+
+    const restoreStreak = vi.fn();
+    const onRestored = vi.fn();
+    const { result } = renderHook(() =>
+      useDeckBackup({
+        cards: TEST_CARDS,
+        restoreStreak,
+        onRestored,
+      }),
+    );
+
+    const backupJson = serializeProgressBackup(
+      { masteredIds: ["card-web"], reviewIds: [], bookmarkedIds: [] },
+      { lastActiveDate: today, todayCount: 1, streakDays: 1 },
+      "2026-04-15T12:00:00.000Z",
+    );
+    act(() => {
+      const res = result.current.handleImportBackup(backupJson);
+      expect(res.ok).toBe(true);
+    });
+
+    expect(getSrsSnapshot()).toEqual(EMPTY_SRS);
+    expect(window.localStorage.getItem(SRS_STORAGE_KEY)).toBe("{}");
+    expect(restoreStreak).toHaveBeenCalledTimes(1);
+    expect(onRestored).toHaveBeenCalledTimes(1);
   });
 });
